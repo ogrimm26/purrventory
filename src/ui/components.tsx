@@ -1,4 +1,6 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { LottieCat } from './LottieCat';
+import type { Scene } from './lottieScenes';
 import { formatSize } from '@/domain/amounts';
 import {
   Animated,
@@ -386,10 +388,10 @@ export function StockRowCard({ item, index = 0, onLongPress }: { item: StockView
   );
 }
 
-export function Empty({ title, subtitle, coat = 'ginger', children }: { title: string; subtitle?: string; coat?: string; children?: ReactNode }) {
+export function Empty({ title, subtitle, coat = 'ginger', children, scene }: { title: string; subtitle?: string; coat?: string; children?: ReactNode; scene?: Scene }) {
   return (
     <View style={{ alignItems: 'center', paddingVertical: 24, gap: 6 }}>
-      <AnimatedCat coat={coat} mood="sleepy" size={110} />
+      {scene ? <LottieCat scene={scene} width={230} /> : <AnimatedCat coat={coat} mood="sleepy" size={110} />}
       <T weight="bold" size={17}>
         {title}
       </T>
