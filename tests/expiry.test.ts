@@ -1,0 +1,111 @@
+/// <reference types="node" />
+// Run: npm test   (node --test, native TS type stripping)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  addDays,
+  addMonths,
+  describeDaysLeft,
+  diffDays,
+  effectiveExpiry,
+  freshnessOf,
+  isIsoDate,
+  moodFor,
+  today,
+  worst,
+} from '../src/domain/expiry.ts';
+
+test('date arithmetic across month, year and leap day', () => {
+  assert.equal(addDays('2026-12-30', 3), '2027-01-02');
+  assert.equal(addDays('2028-02-28', 1), '2028-02-29'); // leap year
+  assert.equal(addDays('2027-02-28', 1), '2027-03-01');
+  assert.equal(addDays('2026-03-01', -1), '2026-02-28');
+  assert.equal(diffDays('2026-12-15', '2027-01-15'), 31);
+  assert.equal(diffDays('2027-01-15', '2026-12-15'), -31);
+});
+
+test('addMonths clamps to month end', () => {
+  assert.equal(addMonths('2027-01-31', 1), '2027-02-28');
+  assert.equal(addMonths('2028-01-31', 1), '2028-02-29');
+  assert.equal(addMonths('2026-12-15', 6), '2027-06-15');
+  assert.equal(addMonths('2026-08-31', 1), '2026-09-30');
+});
+
+test('isIsoDate rejects impossible dates', () => {
+  assert.ok(isIsoDate('2028-02-29'));
+  assert.ok(!isIsoDate('2027-02-29'));
+  assert.ok(!isIsoDate('2026-13-01'));
+  assert.ok(!isIsoDate('15/12/2026'));
+  assert.ok(!isIsoDate(null));
+});
+
+test('today() uses local calendar date', () => {
+  assert.equal(today(new Date(2026, 11, 15, 23, 59)), '2026-12-15');
+  assert.equal(today(new Date(2027, 0, 1, 0, 1)), '2027-01-01');
+});
+
+test('effective expiry: printed date only', () => {
+  assert.equal(effectiveExpiry({ kind: 'bought', boughtOn: '2026-12-01', expiresOn: '2027-03-01' }), '2027-03-01');
+});
+
+test('effective expiry: opening shortens it', () => {
+  // Milk with best-before 20 Dec, opened 15 Dec, good 3 days once open -> 18 Dec.
+  const x = { kind: 'bought' as const, boughtOn: '2026-12-14', expiresOn: '2026-12-20', openedOn: '2026-12-15', openLifeDays: 3 };
+  assert.equal(effectiveExpiry(x), '2026-12-18');
+});
+
+test('effective expiry: printed date wins when earlier than open-life', () => {
+  const x = { kind: 'bought' as const, boughtOn: '2026-12-01', expiresOn: '2026-12-16', openedOn: '2026-12-10', openLifeDays: 30 };
+  assert.equal(effectiveExpiry(x), '2026-12-16');
+});
+
+test('effective expiry: unopened item ignores open-life', () => {
+  assert.equal(effectiveExpiry({ kind: 'bought', boughtOn: '2026-12-01', openLifeDays: 3 }), null);
+});
+
+test('effective expiry: prepped food counts from the day it was made', () => {
+  assert.equal(effectiveExpiry({ kind: 'prepped', boughtOn: '2026-12-15', openLifeDays: 3 }), '2026-12-18');
+});
+
+test('effective expiry: zero open-life means same day; invalid dates ignored', () => {
+  assert.equal(effectiveExpiry({ kind: 'bought', boughtOn: '2026-12-01', openedOn: '2026-12-15', openLifeDays: 0 }), '2026-12-15');
+  assert.equal(effectiveExpiry({ kind: 'bought', boughtOn: '2026-12-01', expiresOn: 'soon-ish' }), null);
+});
+
+test('freshness thresholds and moods', () => {
+  assert.equal(freshnessOf(null), 'unknown');
+  assert.equal(freshnessOf(-1), 'expired');
+  assert.equal(freshnessOf(0), 'today');
+  assert.equal(freshnessOf(1), 'soon');
+  assert.equal(freshnessOf(3), 'soon');
+  assert.equal(freshnessOf(4), 'fresh');
+  assert.equal(moodFor('expired'), 'sad');
+  assert.equal(worst(['fresh', 'unknown', 'soon']), 'soon');
+  assert.equal(worst(['fresh', 'expired', 'today']), 'expired');
+  assert.equal(worst([]), 'fresh');
+});
+
+test('describeDaysLeft wording', () => {
+  assert.equal(describeDaysLeft(0), 'expires today!');
+  assert.equal(describeDaysLeft(-1), 'expired yesterday');
+  assert.equal(describeDaysLeft(-4), 'expired 4 days ago');
+  assert.equal(describeDaysLeft(1), '1 day left');
+  assert.equal(describeDaysLeft(200), '~7 months left');
+});
+
+import { formatDate, parseUserDate } from '../src/domain/expiry.ts';
+
+test('parseUserDate is day-first and validates', () => {
+  assert.equal(parseUserDate('2026-12-15'), '2026-12-15');
+  assert.equal(parseUserDate('15/12/2026'), '2026-12-15');
+  assert.equal(parseUserDate('5-1-27'), '2027-01-05');
+  assert.equal(parseUserDate(' 29.02.2028 '), '2028-02-29');
+  assert.equal(parseUserDate('29/02/2027'), null);
+  assert.equal(parseUserDate('12/31/2026'), null); // US order rejected
+  assert.equal(parseUserDate('tomorrow'), null);
+});
+
+test('formatDate', () => {
+  assert.equal(formatDate('2026-12-05'), '5 Dec 2026');
+  assert.equal(formatDate(null), '—');
+});

@@ -1,0 +1,349 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { randomUUID } from 'expo-crypto';
+import type { Kind, IsoDate } from '@/domain/expiry';
+import { daysLeft, freshnessOf, today, type Freshness } from '@/domain/expiry';
+import type { Level, Storage } from '@/domain/categories';
+import { bump } from './bus';
+
+export interface Member {
+  id: string;
+  name: string;
+  coat: string;
+}
+
+export interface Location {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  storage: Storage;
+  sort: number;
+  /** "Fridge › Door" */
+  path: string;
+}
+
+export interface StockRow {
+  id: string;
+  name: string;
+  category: string;
+  kind: Kind;
+  level: Level;
+  count: number | null;
+  bought_on: IsoDate;
+  expires_on: IsoDate | null;
+  opened_on: IsoDate | null;
+  open_life_days: number | null;
+  location_id: string | null;
+  last_used_on: IsoDate | null;
+  last_used_by: string | null;
+  status: 'active' | 'finished' | 'discarded';
+  note: string | null;
+  added_by: string | null;
+  updated_at: string;
+}
+
+export interface StockView extends StockRow {
+  location_path: string | null;
+  storage: Storage | null;
+  last_used_name: string | null;
+  last_used_coat: string | null;
+  days_left: number | null;
+  freshness: Freshness;
+}
+
+export type StockInput = Omit<StockRow, 'id' | 'updated_at' | 'status' | 'last_used_on' | 'last_used_by'> &
+  Partial<Pick<StockRow, 'status' | 'last_used_on' | 'last_used_by'>>;
+
+const nowTs = () => new Date().toISOString();
+
+// ---------- members & settings ----------
+
+export async function listMembers(db: SQLiteDatabase): Promise<Member[]> {
+  return db.getAllAsync<Member>('SELECT id, name, coat FROM members WHERE deleted = 0 ORDER BY created_at');
+}
+
+export async function upsertMember(db: SQLiteDatabase, m: Partial<Member> & { name: string; coat: string }) {
+  const ts = nowTs();
+  const id = m.id ?? randomUUID();
+  await db.runAsync(
+    `INSERT INTO members (id, name, coat, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET name = excluded.name, coat = excluded.coat, updated_at = excluded.updated_at`,
+    id, m.name.trim(), m.coat, ts, ts,
+  );
+  bump();
+  return id;
+}
+
+export async function getSetting(db: SQLiteDatabase, key: string): Promise<string | null> {
+  const r = await db.getFirstAsync<{ value: string | null }>('SELECT value FROM settings WHERE key = ?', key);
+  return r?.value ?? null;
+}
+
+export async function setSetting(db: SQLiteDatabase, key: string, value: string | null) {
+  await db.runAsync(
+    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    key, value,
+  );
+  bump();
+}
+
+/** The household member who is using this phone. */
+export async function getMe(db: SQLiteDatabase): Promise<Member | null> {
+  const id = await getSetting(db, 'me');
+  if (!id) return null;
+  return db.getFirstAsync<Member>('SELECT id, name, coat FROM members WHERE id = ? AND deleted = 0', id);
+}
+
+// ---------- locations ----------
+
+export async function listLocations(db: SQLiteDatabase): Promise<Location[]> {
+  const rows = await db.getAllAsync<Omit<Location, 'path'>>(
+    'SELECT id, name, parent_id, storage, sort FROM locations WHERE deleted = 0 ORDER BY sort, name',
+  );
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const pathOf = (r: Omit<Location, 'path'>): string => {
+    const parts = [r.name];
+    let p = r.parent_id ? byId.get(r.parent_id) : undefined;
+    for (let guard = 0; p && guard < 10; guard++) {
+      parts.unshift(p.name);
+      p = p.parent_id ? byId.get(p.parent_id) : undefined;
+    }
+    return parts.join(' › ');
+  };
+  // Order: each parent followed by its children.
+  const out: Location[] = [];
+  const visit = (parent: string | null) => {
+    for (const r of rows.filter((x) => x.parent_id === parent)) {
+      out.push({ ...r, path: pathOf(r) });
+      visit(r.id);
+    }
+  };
+  visit(null);
+  return out;
+}
+
+export async function addLocation(db: SQLiteDatabase, name: string, storage: Storage, parentId: string | null) {
+  const max = await db.getFirstAsync<{ m: number | null }>('SELECT MAX(sort) AS m FROM locations');
+  const id = randomUUID();
+  await db.runAsync(
+    'INSERT INTO locations (id, name, parent_id, storage, sort, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+    id, name.trim(), parentId, storage, (max?.m ?? 0) + 1, nowTs(),
+  );
+  bump();
+  return id;
+}
+
+export async function renameLocation(db: SQLiteDatabase, id: string, name: string) {
+  await db.runAsync('UPDATE locations SET name = ?, updated_at = ? WHERE id = ?', name.trim(), nowTs(), id);
+  bump();
+}
+
+/** Soft-deletes a location; only allowed when nothing active is stored in it or its children. */
+export async function deleteLocation(db: SQLiteDatabase, id: string): Promise<boolean> {
+  const busy = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM stock WHERE status = 'active' AND deleted = 0
+       AND location_id IN (SELECT id FROM locations WHERE id = ? OR parent_id = ?)`,
+    id, id,
+  );
+  if ((busy?.n ?? 0) > 0) return false;
+  await db.runAsync('UPDATE locations SET deleted = 1, updated_at = ? WHERE id = ? OR parent_id = ?', nowTs(), id, id);
+  bump();
+  return true;
+}
+
+// ---------- stock ----------
+
+const STOCK_SELECT = `
+  SELECT s.*, m.name AS last_used_name, m.coat AS last_used_coat, l.storage AS storage
+  FROM stock s
+  LEFT JOIN members m ON m.id = s.last_used_by
+  LEFT JOIN locations l ON l.id = s.location_id
+`;
+
+async function decorate(db: SQLiteDatabase, rows: (StockRow & { last_used_name: string | null; last_used_coat: string | null; storage: Storage | null })[]): Promise<StockView[]> {
+  const locs = await listLocations(db);
+  const paths = new Map(locs.map((l) => [l.id, l.path]));
+  const t = today();
+  return rows.map((r) => {
+    const d = daysLeft(
+      { kind: r.kind, boughtOn: r.bought_on, expiresOn: r.expires_on, openedOn: r.opened_on, openLifeDays: r.open_life_days },
+      t,
+    );
+    return {
+      ...r,
+      location_path: r.location_id ? paths.get(r.location_id) ?? null : null,
+      days_left: d,
+      freshness: freshnessOf(d),
+    };
+  });
+}
+
+export const byUrgency = (a: StockView, b: StockView) =>
+  (a.days_left ?? Number.POSITIVE_INFINITY) - (b.days_left ?? Number.POSITIVE_INFINITY) || a.name.localeCompare(b.name);
+
+export async function listActive(db: SQLiteDatabase): Promise<StockView[]> {
+  const rows = await db.getAllAsync<any>(`${STOCK_SELECT} WHERE s.status = 'active' AND s.deleted = 0`);
+  return (await decorate(db, rows)).sort(byUrgency);
+}
+
+export async function listInLocation(db: SQLiteDatabase, locationId: string): Promise<StockView[]> {
+  const rows = await db.getAllAsync<any>(
+    `${STOCK_SELECT} WHERE s.status = 'active' AND s.deleted = 0
+       AND (s.location_id = ? OR s.location_id IN (SELECT id FROM locations WHERE parent_id = ?))`,
+    locationId, locationId,
+  );
+  return (await decorate(db, rows)).sort(byUrgency);
+}
+
+export async function getStock(db: SQLiteDatabase, id: string): Promise<StockView | null> {
+  const rows = await db.getAllAsync<any>(`${STOCK_SELECT} WHERE s.id = ?`, id);
+  return rows.length ? (await decorate(db, rows))[0] : null;
+}
+
+/** Escape LIKE wildcards in user input. */
+const likeArg = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+export async function searchStock(db: SQLiteDatabase, q: string, includeGone = false): Promise<StockView[]> {
+  const term = q.trim();
+  if (!term) return [];
+  const status = includeGone ? '' : `AND s.status = 'active'`;
+  const rows = await db.getAllAsync<any>(
+    `${STOCK_SELECT} WHERE s.deleted = 0 ${status}
+       AND (s.name LIKE ? ESCAPE '\\' OR s.note LIKE ? ESCAPE '\\' OR s.category LIKE ? ESCAPE '\\')
+     ORDER BY s.status = 'active' DESC, s.updated_at DESC LIMIT 100`,
+    likeArg(term), likeArg(term), likeArg(term),
+  );
+  return decorate(db, rows);
+}
+
+/** Active items with the same name (case-insensitive) — the "you already have this!" check. */
+export async function findSameName(db: SQLiteDatabase, name: string, excludeId?: string): Promise<StockView[]> {
+  const rows = await db.getAllAsync<any>(
+    `${STOCK_SELECT} WHERE s.status = 'active' AND s.deleted = 0 AND s.name = ? COLLATE NOCASE AND s.id != ?`,
+    name.trim(), excludeId ?? '',
+  );
+  return decorate(db, rows);
+}
+
+export interface NameSuggestion {
+  name: string;
+  category: string;
+  location_id: string | null;
+  open_life_days: number | null;
+  kind: Kind;
+}
+
+/** Previously-entered names (any status) for autocomplete; most recent first. */
+export async function suggestNames(db: SQLiteDatabase, prefix: string): Promise<NameSuggestion[]> {
+  const term = prefix.trim();
+  if (term.length < 1) return [];
+  return db.getAllAsync<NameSuggestion>(
+    `SELECT name, category, location_id, open_life_days, kind FROM stock s
+     WHERE deleted = 0 AND name LIKE ? ESCAPE '\\'
+       AND updated_at = (SELECT MAX(updated_at) FROM stock t WHERE t.name = s.name COLLATE NOCASE AND t.deleted = 0)
+     GROUP BY name COLLATE NOCASE ORDER BY updated_at DESC LIMIT 6`,
+    likeArg(term),
+  );
+}
+
+async function logEvent(db: SQLiteDatabase, stockId: string, memberId: string | null, action: string, detail?: string) {
+  await db.runAsync(
+    'INSERT INTO events (id, stock_id, member_id, action, detail, at) VALUES (?, ?, ?, ?, ?, ?)',
+    randomUUID(), stockId, memberId, action, detail ?? null, nowTs(),
+  );
+}
+
+export async function addStock(db: SQLiteDatabase, x: StockInput, memberId: string | null): Promise<string> {
+  const id = randomUUID();
+  const ts = nowTs();
+  await db.runAsync(
+    `INSERT INTO stock (id, name, category, kind, level, count, bought_on, expires_on, opened_on, open_life_days,
+       location_id, note, barcode, added_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+    id, x.name.trim(), x.category, x.kind, x.level, x.count, x.bought_on, x.expires_on, x.opened_on,
+    x.open_life_days, x.location_id, x.note, memberId, ts, ts,
+  );
+  await logEvent(db, id, memberId, x.kind === 'prepped' ? 'made' : 'added');
+  bump();
+  return id;
+}
+
+export async function editStock(db: SQLiteDatabase, id: string, x: StockInput, memberId: string | null) {
+  await db.runAsync(
+    `UPDATE stock SET name = ?, category = ?, kind = ?, level = ?, count = ?, bought_on = ?, expires_on = ?,
+       opened_on = ?, open_life_days = ?, location_id = ?, note = ?, updated_at = ? WHERE id = ?`,
+    x.name.trim(), x.category, x.kind, x.level, x.count, x.bought_on, x.expires_on, x.opened_on,
+    x.open_life_days, x.location_id, x.note, nowTs(), id,
+  );
+  await logEvent(db, id, memberId, 'edited');
+  bump();
+}
+
+export type Action =
+  | { type: 'used'; level?: Level }
+  | { type: 'opened' }
+  | { type: 'moved'; locationId: string }
+  | { type: 'finished' }
+  | { type: 'discarded' }
+  | { type: 'restored' };
+
+/** One-tap actions from the item screen. Every action records who and when. */
+export async function act(db: SQLiteDatabase, id: string, a: Action, memberId: string | null) {
+  const t = today();
+  const ts = nowTs();
+  switch (a.type) {
+    case 'used':
+      await db.runAsync(
+        `UPDATE stock SET last_used_on = ?, last_used_by = ?, level = COALESCE(?, level),
+           opened_on = COALESCE(opened_on, CASE WHEN kind = 'bought' THEN ? END), updated_at = ? WHERE id = ?`,
+        t, memberId, a.level ?? null, t, ts, id,
+      );
+      await logEvent(db, id, memberId, 'used', a.level);
+      break;
+    case 'opened':
+      await db.runAsync('UPDATE stock SET opened_on = ?, updated_at = ? WHERE id = ?', t, ts, id);
+      await logEvent(db, id, memberId, 'opened');
+      break;
+    case 'moved':
+      await db.runAsync('UPDATE stock SET location_id = ?, updated_at = ? WHERE id = ?', a.locationId, ts, id);
+      await logEvent(db, id, memberId, 'moved', a.locationId);
+      break;
+    case 'finished':
+    case 'discarded':
+      await db.runAsync(
+        `UPDATE stock SET status = ?, last_used_on = CASE WHEN ? = 'finished' THEN ? ELSE last_used_on END,
+           last_used_by = CASE WHEN ? = 'finished' THEN ? ELSE last_used_by END, updated_at = ? WHERE id = ?`,
+        a.type, a.type, t, a.type, memberId, ts, id,
+      );
+      await logEvent(db, id, memberId, a.type);
+      break;
+    case 'restored':
+      await db.runAsync(`UPDATE stock SET status = 'active', updated_at = ? WHERE id = ?`, ts, id);
+      await logEvent(db, id, memberId, 'restored');
+      break;
+  }
+  bump();
+}
+
+export interface EventView {
+  id: string;
+  action: string;
+  detail: string | null;
+  at: string;
+  member_name: string | null;
+  member_coat: string | null;
+}
+
+export async function listEvents(db: SQLiteDatabase, stockId: string): Promise<EventView[]> {
+  return db.getAllAsync<EventView>(
+    `SELECT e.id, e.action, e.detail, e.at, m.name AS member_name, m.coat AS member_coat
+     FROM events e LEFT JOIN members m ON m.id = e.member_id WHERE e.stock_id = ? ORDER BY e.at DESC LIMIT 30`,
+    stockId,
+  );
+}
+
+export async function countByLocation(db: SQLiteDatabase): Promise<Record<string, number>> {
+  const rows = await db.getAllAsync<{ location_id: string | null; n: number }>(
+    `SELECT location_id, COUNT(*) AS n FROM stock WHERE status = 'active' AND deleted = 0 GROUP BY location_id`,
+  );
+  return Object.fromEntries(rows.map((r) => [r.location_id ?? '', r.n]));
+}
