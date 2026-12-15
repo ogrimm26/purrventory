@@ -15,6 +15,10 @@ Built with **Expo (SDK 58) + React Native + expo-router + expo-sqlite**, so it r
 - **Cats**: two household members, each with a cat coat, and a "this phone is me" setting. Cats are animated: they blink, twitch their ears, move according to their mood, and you can tap them to pet them.
 - **Put it back**: "I used some" asks how much is left, then where you put it back. The location and who/when are saved together.
 
+## Web preview
+
+A web build runs as a private page on claude.ai (see `scripts/prepare_preview.py`, `npm run build:preview`). Data stays in that browser. It's for trying things out; the phone app is the real thing.
+
 ## Install on your phones
 
 See **[docs/INSTALL.md](docs/INSTALL.md)**. Android can be a real installable app for free. iPhone needs Expo Go, a Mac, or the paid Apple Developer Program.

@@ -47,3 +47,6 @@ yarn-error.*
 # local tool settings
 .claude/
 __pycache__/
+
+dist-preview/
+dist-preview-files.json
