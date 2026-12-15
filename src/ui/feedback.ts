@@ -96,8 +96,8 @@ export const fx = {
   saved: () => (haptic('success'), sound('pop')),
   finished: () => (haptic('success'), sound('chime')),
   discarded: () => (haptic('warning'), sound('sad')),
-  /** Petting: purring / leaning in purr, a twirl gets a trill, a slow blink is quiet. */
-  pet: (how: 'purr' | 'lean' | 'twirl' | 'blink' = 'purr') => (haptic(how === 'blink' ? 'select' : 'light'), how === 'blink' ? undefined : sound(how === 'twirl' ? 'mrrp' : 'purr')),
+  /** Petting: purring / leaning in purr, a head-bonk gets a trill, a slow blink is quiet. */
+  pet: (how: 'purr' | 'lean' | 'bonk' | 'blink' = 'purr') => (haptic(how === 'blink' ? 'select' : 'light'), how === 'blink' ? undefined : sound(how === 'bonk' ? 'mrrp' : 'purr')),
   /** A cat in the UI notices you. */
   mrrp: () => (haptic('select'), sound('mrrp')),
   error: () => (haptic('error'), sound('tap')),

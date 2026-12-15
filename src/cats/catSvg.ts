@@ -131,6 +131,68 @@ function tube(center: Pt[], w: number, taper = 0.55): Pt[] {
   return [...left, cap, ...right.reverse()];
 }
 
+/** Dense Catmull-Rom resampling of a centre-line. */
+function resample(c: Pt[], per = 8): Pt[] {
+  const out: Pt[] = [];
+  const P = (i: number) => c[Math.max(0, Math.min(c.length - 1, i))];
+  for (let i = 0; i < c.length - 1; i++) {
+    const [p0, p1, p2, p3] = [P(i - 1), P(i), P(i + 1), P(i + 2)];
+    for (let k = 0; k < per; k++) {
+      const t = k / per;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      out.push([0, 1].map((j) => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)) as Pt);
+    }
+  }
+  out.push(c[c.length - 1]);
+  return out;
+}
+
+/**
+ * A tail cut into jointed segments (for a bending, whipping tail). Each piece
+ * is a tapered tube with its fill closed and only its long sides inked, so the
+ * joints show no seams; the last piece has the rounded tip.
+ */
+function tailSegments(center: Pt[], w: number, n: number, taper = 0.55) {
+  const pts = resample(center);
+  const m = pts.length - 1;
+  const cut = Array.from({ length: n + 1 }, (_, k) => Math.round((k * m) / n));
+  const half = (i: number) => (w / 2) * (1 - (taper * i) / m);
+  const side = (i: number): [Pt, Pt] => {
+    const p = pts[Math.max(0, i - 1)];
+    const q = pts[Math.min(m, i + 1)];
+    let tx = q[0] - p[0];
+    let ty = q[1] - p[1];
+    const len = Math.hypot(tx, ty) || 1;
+    tx /= len;
+    ty /= len;
+    const hw = half(i);
+    return [[pts[i][0] - ty * hw, pts[i][1] + tx * hw], [pts[i][0] + ty * hw, pts[i][1] - tx * hw]];
+  };
+  const lineD = (a: Pt[]) => 'M' + a.map(([x, y]) => `${f1(x)} ${f1(y)}`).join('L');
+  return cut.slice(0, n).map((from, k) => {
+    const to = cut[k + 1];
+    const last = k === n - 1;
+    const left: Pt[] = [];
+    const right: Pt[] = [];
+    for (let i = from; i <= to; i++) {
+      const [l, r] = side(i);
+      left.push(l);
+      right.push(r);
+    }
+    const tip = pts[m];
+    const prev = pts[m - 1];
+    const cap: Pt = [tip[0] + (tip[0] - prev[0]) * 2.2, tip[1] + (tip[1] - prev[1]) * 2.2];
+    const outline = last ? [...left, cap, ...right.slice().reverse()] : [...left, ...right.slice().reverse()];
+    return {
+      fillD: `${lineD(outline)}Z`,
+      inkD: last ? lineD([...left, cap, ...right.slice().reverse()]) : `${lineD(left)}${lineD(right)}`,
+      joint: pts[from],
+      r: half(from),
+    };
+  });
+}
+
 /** Hand-drawn wobble: displace each point along its normal by a few seeded sines. */
 function wobble(pts: Pt[], amp: number, seed: number, spiky = 0): Pt[] {
   const r = prng(seed);
@@ -339,6 +401,24 @@ export interface CatLayers {
   head: string;
   face: string;
   fx: string;
+  /** Rig: the same cat cut into independently animatable pieces. */
+  rig: {
+    /** Colour of each tail piece (base → tip), then the ink of each piece. */
+    tailSegs: string[];
+    tailInks: string[];
+    headOnly: string;
+    earL: string;
+    earR: string;
+    eyesOpen: string;
+    /** '' when the mood's eyes are already closed arcs. */
+    eyesClosed: string;
+    eyesSquint: string;
+    muzzle: string;
+    yawnMouth: string;
+    tongue: string;
+    cheeks: string;
+    pivots: { tailJoints: [number, number][]; earL: [number, number]; earR: [number, number]; eyes: [number, number]; mouth: [number, number] };
+  };
   /** Pivot points in viewBox units (0–100). */
   pivot: { neck: [number, number]; tail: [number, number]; paws: [number, number][]; face: [number, number]; groomPaw: [number, number] };
 }
@@ -396,6 +476,10 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
       ),
     };
   };
+  const earPivot = (side: -1 | 1): Pt => {
+    const c = earCorners(h, look.ears, side);
+    return [(c[0][0] + c[2][0]) / 2, (c[0][1] + c[2][1]) / 2];
+  };
   const eL = earD(-1);
   const eR = earD(1);
 
@@ -440,6 +524,11 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
     cur = prev;
   };
   drawTail();
+  // jointed copy of the same tail, for animation
+  const segs = tailSegments(P.tail, P.tailW, 3);
+  // colour and ink are separate passes so a piece's colour never covers its neighbour's outline
+  const tailSegs = segs.map((sg) => `<circle cx="${f1(sg.joint[0])}" cy="${f1(sg.joint[1])}" r="${f1(sg.r)}" fill="${tailFill}" transform="${OFF}"/><path d="${sg.fillD}" fill="${tailFill}" transform="${OFF}"/>`);
+  const tailInks = segs.map((sg) => `<path d="${sg.inkD}" ${inkA()}/>`);
 
   // --- body
   push(fill(bodyD, look.fur));
@@ -487,11 +576,14 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   // --- head group (ears, head, face) — rotated as one
   const g: string[] = [];
   const gp = (s: string) => g.push(s);
+  const earSvg: string[] = [];
   for (const [e, side] of [[eL, -1], [eR, 1]] as const) {
-    gp(fill(e.outer, earFill(side)));
-    if (look.ears !== 'fold') gp(`<path d="${e.inner}" fill="${PINK}" opacity="0.95" transform="${OFF}"/>`);
-    gp(ink(e.outer));
+    const one =
+      fill(e.outer, earFill(side)) + (look.ears !== 'fold' ? `<path d="${e.inner}" fill="${PINK}" opacity="0.95" transform="${OFF}"/>` : '') + ink(e.outer);
+    earSvg.push(one);
+    gp(one);
   }
+  const earsEnd = g.length;
   gp(fill(headD, look.fur));
   const hx = h.cx;
   const hy = h.cy;
@@ -511,8 +603,8 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
     gp(`<path d="${d}" ${furA(1.9)}/>`);
   }
 
-  // face
-  const faceStart = g.length;
+  // face, built as depth layers (eyes, muzzle, cheeks) so an animator can
+  // parallax them for a turning head; the static face is assembled below.
   const ex = h.rx * 0.4;
   const ey = hy + h.ry * 0.12;
   const L = hx - ex;
@@ -526,103 +618,94 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
       : `<ellipse cx="${x}" cy="${ey}" rx="${3.2 * k}" ry="${3.9 * k}" fill="${INK}"/><circle cx="${x - 1.1 * k}" cy="${ey - 1.5 * k}" r="${1.25 * k}" fill="#fff"/>` +
           (big ? `<circle cx="${x + 1.2 * k}" cy="${ey + 1.4 * k}" r="${0.6 * k}" fill="#fff"/>` : '');
   };
-  const blinkNow = opts.blink && !['happy', 'sleepy', 'love'].includes(mood);
-  if (opts.yawn) {
-    // squeezed-shut eyes
-    gp(fs(`M${L - 3.8} ${ey - 0.6}L${L + 3.2} ${ey + 0.8}L${L - 3.2} ${ey + 2.2}`, 2) + fs(`M${R + 3.8} ${ey - 0.6}L${R - 3.2} ${ey + 0.8}L${R + 3.2} ${ey + 2.2}`, 2));
-  } else if (blinkNow) {
-    gp(fs(`M${L - 3.6} ${ey + 0.5}Q${L} ${ey + 2.6} ${L + 3.6} ${ey + 0.5}`) + fs(`M${R - 3.6} ${ey + 0.5}Q${R} ${ey + 2.6} ${R + 3.6} ${ey + 0.5}`));
-  } else {
-    switch (mood) {
+  const eyesSquint = fs(`M${L - 3.8} ${ey - 0.6}L${L + 3.2} ${ey + 0.8}L${L - 3.2} ${ey + 2.2}`, 2) + fs(`M${R + 3.8} ${ey - 0.6}L${R - 3.2} ${ey + 0.8}L${R + 3.2} ${ey + 2.2}`, 2);
+  const eyesClosed = fs(`M${L - 3.6} ${ey + 0.5}Q${L} ${ey + 2.6} ${L + 3.6} ${ey + 0.5}`) + fs(`M${R - 3.6} ${ey + 0.5}Q${R} ${ey + 2.6} ${R + 3.6} ${ey + 0.5}`);
+  const eyesFor = (m: Mood): string => {
+    switch (m) {
       case 'happy':
-        gp(fs(`M${L - 3.8} ${ey + 1.4}Q${L} ${ey - 4} ${L + 3.8} ${ey + 1.4}`) + fs(`M${R - 3.8} ${ey + 1.4}Q${R} ${ey - 4} ${R + 3.8} ${ey + 1.4}`));
-        break;
+        return fs(`M${L - 3.8} ${ey + 1.4}Q${L} ${ey - 4} ${L + 3.8} ${ey + 1.4}`) + fs(`M${R - 3.8} ${ey + 1.4}Q${R} ${ey - 4} ${R + 3.8} ${ey + 1.4}`);
       case 'sleepy':
-        gp(fs(`M${L - 3.8} ${ey}Q${L} ${ey + 3.4} ${L + 3.8} ${ey}`) + fs(`M${R - 3.8} ${ey}Q${R} ${ey + 3.4} ${R + 3.8} ${ey}`));
-        break;
+        return fs(`M${L - 3.8} ${ey}Q${L} ${ey + 3.4} ${L + 3.8} ${ey}`) + fs(`M${R - 3.8} ${ey}Q${R} ${ey + 3.4} ${R + 3.8} ${ey}`);
       case 'love': {
         const ht = (x: number) =>
           `<path d="M${x} ${ey + 3.6}C${x - 6} ${ey - 0.6} ${x - 3.4} ${ey - 5.4} ${x} ${ey - 2.2}C${x + 3.4} ${ey - 5.4} ${x + 6} ${ey - 0.6} ${x} ${ey + 3.6}Z" fill="#FF5C80" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>`;
-        gp(ht(L) + ht(R));
-        break;
+        return ht(L) + ht(R);
       }
       case 'smug':
         // flat-lidded side-eye
-        gp(
+        return (
           `<path d="M${L - 3.4} ${ey - 0.6}H${L + 3.4}Q${L + 3.4} ${ey + 3.6} ${L} ${ey + 3.6}Q${L - 3.4} ${ey + 3.6} ${L - 3.4} ${ey - 0.6}Z" fill="${look.dark ? '#FFE08A' : INK}"/>` +
-            `<path d="M${R - 3.4} ${ey - 0.6}H${R + 3.4}Q${R + 3.4} ${ey + 3.6} ${R} ${ey + 3.6}Q${R - 3.4} ${ey + 3.6} ${R - 3.4} ${ey - 0.6}Z" fill="${look.dark ? '#FFE08A' : INK}"/>` +
-            (look.dark ? `<circle cx="${L + 1.4}" cy="${ey + 1.6}" r="1.6" fill="${INK}"/><circle cx="${R + 1.4}" cy="${ey + 1.6}" r="1.6" fill="${INK}"/>` : '') +
-            fs(`M${L - 4.4} ${ey - 0.8}H${L + 4}`, 2.2) +
-            fs(`M${R - 4} ${ey - 0.8}H${R + 4.4}`, 2.2),
+          `<path d="M${R - 3.4} ${ey - 0.6}H${R + 3.4}Q${R + 3.4} ${ey + 3.6} ${R} ${ey + 3.6}Q${R - 3.4} ${ey + 3.6} ${R - 3.4} ${ey - 0.6}Z" fill="${look.dark ? '#FFE08A' : INK}"/>` +
+          (look.dark ? `<circle cx="${L + 1.4}" cy="${ey + 1.6}" r="1.6" fill="${INK}"/><circle cx="${R + 1.4}" cy="${ey + 1.6}" r="1.6" fill="${INK}"/>` : '') +
+          fs(`M${L - 4.4} ${ey - 0.8}H${L + 4}`, 2.2) +
+          fs(`M${R - 4} ${ey - 0.8}H${R + 4.4}`, 2.2)
         );
-        break;
       case 'shocked': {
         const big = (x: number) => `<circle cx="${x}" cy="${ey - 0.5}" r="5.2" fill="#fff" stroke="${INK}" stroke-width="1.8"/><circle cx="${x}" cy="${ey - 0.5}" r="1.7" fill="${INK}"/>`;
-        gp(big(L - 0.5) + big(R + 0.5));
-        break;
+        return big(L - 0.5) + big(R + 0.5);
       }
       case 'sad':
-        gp(
+        return (
           dotEye(L, true) +
-            dotEye(R, true) +
-            fs(`M${L - 5} ${ey - 7}L${L + 2} ${ey - 9}`, 2) +
-            fs(`M${R + 5} ${ey - 7}L${R - 2} ${ey - 9}`, 2) +
-            `<path d="M${L - 3} ${ey + 5}Q${L - 5.6} ${ey + 9.4} ${L - 3} ${ey + 10.6}Q${L - 0.4} ${ey + 9.4} ${L - 3} ${ey + 5}Z" fill="${TEAR}"/>`,
+          dotEye(R, true) +
+          fs(`M${L - 5} ${ey - 7}L${L + 2} ${ey - 9}`, 2) +
+          fs(`M${R + 5} ${ey - 7}L${R - 2} ${ey - 9}`, 2) +
+          `<path d="M${L - 3} ${ey + 5}Q${L - 5.6} ${ey + 9.4} ${L - 3} ${ey + 10.6}Q${L - 0.4} ${ey + 9.4} ${L - 3} ${ey + 5}Z" fill="${TEAR}"/>`
         );
-        break;
       default:
-        gp(dotEye(L) + dotEye(R));
+        return dotEye(L) + dotEye(R);
     }
-  }
-  if (look.accessory === 'lashes' && !['happy', 'sleepy'].includes(mood)) {
-    gp(fs(`M${L - 3.4} ${ey - 3.4}l-2.6 -1.6M${L - 3.8} ${ey - 1.2}l-3 -0.4`, 1.5) + fs(`M${R + 3.4} ${ey - 3.4}l2.6 -1.6M${R + 3.8} ${ey - 1.2}l3 -0.4`, 1.5));
-  }
+  };
+  // eyes that can close: anything but already-closed arcs (happy, sleepy) and hearts
+  const canBlink = !['happy', 'sleepy', 'love'].includes(mood);
+  const eyesOpen = eyesFor(mood);
+  const lashes =
+    look.accessory === 'lashes' && !['happy', 'sleepy'].includes(mood)
+      ? fs(`M${L - 3.4} ${ey - 3.4}l-2.6 -1.6M${L - 3.8} ${ey - 1.2}l-3 -0.4`, 1.5) + fs(`M${R + 3.4} ${ey - 3.4}l2.6 -1.6M${R + 3.8} ${ey - 1.2}l3 -0.4`, 1.5)
+      : '';
   // nose + mouth
   const ny = hy + h.ry * 0.36;
   const mouthLine = look.pattern === 'tuxedo' ? INK : feat;
-  gp(`<path d="M${hx - 1.9} ${ny - 1}H${hx + 1.9}L${hx} ${ny + 1.2}Z" fill="${PINK}" stroke="${PINK}" stroke-width="1.3" stroke-linejoin="round"/>`);
-  switch (opts.yawn ? 'yawn' : mood) {
-    case 'yawn':
-      gp(`<ellipse cx="${hx}" cy="${ny + 6.4}" rx="4.4" ry="5.6" fill="${INK}"/><ellipse cx="${hx}" cy="${ny + 9.6}" rx="2.8" ry="2" fill="${BLUSH}"/>`);
-      break;
-    case 'happy':
-    case 'love':
-      gp(`<path d="M${hx - 3.6} ${ny + 2.4}Q${hx} ${ny + 8.6} ${hx + 3.6} ${ny + 2.4}Z" fill="${INK}" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><ellipse cx="${hx}" cy="${ny + 5.2}" rx="1.7" ry="1.1" fill="${BLUSH}"/>`);
-      break;
-    case 'shocked':
-      gp(`<ellipse cx="${hx}" cy="${ny + 5.4}" rx="2.4" ry="3" fill="${INK}"/>`);
-      break;
-    case 'sad':
-      gp(fs(`M${hx - 3.4} ${ny + 5.6}Q${hx} ${ny + 2.4} ${hx + 3.4} ${ny + 5.6}`, 1.9, mouthLine));
-      break;
-    case 'smug':
-      gp(fs(`M${hx - 3.6} ${ny + 3}Q${hx - 1.8} ${ny + 4.8} ${hx} ${ny + 2.8}Q${hx + 2} ${ny + 4.2} ${hx + 4.2} ${ny + 1.8}`, 1.8, mouthLine));
-      break;
-    default:
-      gp(fs(`M${hx - 3.6} ${ny + 2.6}Q${hx - 1.8} ${ny + 4.8} ${hx} ${ny + 2.6}Q${hx + 1.8} ${ny + 4.8} ${hx + 3.6} ${ny + 2.6}`, 1.8, mouthLine));
-  }
-  if (opts.blep && !opts.yawn) gp(`<path d="M${hx - 1.8} ${ny + 4}Q${hx - 1.8} ${ny + 7.6} ${hx} ${ny + 7.6}Q${hx + 1.8} ${ny + 7.6} ${hx + 1.8} ${ny + 4}Z" fill="${BLUSH}" stroke="${INK}" stroke-width="0.9"/>`);
-  // blush: little hatch marks
+  const nose = `<path d="M${hx - 1.9} ${ny - 1}H${hx + 1.9}L${hx} ${ny + 1.2}Z" fill="${PINK}" stroke="${PINK}" stroke-width="1.3" stroke-linejoin="round"/>`;
+  const mouthYawn = `<ellipse cx="${hx}" cy="${ny + 6.4}" rx="4.4" ry="5.6" fill="${INK}"/><ellipse cx="${hx}" cy="${ny + 9.6}" rx="2.8" ry="2" fill="${BLUSH}"/>`;
+  const mouthFor = (m: Mood): string => {
+    switch (m) {
+      case 'happy':
+      case 'love':
+        return `<path d="M${hx - 3.6} ${ny + 2.4}Q${hx} ${ny + 8.6} ${hx + 3.6} ${ny + 2.4}Z" fill="${INK}" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><ellipse cx="${hx}" cy="${ny + 5.2}" rx="1.7" ry="1.1" fill="${BLUSH}"/>`;
+      case 'shocked':
+        return `<ellipse cx="${hx}" cy="${ny + 5.4}" rx="2.4" ry="3" fill="${INK}"/>`;
+      case 'sad':
+        return fs(`M${hx - 3.4} ${ny + 5.6}Q${hx} ${ny + 2.4} ${hx + 3.4} ${ny + 5.6}`, 1.9, mouthLine);
+      case 'smug':
+        return fs(`M${hx - 3.6} ${ny + 3}Q${hx - 1.8} ${ny + 4.8} ${hx} ${ny + 2.8}Q${hx + 2} ${ny + 4.2} ${hx + 4.2} ${ny + 1.8}`, 1.8, mouthLine);
+      default:
+        return fs(`M${hx - 3.6} ${ny + 2.6}Q${hx - 1.8} ${ny + 4.8} ${hx} ${ny + 2.6}Q${hx + 1.8} ${ny + 4.8} ${hx + 3.6} ${ny + 2.6}`, 1.8, mouthLine);
+    }
+  };
+  const tongue = `<path d="M${hx - 1.8} ${ny + 4}Q${hx - 1.8} ${ny + 7.6} ${hx} ${ny + 7.6}Q${hx + 1.8} ${ny + 7.6} ${hx + 1.8} ${ny + 4}Z" fill="${BLUSH}" stroke="${INK}" stroke-width="0.9"/>`;
+  // blush hatch marks, freckles, whiskers
+  let cheeks = '';
   if (mood !== 'shocked') {
     const by = hy + h.ry * 0.38;
-    const hatch = (x: number) =>
-      [0, 1, 2].map((k) => `M${f1(x + k * 2.6 - 2.6)} ${f1(by + 1.8)}l2.2 -3.6`).join('');
-    gp(`<path d="${hatch(hx - h.rx * 0.66)}${hatch(hx + h.rx * 0.66)}" stroke="${BLUSH}" stroke-width="1.5" stroke-linecap="round" opacity="${mood === 'sad' ? 0.5 : 0.9}"/>`);
+    const hatch = (x: number) => [0, 1, 2].map((k) => `M${f1(x + k * 2.6 - 2.6)} ${f1(by + 1.8)}l2.2 -3.6`).join('');
+    cheeks += `<path d="${hatch(hx - h.rx * 0.66)}${hatch(hx + h.rx * 0.66)}" stroke="${BLUSH}" stroke-width="1.5" stroke-linecap="round" opacity="${mood === 'sad' ? 0.5 : 0.9}"/>`;
   }
   if (look.accessory === 'freckles') {
     const fy = hy + h.ry * 0.25;
-    gp(
-      [[-0.62, 0], [-0.52, 0.16], [-0.72, 0.18], [0.62, 0], [0.52, 0.16], [0.72, 0.18]]
-        .map(([dx, dy]) => `<circle cx="${f1(hx + dx * h.rx)}" cy="${f1(fy + dy * h.ry)}" r="0.9" fill="${look.accent}"/>`)
-        .join(''),
-    );
+    cheeks += [[-0.62, 0], [-0.52, 0.16], [-0.72, 0.18], [0.62, 0], [0.52, 0.16], [0.72, 0.18]]
+      .map(([dx, dy]) => `<circle cx="${f1(hx + dx * h.rx)}" cy="${f1(fy + dy * h.ry)}" r="0.9" fill="${look.accent}"/>`)
+      .join('');
   }
-  // whiskers: two each side, slightly uneven
   const wy = hy + h.ry * 0.3;
   const wc = look.dark ? '#CFC6D8' : LINE;
-  gp(
-    `<path d="M${f1(hx - h.rx * 0.92)} ${f1(wy)}l-7 -1.6M${f1(hx - h.rx * 0.9)} ${f1(wy + 3)}l-6.4 1.4M${f1(hx + h.rx * 0.92)} ${f1(wy - 0.4)}l7.4 -2M${f1(hx + h.rx * 0.9)} ${f1(wy + 2.6)}l6.6 1" stroke="${wc}" stroke-width="1.3" stroke-linecap="round" opacity="0.8"/>`,
-  );
+  cheeks += `<path d="M${f1(hx - h.rx * 0.92)} ${f1(wy)}l-7 -1.6M${f1(hx - h.rx * 0.9)} ${f1(wy + 3)}l-6.4 1.4M${f1(hx + h.rx * 0.92)} ${f1(wy - 0.4)}l7.4 -2M${f1(hx + h.rx * 0.9)} ${f1(wy + 2.6)}l6.6 1" stroke="${wc}" stroke-width="1.3" stroke-linecap="round" opacity="0.8"/>`;
+
+  // the static face, as before
+  const faceStart = g.length;
+  gp((opts.yawn ? eyesSquint : opts.blink && canBlink ? eyesClosed : eyesOpen) + lashes);
+  gp(nose + (opts.yawn ? mouthYawn : mouthFor(mood)) + (opts.blep && !opts.yawn ? tongue : ''));
+  gp(cheeks);
   const faceEnd = g.length;
   // head accessories
   if (look.accessory === 'bow') {
@@ -646,6 +729,21 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   const rot = (x: string[]) => `<g transform="rotate(${h.rot} ${h.cx} ${h.cy})">${x.join('')}</g>`;
   LY.head.push(rot([...g.slice(0, faceStart), ...g.slice(faceEnd)]));
   LY.face.push(rot(g.slice(faceStart, faceEnd)));
+  // rig layers: head without ears/face, ears apart, face split by depth
+  const rig = {
+    headOnly: rot([...g.slice(earsEnd, faceStart), ...g.slice(faceEnd)]),
+    earL: rot([earSvg[0]]),
+    earR: rot([earSvg[1]]),
+    eyesOpen: rot([eyesOpen + lashes]),
+    eyesClosed: canBlink ? rot([eyesClosed + lashes]) : '',
+    eyesSquint: rot([eyesSquint]),
+    muzzle: rot([nose + mouthFor(mood)]),
+    yawnMouth: rot([mouthYawn]),
+    tongue: rot([tongue]),
+    cheeks: rot([cheeks]),
+  };
+  const rp = (p: Pt) => rotPt(p, h.rot, [h.cx, h.cy]);
+  const rigPivots = { earL: rp(earPivot(-1)), earR: rp(earPivot(1)), eyes: rp([hx, ey + 1]), mouth: rp([hx, ny + 2]) };
 
   // --- mood doodles around the cat
   cur = LY.fx;
@@ -718,6 +816,27 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
     head: wrap(LY.head),
     face: wrap(LY.face),
     fx: wrap(LY.fx),
+    rig: {
+      tailSegs: tailSegs.map((x) => wrap([x])),
+      tailInks: tailInks.map((x) => wrap([x])),
+      headOnly: wrap([rig.headOnly]),
+      earL: wrap([rig.earL]),
+      earR: wrap([rig.earR]),
+      eyesOpen: wrap([rig.eyesOpen]),
+      eyesClosed: rig.eyesClosed ? wrap([rig.eyesClosed]) : '',
+      eyesSquint: wrap([rig.eyesSquint]),
+      muzzle: wrap([rig.muzzle]),
+      yawnMouth: wrap([rig.yawnMouth]),
+      tongue: wrap([rig.tongue]),
+      cheeks: wrap([rig.cheeks]),
+      pivots: {
+        tailJoints: segs.map((sg) => [sg.joint[0], sg.joint[1]] as [number, number]),
+        earL: [rigPivots.earL[0], rigPivots.earL[1]],
+        earR: [rigPivots.earR[0], rigPivots.earR[1]],
+        eyes: [rigPivots.eyes[0], rigPivots.eyes[1]],
+        mouth: [rigPivots.mouth[0], rigPivots.mouth[1]],
+      },
+    },
     pivot: { neck: [neck[0], neck[1]], tail: [P.tail[0][0], P.tail[0][1]], paws: P.paws.map(([x, y]) => [x, y - 3] as [number, number]), face: [h.cx, h.cy + h.ry * 0.12], groomPaw: [gp0[0], gp0[1]] },
   };
 }

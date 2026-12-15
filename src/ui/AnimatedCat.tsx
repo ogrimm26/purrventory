@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { catLayers, type CatLayers, type Mood } from '@/cats/catSvg';
@@ -7,14 +7,18 @@ import { C } from './theme';
 import { useTheme } from './settings';
 
 /**
- * A living cat, drawn as stacked layers (tail, body, paws, head, face, doodles)
- * that move independently around real pivots (tail base, neck, paws), with
- * cat behaviours scheduled by mood: breathing, tail sway, look-around, slow
- * blink, grooming with a little blep, kneading, yawn + head shake, curious head
- * tilt, judgemental tail flick, startle crouch, sigh, dream twitches.
- * Petting gets one of the things real cats do: purr with eyes closed, ease
- * into your hand, turn a little circle, or slow-blink back at you.
- * Everything is slow and eased; no doodles fly off the cat.
+ * A living cat on a 2.5D rig.
+ *
+ * The drawing is cut into pieces at different depths (ears behind, then head,
+ * cheeks, eyes, and the nose/mouth in front). Turning the head slides each
+ * depth by a different amount, so the face seems to turn in space rather than
+ * slide like paper. The tail is three jointed pieces that bend in a wave from
+ * base to tip; the body breathes with volume (taller ↔ narrower).
+ *
+ * Every motion is a spring that keeps its velocity when retargeted: moves
+ * start with a small wind-up, overshoot a touch and settle, and consecutive
+ * moves overlap instead of stopping dead. Blinks, yawns and the tongue are
+ * scale/fade changes on their own layers, so nothing is redrawn while moving.
  * Honours the OS reduce-motion setting.
  */
 
@@ -22,6 +26,15 @@ const NATIVE = Platform.OS !== 'web';
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const run = (a: Animated.CompositeAnimation) => new Promise<void>((r) => a.start(() => r()));
+
+// Spring characters (stiffness k, damping c; ζ = c / 2√k).
+type Feel = { stiffness: number; damping: number; mass?: number };
+const HEAD: Feel = { stiffness: 110, damping: 13 }; // ζ≈0.62: a soft overshoot, then settles
+const SOFT: Feel = { stiffness: 55, damping: 12.5 }; // ζ≈0.84: slow and heavy
+const BODY: Feel = { stiffness: 70, damping: 14 }; // ζ≈0.84
+const EAR: Feel = { stiffness: 420, damping: 15 }; // ζ≈0.37: a quick flick that rings a little
+const PAW: Feel = { stiffness: 160, damping: 17 };
+const TAIL: Feel = { stiffness: 90, damping: 9 }; // ζ≈0.47: whippy
 
 function useReduceMotion() {
   const [reduce, setReduce] = useState(false);
@@ -37,20 +50,14 @@ function useReduceMotion() {
   return reduce;
 }
 
-interface Frame {
-  blink?: boolean;
-  yawn?: boolean;
-  blep?: boolean;
-}
-
-// Layers repeat constantly (boil × frames), so cache the generated strings.
+// The layer strings depend only on coat, mood and ink colour.
 const CACHE = new Map<string, CatLayers>();
-function layersFor(coat: string, mood: Mood, pose: Mood, frame: Frame, twitch: 'l' | 'r' | undefined, boil: number, line: string) {
-  const key = `${coat}|${mood}|${pose}|${frame.blink ? 1 : 0}${frame.yawn ? 1 : 0}${frame.blep ? 1 : 0}|${twitch ?? ''}|${boil}|${line}`;
+function layersFor(coat: string, mood: Mood, line: string) {
+  const key = `${coat}|${mood}|${line}`;
   let v = CACHE.get(key);
   if (!v) {
-    v = catLayers(coat, { mood, pose, blink: frame.blink, yawn: frame.yawn, blep: frame.blep, twitch, boil, line, uid: key });
-    if (CACHE.size > 400) CACHE.clear();
+    v = catLayers(coat, { mood, pose: mood, line, uid: key });
+    if (CACHE.size > 120) CACHE.clear();
     CACHE.set(key, v);
   }
   return v;
@@ -59,17 +66,17 @@ function layersFor(coat: string, mood: Mood, pose: Mood, frame: Frame, twitch: '
 type Behaviour = 'look' | 'slowBlink' | 'groom' | 'knead' | 'yawn' | 'ear' | 'flick' | 'tilt' | 'sigh' | 'dream' | 'mlem';
 
 const MENU: Record<Mood, [Behaviour, number][]> = {
-  neutral: [['look', 3], ['slowBlink', 3], ['groom', 2], ['yawn', 1], ['ear', 2], ['tilt', 1]],
-  happy: [['knead', 2], ['slowBlink', 3], ['tilt', 1], ['look', 1], ['ear', 1]],
-  smug: [['flick', 2], ['look', 2], ['slowBlink', 3], ['ear', 1], ['yawn', 1]],
-  shocked: [['look', 3], ['ear', 2], ['flick', 1]],
+  neutral: [['look', 4], ['slowBlink', 2], ['groom', 2], ['yawn', 1], ['ear', 2], ['tilt', 2], ['flick', 1]],
+  happy: [['knead', 2], ['slowBlink', 2], ['tilt', 2], ['look', 2], ['ear', 1]],
+  smug: [['flick', 3], ['look', 2], ['slowBlink', 3], ['ear', 1], ['yawn', 1]],
+  shocked: [['look', 3], ['ear', 3], ['flick', 1]],
   sad: [['sigh', 3], ['look', 1], ['ear', 1]],
   sleepy: [['dream', 3], ['mlem', 1], ['ear', 1]],
   love: [['slowBlink', 1]],
 };
 
-type PetHow = 'purr' | 'lean' | 'twirl' | 'blink';
-const PET_MENU: PetHow[] = ['purr', 'purr', 'lean', 'lean', 'blink', 'twirl'];
+type PetHow = 'purr' | 'lean' | 'bonk' | 'blink';
+const PET_MENU: PetHow[] = ['purr', 'purr', 'lean', 'lean', 'bonk', 'blink'];
 
 function pick(mood: Mood, canPaw: boolean): Behaviour {
   const opts = MENU[mood].filter(([b]) => canPaw || (b !== 'groom' && b !== 'knead'));
@@ -92,21 +99,29 @@ export function AnimatedCat({ coat, mood = 'neutral', size = 96, noPet, onPet }:
   const scheme = useTheme();
   const reduce = useReduceMotion();
   const lively = !reduce && size >= 48;
-  const [v] = useState(() => ({
-    breath: new Animated.Value(0),
-    tail: new Animated.Value(0),
-    headRot: new Animated.Value(0),
-    headY: new Animated.Value(0),
-    faceX: new Animated.Value(0),
-    pawL: new Animated.Value(0),
-    pawR: new Animated.Value(0),
-    groom: new Animated.Value(0),
-    crouch: new Animated.Value(0),
-    shiver: new Animated.Value(0),
-    turn: new Animated.Value(1),
-  }));
-  const [frame, setFrame] = useState<Frame>({});
-  const [twitch, setTwitch] = useState<'l' | 'r' | undefined>();
+  const [v] = useState(() => {
+    const val = (x = 0) => new Animated.Value(x);
+    return {
+      breath: val(),
+      look: val(), // −1 … 1: head turned left … right
+      tilt: val(), // −1 … 1: ±10°
+      headY: val(), // + is down
+      crouch: val(),
+      earL: val(), // + rotates outward/back
+      earR: val(),
+      eye: val(1), // 1 open … 0 shut
+      squint: val(),
+      yawn: val(),
+      tongue: val(),
+      pawL: val(),
+      pawR: val(),
+      groom: val(),
+      shiver: val(),
+      bonk: val(),
+      sway: [val(), val(), val()], // tail idle wave per joint
+      flick: [val(), val(), val()], // tail flick per joint (springs, staggered)
+    };
+  });
   const lastPet = useRef<PetHow | null>(null);
   const busy = useRef(false);
   const alive = useRef(true);
@@ -118,125 +133,216 @@ export function AnimatedCat({ coat, mood = 'neutral', size = 96, noPet, onPet }:
   }, []);
 
   const L = useMemo(
-    () => layersFor(coat, mood, mood, frame, twitch, 0, C.catLine),
+    () => layersFor(coat, mood, C.catLine),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [coat, mood, frame, twitch, scheme],
+    [coat, mood, scheme],
   );
+  const R = L.rig;
   const canPaw = L.paws.length > 0;
+  const canBlink = !!R.eyesClosed;
 
-  // ---- continuous loops: slow breathing and a lazy tail
+  // ---- continuous: breathing, a lazy wave down the tail
   useEffect(() => {
     if (!lively) return;
-    const breathMs = { sleepy: 2800, sad: 2500, shocked: 900, happy: 1900, smug: 2200, neutral: 2000, love: 1800 }[mood];
-    const t = (val: Animated.Value, to: number, ms: number) => Animated.timing(val, { toValue: to, duration: ms, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE });
-    const sway = { sleepy: [0.1, -0.05, 3400], sad: [0.06, -0.03, 3200], shocked: [0.25, -0.25, 700], smug: [0.3, -0.25, 3600], happy: [0.4, -0.35, 2600], neutral: [0.3, -0.28, 3000], love: [0.35, -0.3, 2800] }[mood];
-    const loops = [
-      Animated.loop(Animated.sequence([t(v.breath, 1, breathMs), t(v.breath, 0, breathMs)])),
-      Animated.loop(Animated.sequence([t(v.tail, sway[0], sway[2]), t(v.tail, sway[1], sway[2])])),
-    ];
+    const sine = (val: Animated.Value, to: number, ms: number) => Animated.timing(val, { toValue: to, duration: ms, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE });
+    const breathMs = { sleepy: 2800, sad: 2500, shocked: 1000, happy: 1900, smug: 2300, neutral: 2100, love: 1800 }[mood];
+    const [amp, period] = (
+      { sleepy: [0.15, 3600], sad: [0.12, 3400], shocked: [0.5, 900], smug: [0.45, 3800], happy: [0.7, 2600], neutral: [0.55, 3000], love: [0.6, 2800] } as const
+    )[mood];
+    const loops = [Animated.loop(Animated.sequence([sine(v.breath, 1, breathMs), sine(v.breath, 0, breathMs)]))];
+    v.sway.forEach((s, i) => {
+      // each joint lags the one before it, so a wave travels to the tip
+      s.setValue(-amp);
+      loops.push(Animated.sequence([Animated.delay(i * period * 0.12), Animated.loop(Animated.sequence([sine(s, amp, period), sine(s, -amp, period)]))]));
+    });
     loops.forEach((l) => l.start());
     return () => loops.forEach((l) => l.stop());
   }, [lively, mood, v]);
 
-  // ---- behaviours: one at a time, every few seconds
+  // ---- behaviours
   useEffect(() => {
     if (!lively) return;
     let cancelled = false;
     const ok = () => !cancelled && alive.current;
-    const t = (val: Animated.Value, to: number, ms: number, e = Easing.inOut(Easing.cubic)) => Animated.timing(val, { toValue: to, duration: ms, easing: e, useNativeDriver: NATIVE });
-    const face = async (f: Frame, ms: number) => {
-      if (!ok()) return;
-      setFrame(f);
-      await sleep(ms);
-      if (ok()) setFrame({});
-    };
-    const ear = async (side: 'l' | 'r', ms = 170) => {
-      if (!ok()) return;
-      setTwitch(side);
-      await sleep(ms);
-      if (ok()) setTwitch(undefined);
-    };
+    const go = (val: Animated.Value, to: number, feel: Feel = HEAD) => Animated.spring(val, { toValue: to, ...feel, useNativeDriver: NATIVE }).start();
+    const ease = (val: Animated.Value, to: number, ms: number, e = Easing.inOut(Easing.cubic)) => run(Animated.timing(val, { toValue: to, duration: ms, easing: e, useNativeDriver: NATIVE }));
+    const wait = (ms: number) => sleep(ms);
+    const flickTail = (k = 1) => v.flick.forEach((f, i) => setTimeout(() => ok() && (go(f, k, TAIL), setTimeout(() => ok() && go(f, 0, TAIL), 260)), i * 70));
 
     const behave: Record<Behaviour, () => Promise<void>> = {
       look: async () => {
-        const fast = mood === 'shocked' ? 0.45 : mood === 'sad' ? 1.6 : 1;
-        const dir = Math.random() < 0.5 ? -1 : 1;
-        await run(Animated.parallel([t(v.faceX, dir, 520 * fast), t(v.headRot, dir * 0.25, 600 * fast)]));
-        await sleep(1100 * fast);
-        if (Math.random() < 0.5) {
-          await run(Animated.parallel([t(v.faceX, -dir, 800 * fast), t(v.headRot, -dir * 0.25, 860 * fast)]));
-          await sleep(900 * fast);
+        const slow = mood === 'sad' ? 1.6 : mood === 'shocked' ? 0.6 : 1;
+        const d = Math.random() < 0.5 ? -1 : 1;
+        go(v.look, -0.12 * d, SOFT); // wind-up: a tiny glance the other way
+        await wait(140 * slow);
+        go(v.look, 0.9 * d);
+        go(v.tilt, 0.15 * d, SOFT);
+        go(v.earL, d < 0 ? -0.25 : 0.15, SOFT);
+        go(v.earR, d > 0 ? -0.25 : 0.15, SOFT);
+        await wait(rand(1100, 1900) * slow);
+        if (Math.random() < 0.45 && ok()) {
+          go(v.look, -0.8 * d);
+          go(v.tilt, -0.1 * d, SOFT);
+          go(v.earL, d > 0 ? -0.25 : 0.15, SOFT);
+          go(v.earR, d < 0 ? -0.25 : 0.15, SOFT);
+          await wait(rand(900, 1500) * slow);
         }
-        await run(Animated.parallel([t(v.faceX, 0, 600 * fast), t(v.headRot, 0, 650 * fast)]));
+        go(v.look, 0);
+        go(v.tilt, 0, SOFT);
+        go(v.earL, 0, SOFT);
+        go(v.earR, 0, SOFT);
+        await wait(700);
       },
       slowBlink: async () => {
-        // the cat "I love you": slow close, hold, slow open; sometimes twice
-        await run(t(v.headY, 0.4, 500));
-        await face({ blink: true }, 900);
-        await run(t(v.headY, 0, 600));
+        if (!canBlink) return;
+        go(v.headY, 0.45, SOFT);
+        go(v.tilt, Math.random() < 0.5 ? -0.12 : 0.12, SOFT);
+        await ease(v.eye, 0, 420);
+        await wait(650);
+        await ease(v.eye, 1, 560, Easing.out(Easing.cubic));
+        go(v.headY, 0, SOFT);
+        go(v.tilt, 0, SOFT);
+        await wait(500);
       },
       groom: async () => {
-        await run(Animated.parallel([t(v.groom, 1, 520), t(v.headRot, 0.7, 560), t(v.headY, 1, 560)]));
+        go(v.headY, -0.25, SOFT); // wind-up: head lifts before going down to the paw
+        await wait(180);
+        go(v.groom, 1, PAW);
+        go(v.tilt, 0.65);
+        go(v.headY, 1);
+        go(v.look, 0.25, SOFT);
+        if (canBlink) ease(v.eye, 0.35, 300);
+        await wait(450);
         for (let i = 0; i < 3 && ok(); i++) {
-          setFrame({ blep: true, blink: true });
-          await run(Animated.parallel([t(v.headY, 1.45, 240), t(v.groom, 0.9, 240)]));
-          setFrame({ blink: true });
-          await run(Animated.parallel([t(v.headY, 1, 260), t(v.groom, 1, 260)]));
+          go(v.tongue, 1, PAW);
+          go(v.headY, 1.45, PAW);
+          go(v.groom, 0.88, PAW);
+          await wait(230);
+          go(v.tongue, 0, PAW);
+          go(v.headY, 1, PAW);
+          go(v.groom, 1, PAW);
+          await wait(300);
         }
-        setFrame({});
-        await sleep(300);
-        await run(Animated.parallel([t(v.groom, 0, 560), t(v.headRot, 0, 600), t(v.headY, 0, 600)]));
+        go(v.groom, 0, BODY);
+        go(v.tilt, 0, SOFT);
+        go(v.headY, 0, SOFT);
+        go(v.look, 0, SOFT);
+        if (canBlink) ease(v.eye, 1, 400);
+        await wait(700);
       },
       knead: async () => {
-        // making biscuits: eyes half shut, paws alternate, weight shifts with each push
-        setFrame({ blink: true });
+        // making biscuits: eyes half shut, paws alternate, head bobs with each push
+        if (canBlink) ease(v.eye, 0.35, 400);
         for (let i = 0; i < 6 && ok(); i++) {
           const a = i % 2 ? v.pawL : v.pawR;
-          await run(Animated.parallel([Animated.sequence([t(a, 0.8, 300), t(a, 0, 300)]), Animated.sequence([t(v.headRot, i % 2 ? -0.18 : 0.18, 300), t(v.headRot, 0, 300)])]));
+          go(a, 0.85, PAW);
+          go(v.tilt, i % 2 ? -0.12 : 0.12, SOFT);
+          go(v.headY, 0.25, PAW);
+          await wait(260);
+          go(a, 0, PAW);
+          go(v.headY, 0, PAW);
+          await wait(220);
         }
-        setFrame({});
+        go(v.tilt, 0, SOFT);
+        if (canBlink) ease(v.eye, 1, 400);
+        await wait(500);
       },
       yawn: async () => {
-        await run(Animated.parallel([t(v.headRot, -0.45, 600), t(v.headY, -1, 600)]));
-        await face({ yawn: true }, 1200);
-        await run(Animated.parallel([t(v.headRot, 0, 500), t(v.headY, 0, 500)]));
-        if (Math.random() < 0.5) await ear(Math.random() < 0.5 ? 'l' : 'r');
+        go(v.headY, 0.4, SOFT); // wind-up: dip
+        await wait(260);
+        go(v.headY, -1.1, SOFT);
+        go(v.tilt, -0.4, SOFT);
+        go(v.earL, 0.7, SOFT);
+        go(v.earR, 0.7, SOFT);
+        ease(v.squint, 1, 300);
+        await ease(v.yawn, 1, 560, Easing.out(Easing.cubic));
+        await wait(650);
+        ease(v.squint, 0, 300);
+        await ease(v.yawn, 0, 320, Easing.in(Easing.quad));
+        go(v.headY, 0.15);
+        go(v.tilt, 0);
+        go(v.earL, 0, EAR);
+        go(v.earR, 0, EAR);
+        await wait(300);
+        go(v.headY, 0, SOFT);
+        await wait(500);
       },
       ear: async () => {
-        await ear(Math.random() < 0.5 ? 'l' : 'r');
+        const e = Math.random() < 0.5 ? v.earL : v.earR;
+        go(e, 1, EAR);
+        await wait(120);
+        go(e, 0, EAR);
         if (Math.random() < 0.35) {
-          await sleep(120);
-          await ear(Math.random() < 0.5 ? 'l' : 'r');
+          await wait(260);
+          go(e, 0.8, EAR);
+          await wait(110);
+          go(e, 0, EAR);
         }
+        await wait(500);
       },
       flick: async () => {
-        // a slow, judgemental swish of the tail tip
-        await run(Animated.sequence([t(v.tail, 1, 380), t(v.tail, -0.4, 520), t(v.tail, 0, 600)]));
+        flickTail(mood === 'smug' ? 1.4 : 1);
+        await wait(900);
       },
       tilt: async () => {
-        // curious head tilt, ears follow a moment later
         const d = Math.random() < 0.5 ? -1 : 1;
-        await run(t(v.headRot, d * 0.9, 650));
-        await ear(d < 0 ? 'l' : 'r', 220);
-        await sleep(1000);
-        await run(t(v.headRot, 0, 700));
+        go(v.tilt, -0.12 * d, SOFT); // wind-up
+        await wait(150);
+        go(v.tilt, 1 * d);
+        go(v.look, 0.2 * d, SOFT);
+        go(d < 0 ? v.earR : v.earL, -0.3, EAR); // the high ear perks
+        await wait(rand(1100, 1600));
+        go(v.tilt, 0);
+        go(v.look, 0, SOFT);
+        go(v.earL, 0, SOFT);
+        go(v.earR, 0, SOFT);
+        await wait(700);
       },
       sigh: async () => {
-        await run(Animated.parallel([t(v.headY, -0.8, 900), t(v.crouch, -0.4, 900)]));
-        await run(Animated.parallel([t(v.headY, 1.4, 1300, Easing.out(Easing.quad)), t(v.crouch, 0.4, 1300), t(v.headRot, 0.4, 1300)]));
-        await sleep(600);
-        await run(Animated.parallel([t(v.headY, 0, 900), t(v.crouch, 0, 900), t(v.headRot, 0, 900)]));
+        go(v.headY, -0.6, SOFT);
+        go(v.crouch, -0.4, SOFT);
+        await wait(900);
+        go(v.headY, 1.3, SOFT);
+        go(v.crouch, 0.45, SOFT);
+        go(v.tilt, 0.35, SOFT);
+        if (canBlink) ease(v.eye, 0.5, 700);
+        await wait(1500);
+        go(v.headY, 0, SOFT);
+        go(v.crouch, 0, SOFT);
+        go(v.tilt, 0, SOFT);
+        if (canBlink) ease(v.eye, 1, 700);
+        await wait(900);
       },
       dream: async () => {
-        await ear(Math.random() < 0.5 ? 'l' : 'r', 140);
-        await run(Animated.sequence([t(v.tail, 0.35, 300), t(v.tail, 0, 500)]));
-        if (Math.random() < 0.4) await run(Animated.sequence([t(v.headRot, 0.2, 500), t(v.headRot, 0, 700)]));
+        const e = Math.random() < 0.5 ? v.earL : v.earR;
+        go(e, 0.6, EAR);
+        await wait(110);
+        go(e, 0, EAR);
+        if (Math.random() < 0.5) flickTail(0.4);
+        if (Math.random() < 0.4) {
+          go(v.tilt, 0.2, SOFT);
+          await wait(800);
+          go(v.tilt, 0, SOFT);
+        }
+        await wait(600);
       },
       mlem: async () => {
-        await face({ blep: true }, 1100);
+        go(v.tongue, 1, PAW);
+        await wait(rand(500, 900));
+        go(v.tongue, 0, PAW);
+        await wait(400);
       },
     };
 
+    // little unscheduled blinks between behaviours
+    const blinker = async () => {
+      while (ok()) {
+        await sleep(rand(2800, 6500));
+        if (!ok() || busy.current || !canBlink) continue;
+        await ease(v.eye, 0, 75, Easing.in(Easing.quad));
+        await ease(v.eye, 1, 140, Easing.out(Easing.quad));
+      }
+    };
     const loop = async () => {
       await sleep(rand(2000, 4000));
       while (ok()) {
@@ -248,75 +354,133 @@ export function AnimatedCat({ coat, mood = 'neutral', size = 96, noPet, onPet }:
             busy.current = false;
           }
         }
-        await sleep(mood === 'sleepy' ? rand(5000, 9000) : rand(4500, 9000));
+        await sleep(mood === 'sleepy' ? rand(5000, 9000) : rand(3500, 7500));
       }
     };
     loop();
+    blinker();
     return () => {
       cancelled = true;
     };
-  }, [lively, mood, canPaw, v]);
+  }, [lively, mood, canPaw, canBlink, v]);
 
   const pet = async () => {
     if (noPet || busy.current) return;
-    // never the same reaction twice in a row
-    const choices = PET_MENU.filter((h) => h !== lastPet.current && (h !== 'twirl' || !reduce));
-    const how = choices[Math.floor(Math.random() * choices.length)];
+    const choices = PET_MENU.filter((h) => h !== lastPet.current && (canBlink || (h !== 'blink' && h !== 'purr')));
+    const how = choices[Math.floor(Math.random() * choices.length)] ?? 'lean';
     lastPet.current = how;
     fx.pet(how);
     onPet?.();
+    if (reduce) return;
     busy.current = true;
-    const t = (val: Animated.Value, to: number, ms: number, e = Easing.inOut(Easing.cubic)) => Animated.timing(val, { toValue: to, duration: reduce ? 0 : ms, easing: e, useNativeDriver: NATIVE });
+    const go = (val: Animated.Value, to: number, feel: Feel = HEAD) => Animated.spring(val, { toValue: to, ...feel, useNativeDriver: NATIVE }).start();
+    const ease = (val: Animated.Value, to: number, ms: number) => run(Animated.timing(val, { toValue: to, duration: ms, easing: Easing.inOut(Easing.cubic), useNativeDriver: NATIVE }));
     try {
       if (how === 'purr') {
-        // eyes shut, the faintest vibration, tail rises
-        setFrame({ blink: true });
-        const purr = reduce ? null : Animated.loop(Animated.sequence([t(v.shiver, 1, 38, Easing.linear), t(v.shiver, -1, 38, Easing.linear)]));
-        purr?.start();
-        await run(Animated.parallel([t(v.tail, 0.7, 700), t(v.headY, 0.4, 700)]));
-        await sleep(1100);
-        purr?.stop();
+        // eyes melt shut, the faintest vibration, tail rises and curls
+        const purr = Animated.loop(
+          Animated.sequence([
+            Animated.timing(v.shiver, { toValue: 1, duration: 40, easing: Easing.linear, useNativeDriver: NATIVE }),
+            Animated.timing(v.shiver, { toValue: -1, duration: 40, easing: Easing.linear, useNativeDriver: NATIVE }),
+          ]),
+        );
+        purr.start();
+        go(v.headY, 0.35, SOFT);
+        go(v.tilt, 0.25, SOFT);
+        v.flick.forEach((f, i) => go(f, 0.9 + i * 0.1, SOFT));
+        await ease(v.eye, 0, 500);
+        await sleep(1300);
+        purr.stop();
         v.shiver.setValue(0);
-        await run(Animated.parallel([t(v.tail, 0, 800), t(v.headY, 0, 800)]));
+        go(v.headY, 0, SOFT);
+        go(v.tilt, 0, SOFT);
+        v.flick.forEach((f) => go(f, 0, SOFT));
+        await ease(v.eye, 1, 500);
       } else if (how === 'lean') {
-        // eases its head into your hand, eyes closing as it goes
-        await run(Animated.parallel([t(v.headRot, 1.1, 700), t(v.headY, 0.5, 700), t(v.faceX, 0, 400)]));
-        setFrame({ blink: true });
-        await run(Animated.sequence([t(v.headRot, 1.3, 700), t(v.headRot, 1.05, 700)]));
-        setFrame({});
-        await run(Animated.parallel([t(v.headRot, 0, 800), t(v.headY, 0, 800)]));
-      } else if (how === 'twirl') {
-        // turns around once (seen side-on: flips and back), settling with a tail swish
-        await run(Animated.parallel([t(v.turn, -1, 450), t(v.crouch, 0.4, 450)]));
-        await run(Animated.parallel([t(v.turn, 1, 450), t(v.crouch, 0, 450), t(v.tail, 0.8, 450)]));
-        await run(t(v.tail, 0, 700));
+        // eases its cheek into your hand, eyes closing as it goes
+        go(v.tilt, -0.15, SOFT); // wind-up
+        await sleep(160);
+        go(v.tilt, 1.1);
+        go(v.look, 0.35, SOFT);
+        go(v.headY, 0.45, SOFT);
+        go(v.earR, 0.35, SOFT);
+        if (canBlink) ease(v.eye, 0.1, 600);
+        await sleep(900);
+        go(v.tilt, 1.35, SOFT); // rubs a little further
+        await sleep(700);
+        go(v.tilt, 0);
+        go(v.look, 0, SOFT);
+        go(v.headY, 0, SOFT);
+        go(v.earR, 0, SOFT);
+        if (canBlink) ease(v.eye, 1, 500);
+        await sleep(700);
+      } else if (how === 'bonk') {
+        // a head-bonk: dips, then pushes up into your hand
+        go(v.headY, 0.7, SOFT);
+        go(v.earL, 0.4, SOFT);
+        go(v.earR, 0.4, SOFT);
+        if (canBlink) ease(v.eye, 0.2, 250);
+        await sleep(280);
+        go(v.headY, -0.9);
+        go(v.bonk, 1);
+        await sleep(450);
+        go(v.bonk, 0, SOFT);
+        go(v.headY, 0, SOFT);
+        go(v.earL, 0, EAR);
+        go(v.earR, 0, EAR);
+        if (canBlink) ease(v.eye, 1, 400);
+        await sleep(700);
       } else {
         // slow blink back at you
-        await run(t(v.headY, 0.4, 500));
-        await face({ blink: true }, 1000);
-        await run(t(v.headY, 0, 600));
+        go(v.headY, 0.45, SOFT);
+        await ease(v.eye, 0, 450);
+        await sleep(650);
+        await ease(v.eye, 1, 600);
+        go(v.headY, 0, SOFT);
+        await sleep(400);
       }
     } finally {
-      if (alive.current) setFrame({});
       busy.current = false;
     }
   };
-  const face = async (f: Frame, ms: number) => {
-    setFrame(f);
-    await sleep(ms);
-    if (alive.current) setFrame({});
-  };
 
-  // ---- geometry → transforms (pivot % == viewBox units, as the viewBox is 0..100)
+  // ---- geometry → transforms (a pivot's % equals its viewBox units, as the viewBox is 0..100)
   const u = size / 100;
   const origin = ([x, y]: [number, number]) => `${x}% ${y}%`;
   const fill: ViewStyle = { position: 'absolute', left: 0, top: 0, width: size, height: size };
-  // each layer is pinned to the full box: stacked siblings would otherwise share
-  // the height (web flex-shrinks them), squashing e.g. the head under a scarf
-  const layer = (xml: string) => (xml ? <SvgXml xml={xml} width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} /> : null);
+  // each layer is pinned to the full box (stacked siblings would otherwise share the height on web)
+  const svg = (xml: string) => (xml ? <SvgXml xml={xml} width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} /> : null);
+  const lr = (val: Animated.Value, k: number) => val.interpolate({ inputRange: [-1, 1], outputRange: [-k * u, k * u] });
   const deg = (val: Animated.Value, k: number) => val.interpolate({ inputRange: [-2, 2], outputRange: [`${-2 * k}deg`, `${2 * k}deg`] });
-  const lift = (val: Animated.Value, k: number) => val.interpolate({ inputRange: [-2, 2], outputRange: [-2 * k * u, 2 * k * u] });
   const breathY = v.breath.interpolate({ inputRange: [0, 1], outputRange: [0, -1.1 * u] });
+
+  // tail: three nested pieces, each turning about its own joint (so the bend accumulates to the tip)
+  const tailChain = (pieces: string[]) => {
+    const amp = L.tailFront ? [3, 5, 8] : [5, 8, 12];
+    const flickAmp = L.tailFront ? [6, 9, 12] : [9, 14, 18];
+    const build = (i: number): ReactNode =>
+      i >= pieces.length ? null : (
+        <Animated.View
+          style={[
+            fill,
+            {
+              transformOrigin: origin(R.pivots.tailJoints[i]),
+              transform: [{ rotate: Animated.add(Animated.multiply(v.sway[i], amp[i] / 10), Animated.multiply(v.flick[i], flickAmp[i] / 10)).interpolate({ inputRange: [-10, 10], outputRange: ['-100deg', '100deg'] }) }],
+            },
+          ]}
+        >
+          {svg(pieces[i])}
+          {build(i + 1)}
+        </Animated.View>
+      );
+    return build(0);
+  };
+  const tail = (
+    <>
+      {tailChain(R.tailSegs)}
+      {tailChain(R.tailInks)}
+    </>
+  );
 
   const pawView = (p: string, i: number) => {
     const own = i === 0 ? v.pawL : v.pawR;
@@ -328,93 +492,157 @@ export function AnimatedCat({ coat, mood = 'neutral', size = 96, noPet, onPet }:
         style={[
           fill,
           {
-            // the grooming paw leaves the floor (and reappears as the raised mitten)
-            opacity: grooming ? v.groom.interpolate({ inputRange: [0, 0.3, 1], outputRange: [1, 0, 0] }) : 1,
-            transform: [
-              { translateY: own.interpolate({ inputRange: [0, 1], outputRange: [0, -5.5 * u] }) },
-              ...(grooming ? [{ translateY: v.groom.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, -3 * u, -3 * u] }) }] : []),
-            ],
+            opacity: grooming ? v.groom.interpolate({ inputRange: [0, 0.3, 1], outputRange: [1, 0, 0], extrapolate: 'clamp' }) : 1,
+            transform: [{ translateY: own.interpolate({ inputRange: [0, 1], outputRange: [0, -5.5 * u] }) }, { translateX: lr(v.look, 0.4) }],
           },
         ]}
       >
-        {layer(p)}
+        {svg(p)}
       </Animated.View>
     );
   };
   const pawFrom = L.paws.length ? L.pivot.paws[L.paws.length - 1][1] - L.pivot.groomPaw[1] : 0;
-  const groomPawView = L.groomPaw ? (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        fill,
-        {
-          opacity: v.groom.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 1] }),
-          transformOrigin: origin(L.pivot.groomPaw),
-          transform: [
-            { translateY: v.groom.interpolate({ inputRange: [0, 1], outputRange: [pawFrom * u, 0] }) },
-            { rotate: v.groom.interpolate({ inputRange: [0, 0.88, 1], outputRange: ['20deg', '-6deg', '0deg'] }) },
-          ],
-        },
-      ]}
-    >
-      {layer(L.groomPaw)}
-    </Animated.View>
-  ) : null;
 
-  const tailView = (
-    <Animated.View style={[fill, { transformOrigin: origin(L.pivot.tail), transform: [{ rotate: deg(v.tail, L.tailFront ? 4 : 9) }] }]}>{layer(L.tail)}</Animated.View>
-  );
+  // eyes: open lids squash shut, then the closed arcs take over; a yawn swaps in squeezed eyes
+  const notSquint = v.squint.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+  const openShown = canBlink ? v.eye.interpolate({ inputRange: [0, 0.16, 0.22, 1], outputRange: [0, 0, 1, 1], extrapolate: 'clamp' }) : 1;
+  const closedShown = v.eye.interpolate({ inputRange: [0, 0.16, 0.22, 1], outputRange: [1, 1, 0, 0], extrapolate: 'clamp' });
 
   return (
     <Pressable onPress={pet} disabled={noPet} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? undefined : 'Pet the cat'}>
       <View style={{ width: size, height: size }}>
-        <Animated.View
-          style={[
-            fill,
-            {
-              transformOrigin: '50% 92%',
-              transform: [
-                { translateX: v.shiver.interpolate({ inputRange: [-1, 1], outputRange: [-0.15 * u, 0.15 * u] }) },
-                { scaleX: v.turn },
-              ],
-            },
-          ]}
-        >
-          {!L.tailFront ? tailView : null}
-          {/* body breathes from the floor up and squashes when crouching */}
+        <Animated.View style={[fill, { transform: [{ translateX: v.shiver.interpolate({ inputRange: [-1, 1], outputRange: [-0.15 * u, 0.15 * u] }) }] }]}>
+          {!L.tailFront ? tail : null}
+          {/* body: breathes with volume, leans a touch with the head */}
           <Animated.View
             style={[
               fill,
               {
                 transformOrigin: '50% 92%',
                 transform: [
-                  { scaleY: Animated.add(v.breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.025] }), v.crouch.interpolate({ inputRange: [-1, 1], outputRange: [0.04, -0.08] })) },
-                  { scaleX: v.crouch.interpolate({ inputRange: [-1, 1], outputRange: [0.99, 1.04] }) },
+                  { translateX: lr(v.look, 0.5) },
+                  { skewX: v.look.interpolate({ inputRange: [-1, 1], outputRange: ['2deg', '-2deg'] }) },
+                  { scaleY: Animated.add(v.breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.025] }), v.crouch.interpolate({ inputRange: [-1, 1], outputRange: [0.04, -0.07] })) },
+                  { scaleX: Animated.add(v.breath.interpolate({ inputRange: [0, 1], outputRange: [1, 0.992] }), v.crouch.interpolate({ inputRange: [-1, 1], outputRange: [-0.015, 0.035] })) },
                 ],
               },
             ]}
           >
-            {layer(L.body)}
+            {svg(L.body)}
           </Animated.View>
           {L.paws.map((p, i) => pawView(p, i))}
-          {L.tailFront ? tailView : null}
-          {/* head group: rotates about the neck, rides on the breath */}
+          {L.tailFront ? tail : null}
+          {/* head: turns about the neck, rides the breath; inside, depth layers parallax */}
           <Animated.View
             style={[
               fill,
               {
                 transformOrigin: origin(L.pivot.neck),
-                transform: [{ translateY: Animated.add(breathY, lift(v.headY, 1.6)) }, { rotate: deg(v.headRot, 7) }],
+                transform: [
+                  { translateY: Animated.add(Animated.add(breathY, v.headY.interpolate({ inputRange: [-2, 2], outputRange: [-3.2 * u, 3.2 * u] })), v.crouch.interpolate({ inputRange: [-1, 1], outputRange: [-1.5 * u, 2.5 * u] })) },
+                  { translateX: lr(v.look, 1.1) },
+                  { rotate: deg(v.tilt, 10) },
+                  { scale: v.bonk.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) },
+                ],
               },
             ]}
           >
-            {layer(L.neck)}
-            {layer(L.head)}
-            {/* the face drifts a little ahead of the head when looking around */}
-            <Animated.View style={[fill, { transform: [{ translateX: lift(v.faceX, 2.4) }] }]}>{layer(L.face)}</Animated.View>
+            {svg(L.neck)}
+            {(['earL', 'earR'] as const).map((k) => (
+              <Animated.View
+                key={k}
+                style={[
+                  fill,
+                  {
+                    transformOrigin: origin(R.pivots[k]),
+                    transform: [
+                      { translateX: lr(v.look, -2) }, // the back of the head moves against the turn
+                      { rotate: v[k].interpolate({ inputRange: [-1, 1], outputRange: k === 'earL' ? ['18deg', '-18deg'] : ['-18deg', '18deg'] }) },
+                    ],
+                  },
+                ]}
+              >
+                {svg(R[k])}
+              </Animated.View>
+            ))}
+            <Animated.View
+              style={[
+                fill,
+                {
+                  transformOrigin: origin(L.pivot.face),
+                  transform: [{ translateX: lr(v.look, 0.8) }, { scaleX: v.look.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.95, 1, 0.95] }) }],
+                },
+              ]}
+            >
+              {svg(R.headOnly)}
+            </Animated.View>
+            <Animated.View style={[fill, { transform: [{ translateX: lr(v.look, 3.0) }] }]}>{svg(R.cheeks)}</Animated.View>
+            {/* eyes */}
+            <Animated.View style={[fill, { transform: [{ translateX: lr(v.look, 3.9) }] }]}>
+              <Animated.View
+                style={[
+                  fill,
+                  {
+                    opacity: Animated.multiply(openShown, notSquint),
+                    transformOrigin: origin(R.pivots.eyes),
+                    transform: [{ scaleY: canBlink ? v.eye.interpolate({ inputRange: [0, 1], outputRange: [0.08, 1] }) : 1 }],
+                  },
+                ]}
+              >
+                {svg(R.eyesOpen)}
+              </Animated.View>
+              {canBlink ? <Animated.View style={[fill, { opacity: Animated.multiply(closedShown, notSquint) }]}>{svg(R.eyesClosed)}</Animated.View> : null}
+              <Animated.View style={[fill, { opacity: v.squint }]}>{svg(R.eyesSquint)}</Animated.View>
+            </Animated.View>
+            {/* nose & mouth sit furthest forward */}
+            <Animated.View style={[fill, { transform: [{ translateX: lr(v.look, 4.8) }] }]}>
+              <Animated.View style={[fill, { opacity: v.yawn.interpolate({ inputRange: [0, 0.25], outputRange: [1, 0], extrapolate: 'clamp' }) }]}>{svg(R.muzzle)}</Animated.View>
+              <Animated.View
+                style={[
+                  fill,
+                  {
+                    opacity: v.yawn.interpolate({ inputRange: [0, 0.08], outputRange: [0, 1], extrapolate: 'clamp' }),
+                    transformOrigin: origin(R.pivots.mouth),
+                    transform: [{ scaleY: v.yawn.interpolate({ inputRange: [0, 1], outputRange: [0.05, 1] }) }, { scaleX: v.yawn.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
+                  },
+                ]}
+              >
+                {svg(R.yawnMouth)}
+              </Animated.View>
+              <Animated.View
+                style={[
+                  fill,
+                  {
+                    opacity: v.tongue.interpolate({ inputRange: [0, 0.1], outputRange: [0, 1], extrapolate: 'clamp' }),
+                    transformOrigin: origin(R.pivots.mouth),
+                    transform: [{ scaleY: v.tongue.interpolate({ inputRange: [0, 1], outputRange: [0.1, 1] }) }],
+                  },
+                ]}
+              >
+                {svg(R.tongue)}
+              </Animated.View>
+            </Animated.View>
           </Animated.View>
-          {/* while grooming, the raised paw sits above the face, beside the mouth */}
-          {groomPawView}
+          {/* while grooming, the raised paw comes up beside the mouth */}
+          {L.groomPaw ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                fill,
+                {
+                  opacity: v.groom.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }),
+                  transformOrigin: origin(L.pivot.groomPaw),
+                  transform: [
+                    { translateY: v.groom.interpolate({ inputRange: [0, 1], outputRange: [pawFrom * u, 0] }) },
+                    { translateX: lr(v.look, 3.6) },
+                    { rotate: v.groom.interpolate({ inputRange: [0, 0.88, 1], outputRange: ['20deg', '-6deg', '0deg'] }) },
+                  ],
+                },
+              ]}
+            >
+              {svg(L.groomPaw)}
+            </Animated.View>
+          ) : null}
         </Animated.View>
       </View>
     </Pressable>
