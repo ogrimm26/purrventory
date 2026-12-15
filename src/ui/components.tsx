@@ -19,8 +19,13 @@ import type { StockView } from '@/db/repo';
 import { C, F, FRESH_STYLE, R } from './theme';
 import { AnimatedCat } from './AnimatedCat';
 
+/** Static cat. Below 44 px it shows a head close-up so the face stays readable. */
 export const CatFace = memo(function CatFace({ coat, mood = 'neutral', size = 48, bg }: { coat: string; mood?: Mood; size?: number; bg?: string }) {
-  const xml = useMemo(() => catSvg(coat, { mood, bg, uid: `${coat}-${mood}-${bg ?? 'n'}` }), [coat, mood, bg]);
+  const crop = size < 44 ? 'head' : 'full';
+  const xml = useMemo(
+    () => catSvg(coat, { mood, bg, crop, pose: crop === 'head' ? 'neutral' : mood, uid: `${coat}-${mood}-${bg ?? 'n'}-${crop}` }),
+    [coat, mood, bg, crop],
+  );
   return <SvgXml xml={xml} width={size} height={size} />;
 });
 

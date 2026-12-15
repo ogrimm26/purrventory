@@ -1,315 +1,305 @@
 /**
- * Purrventory cat faces — original artwork, generated as SVG strings.
+ * Purrventory cats — original hand-drawn ("doodle / riso print") artwork,
+ * generated as SVG strings.
+ *
+ * Look: wobbly ink lines, flat colour fills printed slightly off-register,
+ * kawaii proportions (big head, small body, low wide dot eyes, tiny mouth),
+ * whole cats with a pose per mood.
  *
  * Single source of truth: the app renders these via react-native-svg's SvgXml,
  * and scripts/export-svgs.ts uses the same function to produce the app icon,
  * splash and preview sheet. No imports so it runs under plain Node too.
  *
- * Every coat has its own personality: head shape, ears, eye colour and an
- * accessory. Animation frames (blink, ear twitch, "petted" love eyes) are
- * options on the same function; src/ui/AnimatedCat.tsx swaps between them.
+ * Determinism: every wobble is seeded from (coat, part, boil). The same inputs
+ * always give the same drawing; AnimatedCat cycles `boil` 0..2 for the classic
+ * hand-drawn "line boil".
  *
- * viewBox is 0 0 100 100.
+ * viewBox is 0 0 100 100 (or a head close-up with `crop: 'head'`).
  */
 
 export type Mood = 'neutral' | 'happy' | 'smug' | 'shocked' | 'sad' | 'sleepy' | 'love';
 export type Pattern = 'plain' | 'tabby' | 'tuxedo' | 'calico' | 'siamese';
-export type HeadShape = 'round' | 'chubby' | 'fluffy' | 'slim';
-export type EarShape = 'pointy' | 'tall' | 'round' | 'fold';
-export type Accessory = 'none' | 'bowtie' | 'bow' | 'flower' | 'bell' | 'lashes' | 'tuft' | 'freckles';
+export type EarShape = 'pointy' | 'fold' | 'round';
+export type Accessory = 'none' | 'bowtie' | 'bow' | 'flower' | 'bell' | 'lashes' | 'freckles' | 'scarf';
 
 export interface CatLook {
   fur: string;
   pattern: Pattern;
-  head: HeadShape;
   ears: EarShape;
-  iris: string; // eye colour
-  iris2?: string; // second eye colour (odd-eyed)
   accessory: Accessory;
-  accent?: string; // stripe / patch / point colour
-  accent2?: string; // second patch colour (calico)
-  dark?: boolean; // light line-work on dark fur
-  nose?: string;
+  accent?: string; // stripes / patches / points
+  accent2?: string; // second calico patch
+  dark?: boolean; // light face features on dark fur
+  fluffy?: boolean; // tufty cheeks and chest
 }
 
-export const INK = '#3D2C2E';
-const PINK = '#F7A8B8';
-const BLUSH = '#FF8FA3';
-const TEAR = '#7EC8E3';
+export const INK = '#3B2A2C';
+const LIGHT = '#FFF3D6';
+const PINK = '#F59AB0';
+const BLUSH = '#F07C93';
+const TEAR = '#6CC0E5';
+const PAPER = '#FFF8EE';
 
 /** Preset coats. Keys are stable ids stored in the database. */
 export const COATS: Record<string, CatLook & { label: string }> = {
-  ginger: { label: 'Ginger tabby', fur: '#F6A55B', pattern: 'tabby', accent: '#D97B2B', head: 'chubby', ears: 'pointy', iris: '#9CCB5A', accessory: 'tuft' },
-  grey: { label: 'Fold', fur: '#B9BBCB', pattern: 'tabby', accent: '#8C8EA6', head: 'round', ears: 'fold', iris: '#F2B84B', accessory: 'none' },
-  tuxedo: { label: 'Tuxedo', fur: '#3B3440', pattern: 'tuxedo', accent: '#FFFFFF', head: 'round', ears: 'pointy', iris: '#9BE07A', accessory: 'bowtie', dark: true },
-  calico: { label: 'Calico', fur: '#FFF7EC', pattern: 'calico', accent: '#F39A4C', accent2: '#4A3F46', head: 'round', ears: 'round', iris: '#6EC1F0', iris2: '#F2B84B', accessory: 'flower' },
-  siamese: { label: 'Siamese', fur: '#F7E7CF', pattern: 'siamese', accent: '#7A5747', head: 'slim', ears: 'tall', iris: '#5AA9F0', accessory: 'none' },
-  midnight: { label: 'Midnight', fur: '#2F2A35', pattern: 'plain', head: 'round', ears: 'pointy', iris: '#FFD166', accessory: 'bell', dark: true, nose: '#E58FA5' },
-  cream: { label: 'Fluffball', fur: '#FBE3C2', pattern: 'plain', head: 'fluffy', ears: 'round', iris: '#A0785A', accessory: 'bow' },
-  lilac: { label: 'Lilac', fur: '#D9C7E8', pattern: 'plain', head: 'chubby', ears: 'round', iris: '#8C6BC8', accessory: 'lashes' },
-  peach: { label: 'Peaches', fur: '#FFC9B0', pattern: 'plain', head: 'round', ears: 'pointy', iris: '#7BBF8E', accessory: 'freckles', accent: '#C9705A' },
+  ginger: { label: 'Ginger', fur: '#F6A45E', pattern: 'tabby', accent: INK, ears: 'pointy', accessory: 'none' },
+  grey: { label: 'Fold', fur: '#BFC2D3', pattern: 'tabby', accent: INK, ears: 'fold', accessory: 'scarf' },
+  tuxedo: { label: 'Tuxedo', fur: '#585369', pattern: 'tuxedo', accent: '#FFFDF7', ears: 'pointy', accessory: 'bowtie', dark: true },
+  calico: { label: 'Calico', fur: '#FFF6EA', pattern: 'calico', accent: '#F3A052', accent2: '#5C566C', ears: 'round', accessory: 'flower' },
+  siamese: { label: 'Siamese', fur: '#F8E9D3', pattern: 'siamese', accent: '#8A6553', ears: 'pointy', accessory: 'none' },
+  midnight: { label: 'Midnight', fur: '#504A63', pattern: 'plain', ears: 'pointy', accessory: 'bell', dark: true },
+  cream: { label: 'Fluffball', fur: '#FCE4C4', pattern: 'plain', ears: 'round', accessory: 'bow', fluffy: true },
+  lilac: { label: 'Lilac', fur: '#DCCBEA', pattern: 'plain', ears: 'round', accessory: 'lashes' },
+  peach: { label: 'Peaches', fur: '#FFC7AC', pattern: 'plain', ears: 'pointy', accessory: 'freckles', accent: '#D2765E' },
 };
 
 export const MOODS: Mood[] = ['neutral', 'happy', 'smug', 'shocked', 'sad', 'sleepy'];
 
-// ---------- geometry ----------
-
-const HEADS: Record<HeadShape, string> = {
-  round: 'M50 32 C73 32 88 46 88 63 C88 81 72 92 50 92 C28 92 12 81 12 63 C12 46 27 32 50 32 Z',
-  chubby: 'M50 34 C71 34 85 45 88 59 C92 77 79 92 50 92 C21 92 8 77 12 59 C15 45 29 34 50 34 Z',
-  fluffy:
-    'M50 32 C72 32 86 44 87 56 L94 60 L88 64 L93 70 L86 72 C81 85 67 92 50 92 C33 92 19 85 14 72 L7 70 L12 64 L6 60 L13 56 C14 44 28 32 50 32 Z',
-  slim: 'M50 31 C70 31 84 44 85 60 C86 77 67 90 50 92 C33 90 14 77 15 60 C16 44 30 31 50 31 Z',
-};
-
-// Left ears (absolute coordinate pairs only, so they can be mirrored).
-const EARS: Record<EarShape, { outer: string; inner: string; pivot: [number, number] }> = {
-  pointy: { outer: 'M16 52 L20 14 L44 36 Z', inner: 'M23 43 L25 23 L37 35 Z', pivot: [30, 44] },
-  tall: { outer: 'M19 50 L20 6 L44 35 Z', inner: 'M25 41 L25 16 L37 34 Z', pivot: [30, 44] },
-  round: { outer: 'M16 50 C12 30 20 16 31 19 C38 21 42 28 44 35 Z', inner: 'M22 42 C21 31 25 24 31 26 C35 27 37 31 38 34 Z', pivot: [30, 44] },
-  fold: { outer: 'M20 42 C18 28 31 25 42 33 C38 37 30 38 24 44 Z', inner: 'M25 39 C25 32 31 30 37 33 C33 35 30 36 27 39 Z', pivot: [30, 40] },
-};
-
-/** Mirror a path made of absolute coordinate pairs across x = 50. */
-function mirror(d: string): string {
-  let i = 0;
-  return d.replace(/-?\d+(\.\d+)?/g, (n) => (i++ % 2 === 0 ? String(100 - Number(n)) : n));
+export function lookOf(coat: string): CatLook {
+  return COATS[coat] ?? COATS.ginger;
 }
 
-const EYE_L: [number, number] = [37, 63];
-const EYE_R: [number, number] = [63, 63];
+// ------------------------------------------------------------------ geometry
 
-// ---------- layers ----------
+type Pt = [number, number];
 
-function earColours(look: CatLook): [string, string] {
-  if (look.pattern === 'calico') return [look.accent ?? look.fur, look.accent2 ?? look.fur];
-  if (look.pattern === 'siamese') return [look.accent ?? look.fur, look.accent ?? look.fur];
-  return [look.fur, look.fur];
-}
-
-function ears(look: CatLook, ol: string, twitch?: 'l' | 'r'): string {
-  const e = EARS[look.ears];
-  const [cl, cr] = earColours(look);
-  const innerFill = look.ears === 'fold' ? look.accent ?? look.fur : PINK;
-  const one = (outer: string, inner: string, fill: string, rot: number, px: number, py: number) =>
-    `<g transform="rotate(${rot} ${px} ${py})"><path d="${outer}" fill="${fill}"${ol}/>` +
-    `<path d="${inner}" fill="${innerFill}" opacity="${look.ears === 'fold' ? 0.55 : 1}"/></g>`;
-  return (
-    one(e.outer, e.inner, cl, twitch === 'l' ? -14 : 0, e.pivot[0], e.pivot[1]) +
-    one(mirror(e.outer), mirror(e.inner), cr, twitch === 'r' ? 14 : 0, 100 - e.pivot[0], e.pivot[1])
-  );
-}
-
-function pattern(look: CatLook, clip: string): string {
-  const a = look.accent ?? INK;
-  const g = (inner: string) => `<g clip-path="url(#${clip})">${inner}</g>`;
-  switch (look.pattern) {
-    case 'tabby':
-      return g(
-        `<g stroke="${a}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none">` +
-          '<path d="M42 44 L45 37 L50 42 L55 37 L58 44"/>' + // the tabby "M"
-          '<path d="M10 60 H20"/><path d="M11 67 H18"/><path d="M90 60 H80"/><path d="M89 67 H82"/>' +
-          '</g>',
-      );
-    case 'tuxedo':
-      return g(`<path fill="${a}" d="M50 50 C45 60 31 66 32 80 C34 96 66 96 68 80 C69 66 55 60 50 50 Z"/>`);
-    case 'calico':
-      return g(
-        `<ellipse cx="26" cy="42" rx="22" ry="16" fill="${look.accent}"/>` +
-          `<ellipse cx="77" cy="46" rx="17" ry="14" fill="${look.accent2}"/>` +
-          `<ellipse cx="78" cy="86" rx="10" ry="7" fill="${look.accent}"/>`,
-      );
-    case 'siamese':
-      return g(`<ellipse cx="50" cy="76" rx="18" ry="15" fill="${a}" opacity="0.9"/>`);
-    default:
-      return '';
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
   }
+  return h >>> 0;
 }
 
-function lineColour(look: CatLook, onMuzzle = false): string {
-  if (onMuzzle && look.pattern === 'tuxedo') return INK;
-  return look.dark || (onMuzzle && look.pattern === 'siamese') ? '#FFF3D6' : INK;
-}
-
-function eyes(mood: Mood, look: CatLook, blink: boolean, uid: string): string {
-  const line = lineColour(look);
-  const st = (d: string, w = 3) =>
-    `<path d="${d}" fill="none" stroke="${line}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const [lx, ly] = EYE_L;
-  const [rx] = EYE_R;
-
-  // Sparkly open eye: coloured iris, big pupil, two highlights.
-  const open = (cx: number, iris: string, lookX = 0, big = false) => {
-    const r = big ? 1.12 : 1;
-    return (
-      `<ellipse cx="${cx}" cy="${ly}" rx="${6.6 * r}" ry="${7.6 * r}" fill="${iris}" stroke="${INK}" stroke-width="1.6"/>` +
-      `<ellipse cx="${cx + lookX}" cy="${ly + 0.6}" rx="${4 * r}" ry="${5.2 * r}" fill="${INK}"/>` +
-      `<circle cx="${cx + lookX - 2.2}" cy="${ly - 2.6}" r="${2.4 * r}" fill="#fff"/>` +
-      `<circle cx="${cx + lookX + 2}" cy="${ly + 2.4}" r="${1.1 * r}" fill="#fff"/>`
-    );
+function prng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const i1 = look.iris;
-  const i2 = look.iris2 ?? look.iris;
+}
 
-  if (blink && mood !== 'happy' && mood !== 'sleepy' && mood !== 'love') {
-    return st(`M${lx - 6} ${ly + 1} Q${lx} ${ly + 4} ${lx + 6} ${ly + 1}`) + st(`M${rx - 6} ${ly + 1} Q${rx} ${ly + 4} ${rx + 6} ${ly + 1}`);
+const f1 = (n: number) => (Math.round(n * 10) / 10).toString();
+
+function ellipse(cx: number, cy: number, rx: number, ry: number, n = 36, flatY?: number): Pt[] {
+  const pts: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * Math.PI * 2;
+    let y = cy + ry * Math.sin(t);
+    if (flatY !== undefined) y = Math.min(y, flatY);
+    pts.push([cx + rx * Math.cos(t), y]);
   }
+  return pts;
+}
+
+function polygon(corners: Pt[], perEdge = 5): Pt[] {
+  const pts: Pt[] = [];
+  for (let i = 0; i < corners.length; i++) {
+    const [ax, ay] = corners[i];
+    const [bx, by] = corners[(i + 1) % corners.length];
+    for (let k = 0; k < perEdge; k++) {
+      const s = k / perEdge;
+      pts.push([ax + (bx - ax) * s, ay + (by - ay) * s]);
+    }
+  }
+  return pts;
+}
+
+/** Closed tube around an open centre-line (for tails). */
+function tube(center: Pt[], w: number, taper = 0.55): Pt[] {
+  const left: Pt[] = [];
+  const right: Pt[] = [];
+  for (let i = 0; i < center.length; i++) {
+    const p = center[Math.max(0, i - 1)];
+    const q = center[Math.min(center.length - 1, i + 1)];
+    let tx = q[0] - p[0];
+    let ty = q[1] - p[1];
+    const len = Math.hypot(tx, ty) || 1;
+    tx /= len;
+    ty /= len;
+    const k = 1 - (taper * i) / (center.length - 1);
+    const hw = (w / 2) * k;
+    left.push([center[i][0] - ty * hw, center[i][1] + tx * hw]);
+    right.push([center[i][0] + ty * hw, center[i][1] - tx * hw]);
+  }
+  const tip = center[center.length - 1];
+  const prev = center[center.length - 2];
+  const cap: Pt = [tip[0] + (tip[0] - prev[0]) * 0.25, tip[1] + (tip[1] - prev[1]) * 0.25];
+  return [...left, cap, ...right.reverse()];
+}
+
+/** Hand-drawn wobble: displace each point along its normal by a few seeded sines. */
+function wobble(pts: Pt[], amp: number, seed: number, spiky = 0): Pt[] {
+  const r = prng(seed);
+  const ph = [r() * 6.28, r() * 6.28, r() * 6.28];
+  const fr = [2 + Math.floor(r() * 2), 5 + Math.floor(r() * 2), 9];
+  const n = pts.length;
+  return pts.map(([x, y], i) => {
+    const p = pts[(i - 1 + n) % n];
+    const q = pts[(i + 1) % n];
+    let nx = q[1] - p[1];
+    let ny = -(q[0] - p[0]);
+    const len = Math.hypot(nx, ny) || 1;
+    nx /= len;
+    ny /= len;
+    const t = (i / n) * Math.PI * 2;
+    let d = amp * (0.55 * Math.sin(fr[0] * t + ph[0]) + 0.3 * Math.sin(fr[1] * t + ph[1]) + 0.15 * Math.sin(fr[2] * t + ph[2]));
+    if (spiky) d += spiky * (i % 2 === 0 ? 1 : -0.35);
+    return [x + nx * d, y + ny * d];
+  });
+}
+
+/** Catmull-Rom → cubic Bézier, closed. */
+function smooth(pts: Pt[]): string {
+  const n = pts.length;
+  let d = `M${f1(pts[0][0])} ${f1(pts[0][1])}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+    d +=
+      `C${f1(p1[0] + (p2[0] - p0[0]) / 6)} ${f1(p1[1] + (p2[1] - p0[1]) / 6)} ` +
+      `${f1(p2[0] - (p3[0] - p1[0]) / 6)} ${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${f1(p2[0])} ${f1(p2[1])}`;
+  }
+  return d + 'Z';
+}
+
+/** A short hand-drawn stroke between two points with a little bow. */
+function dash(a: Pt, b: Pt, r: () => number, bow = 1.2): string {
+  const mx = (a[0] + b[0]) / 2 + (r() - 0.5) * bow;
+  const my = (a[1] + b[1]) / 2 + (r() - 0.5) * bow;
+  return `M${f1(a[0])} ${f1(a[1])}Q${f1(mx)} ${f1(my)} ${f1(b[0])} ${f1(b[1])}`;
+}
+
+function rotPt([x, y]: Pt, deg: number, [cx, cy]: Pt): Pt {
+  const a = (deg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c];
+}
+
+// ------------------------------------------------------------------ poses
+
+interface Head {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  rot: number;
+}
+
+interface Pose {
+  head: Head;
+  body: Pt[]; // un-wobbled outline
+  bodyBox: { cx: number; cy: number; rx: number; ry: number };
+  tail: Pt[]; // centre-line
+  tailW: number;
+  tailFront: boolean;
+  paws: Pt[];
+  earDroop: number; // degrees outward
+  spiky: number; // puffed-up fur
+}
+
+function poseFor(mood: Mood): Pose {
   switch (mood) {
+    case 'smug': // loaf, judging
+      return {
+        head: { cx: 50, cy: 47, rx: 29, ry: 22.5, rot: -4 },
+        body: ellipse(50, 74, 37, 17, 40, 90),
+        bodyBox: { cx: 50, cy: 74, rx: 37, ry: 17 },
+        tail: [[86, 80], [85, 88], [74, 92], [60, 92], [50, 90]],
+        tailW: 7,
+        tailFront: true,
+        paws: [],
+        earDroop: 0,
+        spiky: 0,
+      };
+    case 'sad': // melted loaf
+      return {
+        head: { cx: 50, cy: 56, rx: 29, ry: 21, rot: 0 },
+        body: ellipse(50, 79, 40, 12.5, 40, 91),
+        bodyBox: { cx: 50, cy: 79, rx: 40, ry: 12.5 },
+        tail: [[84, 88], [91, 90], [96, 87], [96, 82]],
+        tailW: 6,
+        tailFront: false,
+        paws: [[30, 91], [70, 91]],
+        earDroop: 24,
+        spiky: 0,
+      };
+    case 'sleepy': // curled-up donut
+      return {
+        head: { cx: 37, cy: 63, rx: 24, ry: 18.5, rot: -12 },
+        body: ellipse(54, 69, 38, 20, 40, 89),
+        bodyBox: { cx: 54, cy: 69, rx: 38, ry: 20 },
+        tail: [[89, 70], [88, 82], [76, 89], [58, 90], [42, 86]],
+        tailW: 8,
+        tailFront: true,
+        paws: [],
+        earDroop: 6,
+        spiky: 0,
+      };
+    case 'shocked': // fur puffed, standing tall
+      return {
+        head: { cx: 50, cy: 38, rx: 29, ry: 23, rot: 0 },
+        body: ellipse(50, 70, 22, 21, 40, 91),
+        bodyBox: { cx: 50, cy: 70, rx: 22, ry: 21 },
+        tail: [[68, 84], [80, 80], [86, 66], [86, 50], [84, 40]],
+        tailW: 10,
+        tailFront: false,
+        paws: [[42, 91], [58, 91]],
+        earDroop: -6,
+        spiky: 1.6,
+      };
     case 'happy':
-      return st(`M${lx - 6} ${ly + 2} Q${lx} ${ly - 6} ${lx + 6} ${ly + 2}`) + st(`M${rx - 6} ${ly + 2} Q${rx} ${ly - 6} ${rx + 6} ${ly + 2}`);
-    case 'sleepy':
-      return st(`M${lx - 6} ${ly} Q${lx} ${ly + 5} ${lx + 6} ${ly}`) + st(`M${rx - 6} ${ly} Q${rx} ${ly + 5} ${rx + 6} ${ly}`);
-    case 'love': {
-      const heart = (cx: number) =>
-        `<path d="M${cx} ${ly + 5} C${cx - 9} ${ly - 1} ${cx - 5} ${ly - 8} ${cx} ${ly - 3} C${cx + 5} ${ly - 8} ${cx + 9} ${ly - 1} ${cx} ${ly + 5} Z" fill="#FF6B8A" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>` +
-        `<circle cx="${cx - 2.6}" cy="${ly - 2.6}" r="1.3" fill="#fff"/>`;
-      return heart(lx) + heart(rx);
-    }
-    case 'smug': {
-      // Half-lidded side-eye: clip the open eye to its lower half.
-      const lid = `lid-${uid}`;
-      return (
-        `<defs><clipPath id="${lid}"><rect x="0" y="${ly - 1}" width="100" height="20"/></clipPath></defs>` +
-        `<g clip-path="url(#${lid})">${open(lx, i1, 2.4)}${open(rx, i2, 2.4)}</g>` +
-        st(`M${lx - 8} ${ly - 1} H${lx + 7}`, 2.8) +
-        st(`M${rx - 7} ${ly - 1} H${rx + 8}`, 2.8)
-      );
-    }
-    case 'shocked': {
-      const big = (x: number) =>
-        `<circle cx="${x}" cy="${ly - 1}" r="8.2" fill="#fff" stroke="${INK}" stroke-width="2"/>` +
-        `<circle cx="${x}" cy="${ly - 1}" r="2.8" fill="${INK}"/>`;
-      return big(lx - 1) + big(rx + 1);
-    }
-    case 'sad':
-      return (
-        open(lx, i1, 0, true) +
-        open(rx, i2, 0, true) +
-        st(`M${lx - 8} ${ly - 11} L${lx + 3} ${ly - 14}`, 2.4) +
-        st(`M${rx + 8} ${ly - 11} L${rx - 3} ${ly - 14}`, 2.4) +
-        `<path d="M${lx - 5} ${ly + 8} Q${lx - 8} ${ly + 13} ${lx - 5} ${ly + 15} Q${lx - 2} ${ly + 13} ${lx - 5} ${ly + 8} Z" fill="${TEAR}"/>`
-      );
-    default:
-      return open(lx, i1) + open(rx, i2);
+      return {
+        head: { cx: 50, cy: 40, rx: 29, ry: 23, rot: 3 },
+        body: ellipse(50, 72, 21, 19, 40, 91),
+        bodyBox: { cx: 50, cy: 72, rx: 21, ry: 19 },
+        tail: [[68, 86], [80, 86], [88, 74], [88, 60], [82, 54]],
+        tailW: 7,
+        tailFront: false,
+        paws: [[43, 91], [57, 91]],
+        earDroop: 0,
+        spiky: 0,
+      };
+    default: // neutral / love: sitting
+      return {
+        head: { cx: 50, cy: 41, rx: 29, ry: 23, rot: 0 },
+        body: ellipse(50, 72, 21, 19, 40, 91),
+        bodyBox: { cx: 50, cy: 72, rx: 21, ry: 19 },
+        tail: [[68, 88], [80, 90], [89, 82], [91, 70], [86, 62]],
+        tailW: 7,
+        tailFront: false,
+        paws: [[43, 91], [57, 91]],
+        earDroop: 0,
+        spiky: 0,
+      };
   }
 }
 
-function mouth(mood: Mood, look: CatLook): string {
-  const line = lineColour(look, true);
-  const nose = `<path d="M47.4 70.5 H52.6 L50 73.4 Z" fill="${look.nose ?? PINK}" stroke="${look.nose ?? PINK}" stroke-width="1.6" stroke-linejoin="round"/>`;
-  const s = (d: string) =>
-    `<path d="${d}" fill="none" stroke="${line}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
-  switch (mood) {
-    case 'shocked':
-      return nose + `<ellipse cx="50" cy="80" rx="3.6" ry="4.6" fill="${INK}" stroke="${line}" stroke-width="1.2"/><ellipse cx="50" cy="82.4" rx="2.3" ry="1.7" fill="${BLUSH}"/>`;
-    case 'sad':
-      return nose + s('M45.5 80 Q50 76.5 54.5 80');
-    case 'smug':
-      return nose + s('M45.5 75.5 Q47.8 78 50 75.2 Q52.2 77.2 55.5 74.2');
-    case 'happy':
-    case 'love':
-      // open little smile with tongue
-      return (
-        nose +
-        `<path d="M45.5 75 Q47.8 78 50 75 Q52.2 78 54.5 75 Q50 83 45.5 75 Z" fill="${INK}" stroke="${line}" stroke-width="1.6" stroke-linejoin="round"/>` +
-        `<ellipse cx="50" cy="78.6" rx="2.2" ry="1.4" fill="${BLUSH}"/>`
-      );
-    default:
-      return nose + s('M45.5 75.5 Q47.8 78 50 75.5 Q52.2 78 54.5 75.5');
+function earCorners(h: Head, shape: EarShape, side: -1 | 1): Pt[] {
+  const { cx, cy, rx, ry } = h;
+  const s = side;
+  if (shape === 'fold') {
+    return [
+      [cx + s * rx * 0.88, cy - ry * 0.35],
+      [cx + s * rx * 0.75, cy - ry * 0.95],
+      [cx + s * rx * 0.3, cy - ry * 0.82],
+    ];
   }
+  const tipY = shape === 'round' ? cy - ry * 1.28 : cy - ry * 1.4;
+  return [
+    [cx + s * rx * 0.88, cy - ry * 0.3],
+    [cx + s * rx * 0.82, tipY],
+    [cx + s * rx * 0.25, cy - ry * 0.8],
+  ];
 }
 
-function cheeks(mood: Mood, look: CatLook): string {
-  if (mood === 'shocked') return '';
-  const op = look.dark ? 0.65 : 0.5;
-  const o = mood === 'sad' ? 0.3 : op;
-  if (look.accessory === 'lashes') {
-    // little heart-shaped blush
-    const h = (cx: number) =>
-      `<path d="M${cx} 76 C${cx - 6} 72 ${cx - 4} 67.5 ${cx} 70.5 C${cx + 4} 67.5 ${cx + 6} 72 ${cx} 76 Z" fill="${BLUSH}" opacity="${o}"/>`;
-    return h(24) + h(76);
-  }
-  return (
-    `<ellipse cx="25" cy="73" rx="6" ry="3.6" fill="${BLUSH}" opacity="${o}"/>` +
-    `<ellipse cx="75" cy="73" rx="6" ry="3.6" fill="${BLUSH}" opacity="${o}"/>`
-  );
-}
-
-function whiskers(look: CatLook): string {
-  const c = look.dark ? '#B9AFC2' : INK;
-  return (
-    `<g stroke="${c}" stroke-width="1.4" stroke-linecap="round" opacity="0.7" fill="none">` +
-    '<path d="M21 71 Q12 68 4 68"/><path d="M21 75 Q12 75 5 78"/><path d="M79 71 Q88 68 96 68"/><path d="M79 75 Q88 75 95 78"/>' +
-    '</g>'
-  );
-}
-
-function accessory(look: CatLook): string {
-  switch (look.accessory) {
-    case 'bowtie':
-      return (
-        '<g transform="translate(50 92)" stroke-linejoin="round">' +
-        `<path d="M0 0 L-11 -6 L-11 6 Z" fill="#E4576E" stroke="${INK}" stroke-width="1.6"/>` +
-        `<path d="M0 0 L11 -6 L11 6 Z" fill="#E4576E" stroke="${INK}" stroke-width="1.6"/>` +
-        `<circle r="3" fill="#C63E57" stroke="${INK}" stroke-width="1.4"/></g>`
-      );
-    case 'bow':
-      return (
-        '<g transform="translate(71 33) rotate(18)" stroke-linejoin="round">' +
-        `<path d="M0 0 C-8 -9 -14 -2 -10 4 C-7 8 -3 4 0 0 Z" fill="#FF8FB1" stroke="${INK}" stroke-width="1.6"/>` +
-        `<path d="M0 0 C8 -9 14 -2 10 4 C7 8 3 4 0 0 Z" fill="#FF8FB1" stroke="${INK}" stroke-width="1.6"/>` +
-        `<circle r="2.6" fill="#FF6B8A" stroke="${INK}" stroke-width="1.4"/></g>`
-      );
-    case 'flower': {
-      const petals = [0, 72, 144, 216, 288]
-        .map((a) => `<ellipse cx="0" cy="-4.4" rx="3" ry="4" fill="#FFFFFF" stroke="${INK}" stroke-width="1.2" transform="rotate(${a})"/>`)
-        .join('');
-      return `<g transform="translate(25 36)">${petals}<circle r="2.6" fill="#FFD166" stroke="${INK}" stroke-width="1.2"/></g>`;
-    }
-    case 'bell':
-      return (
-        `<path d="M26 87 Q50 99 74 87" fill="none" stroke="#E4576E" stroke-width="4.5" stroke-linecap="round"/>` +
-        `<circle cx="50" cy="94.5" r="4.6" fill="#FFD166" stroke="${INK}" stroke-width="1.5"/>` +
-        `<path d="M47.5 95.5 H52.5" stroke="${INK}" stroke-width="1.3" stroke-linecap="round"/>`
-      );
-    case 'lashes': {
-      const l = (x: number, dir: number) =>
-        `<path d="M${x} 58 L${x + 4 * dir} 55.5 M${x + 0.5 * dir} 61 L${x + 5 * dir} 60" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`;
-      return l(30.5, -1) + l(69.5, 1);
-    }
-    case 'tuft':
-      return `<path d="M44 34 C45 26 49 24 50 28 C51 23 56 24 55 31" fill="${look.fur}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
-    case 'freckles': {
-      const f = look.accent ?? '#E89B7F';
-      return [
-        [21, 68], [25, 66.5], [23, 70.5], [79, 68], [75, 66.5], [77, 70.5],
-      ].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.4" fill="${f}"/>`).join('');
-    }
-    default:
-      return '';
-  }
-}
-
-function moodFx(mood: Mood): string {
-  switch (mood) {
-    case 'shocked':
-      return (
-        `<path d="M91 30 Q87 37 91 40 Q95 37 91 30 Z" fill="${TEAR}" stroke="${INK}" stroke-width="1.2"/>` +
-        `<g stroke="${INK}" stroke-width="2" stroke-linecap="round"><path d="M7 24 L12 29"/><path d="M4 33 L10 34"/></g>`
-      );
-    case 'sleepy':
-      return (
-        `<g fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">` +
-        '<path d="M80 8 H88 L80 16 H88"/><path d="M91 21 H96 L91 26 H96"/></g>'
-      );
-    case 'happy':
-      return `<path d="M89 24 l1.6 3.4 3.4 1.6 -3.4 1.6 -1.6 3.4 -1.6 -3.4 -3.4 -1.6 3.4 -1.6 Z" fill="#FFD166" stroke="${INK}" stroke-width="1"/>`;
-    case 'love':
-      return `<path d="M88 30 C82 25 85 19 88 23 C91 19 94 25 88 30 Z" fill="#FF6B8A" stroke="${INK}" stroke-width="1.1"/>`;
-    default:
-      return '';
-  }
-}
+// ------------------------------------------------------------------ drawing
 
 export interface CatOptions {
   mood?: Mood;
@@ -320,34 +310,336 @@ export interface CatOptions {
   /** Animation frames */
   blink?: boolean;
   twitch?: 'l' | 'r';
-}
-
-export function lookOf(coat: string): CatLook {
-  return COATS[coat] ?? COATS.ginger;
+  /** Line-boil frame (0, 1, 2…): re-seeds the wobble. */
+  boil?: number;
+  /** 'head' zooms to a face close-up for small avatars. */
+  crop?: 'full' | 'head';
+  /** Override the pose (e.g. always sitting for avatars). */
+  pose?: Mood;
+  coatId?: string;
 }
 
 export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): string {
+  const coatId = typeof lookOrCoat === 'string' ? lookOrCoat : opts.coatId ?? 'custom';
   const look = typeof lookOrCoat === 'string' ? lookOf(lookOrCoat) : lookOrCoat;
   const mood = opts.mood ?? 'neutral';
-  const uid = (opts.uid ?? `${look.fur.slice(1)}${mood}`).replace(/[^a-zA-Z0-9_-]/g, '');
-  const clip = `head-${uid}`;
-  const head = HEADS[look.head];
-  const ol = ` stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"`;
-  const bg = opts.bg ? `<circle cx="50" cy="50" r="50" fill="${opts.bg}"/>` : '';
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` +
-    `<defs><clipPath id="${clip}"><path d="${head}"/></clipPath></defs>` +
-    bg +
-    ears(look, ol, opts.twitch) +
-    `<path d="${head}" fill="${look.fur}"/>` +
-    pattern(look, clip) +
-    `<path d="${head}" fill="none"${ol}/>` +
-    whiskers(look) +
-    cheeks(mood, look) +
-    eyes(mood, look, !!opts.blink, uid) +
-    mouth(mood, look) +
-    accessory(look) +
-    moodFx(mood) +
-    `</svg>`
+  const boil = opts.boil ?? 0;
+  const P = poseFor(opts.pose ?? mood);
+  const uid = (opts.uid ?? `${coatId}${mood}${boil}`).replace(/[^a-zA-Z0-9_-]/g, '');
+  const seed = (part: string) => hash(`${coatId}|${part}|${boil}`);
+  const amp = 0.9;
+  const OFF = 'translate(1.9 1.6)'; // riso mis-registration of the colour layer
+  const inkW = 2.2;
+  const inkA = (w: number = inkW) => `fill="none" stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+  const feat = look.dark ? LIGHT : INK;
+  const h = P.head;
+
+  // --- outlines
+  const headPts = wobble(ellipse(h.cx, h.cy, h.rx, h.ry, 40), amp, seed('head'), look.fluffy ? 0.9 : P.spiky * 0.6);
+  const bodyPts = wobble(P.body, amp * 1.1, seed('body'), look.fluffy ? 0.7 : P.spiky);
+  const tailPts = wobble(tube(P.tail, P.tailW), amp * 0.5, seed('tail'), P.spiky * 0.8);
+  const headD = smooth(headPts);
+  const bodyD = smooth(bodyPts);
+  const tailD = smooth(tailPts);
+
+  const twitchDeg = (side: -1 | 1) => (opts.twitch === (side < 0 ? 'l' : 'r') ? side * 14 : 0);
+  const earD = (side: -1 | 1) => {
+    const corners = earCorners(h, look.ears, side);
+    const pivot: Pt = [(corners[0][0] + corners[2][0]) / 2, (corners[0][1] + corners[2][1]) / 2];
+    const rotated = corners.map((c) => rotPt(c, side * P.earDroop + twitchDeg(side), pivot));
+    return {
+      outer: smooth(wobble(polygon(rotated, 5), amp * 0.5, seed(`ear${side}`))),
+      inner: smooth(
+        polygon(
+          [
+            rotated[0].map((v, k) => v + (rotated[1][k] - v) * 0.16 + (rotated[2][k] - v) * 0.18) as Pt,
+            rotated[1].map((v, k) => v + (rotated[0][k] - v) * 0.16 + (rotated[2][k] - v) * 0.24) as Pt,
+            rotated[2].map((v, k) => v + (rotated[0][k] - v) * 0.22 + (rotated[1][k] - v) * 0.16) as Pt,
+          ],
+          4,
+        ),
+      ),
+    };
+  };
+  const eL = earD(-1);
+  const eR = earD(1);
+
+  const r = prng(seed('marks'));
+  const parts: string[] = [];
+  const push = (s: string) => parts.push(s);
+  const fill = (d: string, colour: string, extra = '') => `<path d="${d}" fill="${colour}" transform="${OFF}"${extra}/>`;
+  const ink = (d: string, w = inkW) => `<path d="${d}" ${inkA(w)}/>`;
+  const clipped = (id: string, d: string, inner: string) =>
+    `<defs><clipPath id="${id}-${uid}"><path d="${d}" transform="${OFF}"/></clipPath></defs><g clip-path="url(#${id}-${uid})">${inner}</g>`;
+
+  const earFill = (side: -1 | 1) => {
+    if (look.pattern === 'calico') return side < 0 ? look.accent! : look.accent2!;
+    if (look.pattern === 'siamese') return look.accent!;
+    return look.fur;
+  };
+  const tailFill = look.pattern === 'siamese' ? look.accent! : look.pattern === 'calico' ? look.accent2! : look.fur;
+
+  // --- tail (behind)
+  const drawTail = () => {
+    push(fill(tailD, tailFill));
+    if (look.pattern === 'tabby') {
+      // rings across the tail
+      const c = P.tail;
+      const m = Math.floor(c.length / 2);
+      const rings = [c[m], c[m + 1] ?? c[m]].map((p, i) => {
+        const q = c[Math.min(c.length - 1, m + i + 1)];
+        const pp = c[Math.max(0, m + i - 1)];
+        const tx = q[0] - pp[0];
+        const ty = q[1] - pp[1];
+        const len = Math.hypot(tx, ty) || 1;
+        const w = P.tailW * 0.42;
+        return dash([p[0] - (ty / len) * w, p[1] + (tx / len) * w], [p[0] + (ty / len) * w, p[1] - (tx / len) * w], r, 0.6);
+      });
+      push(`<path d="${rings.join('')}" ${inkA(1.6)}/>`);
+    }
+    push(ink(tailD));
+  };
+  if (!P.tailFront) drawTail();
+
+  // --- body
+  push(fill(bodyD, look.fur));
+  const bb = P.bodyBox;
+  if (look.pattern === 'tuxedo') {
+    push(clipped('tb', bodyD, `<ellipse cx="${bb.cx}" cy="${bb.cy + bb.ry * 0.15}" rx="${bb.rx * 0.48}" ry="${bb.ry * 0.85}" fill="${look.accent}" transform="${OFF}"/>`));
+  } else if (look.pattern === 'calico') {
+    push(clipped('cb', bodyD, `<ellipse cx="${bb.cx + bb.rx * 0.55}" cy="${bb.cy - bb.ry * 0.1}" rx="${bb.rx * 0.6}" ry="${bb.ry * 0.7}" fill="${look.accent2}" transform="${OFF}"/><ellipse cx="${bb.cx - bb.rx * 0.6}" cy="${bb.cy + bb.ry * 0.5}" rx="${bb.rx * 0.45}" ry="${bb.ry * 0.5}" fill="${look.accent}" transform="${OFF}"/>`));
+  } else if (look.fluffy) {
+    push(clipped('fb', bodyD, `<ellipse cx="${bb.cx}" cy="${bb.cy - bb.ry * 0.2}" rx="${bb.rx * 0.5}" ry="${bb.ry * 0.6}" fill="#FFFDF7" transform="${OFF}"/>`));
+  }
+  push(ink(bodyD));
+  if (look.pattern === 'tabby') {
+    const d =
+      dash([bb.cx - bb.rx * 0.95, bb.cy - bb.ry * 0.1], [bb.cx - bb.rx * 0.6, bb.cy - bb.ry * 0.05], r) +
+      dash([bb.cx - bb.rx * 0.97, bb.cy + bb.ry * 0.25], [bb.cx - bb.rx * 0.65, bb.cy + bb.ry * 0.3], r) +
+      dash([bb.cx + bb.rx * 0.95, bb.cy - bb.ry * 0.05], [bb.cx + bb.rx * 0.62, bb.cy], r);
+    push(`<path d="${d}" ${inkA(1.8)}/>`);
+  }
+  // paws: little humps
+  for (const [px, py] of P.paws) {
+    const pw = 5.2;
+    const pawFill = look.pattern === 'tuxedo' ? look.accent! : look.pattern === 'siamese' ? look.accent! : look.fur;
+    push(`<path d="M${f1(px - pw)} ${f1(py)}C${f1(px - pw)} ${f1(py - 7)} ${f1(px + pw)} ${f1(py - 7)} ${f1(px + pw)} ${f1(py)}Z" fill="${pawFill}" transform="${OFF}"/>`);
+    push(`<path d="M${f1(px - pw)} ${f1(py)}C${f1(px - pw)} ${f1(py - 7)} ${f1(px + pw)} ${f1(py - 7)} ${f1(px + pw)} ${f1(py)}" ${inkA(1.9)}/>`);
+  }
+  if (P.tailFront) drawTail();
+
+  // --- neck accessories (sit under the chin)
+  const chin: Pt = rotPt([h.cx, h.cy + h.ry * 0.98], h.rot, [h.cx, h.cy]);
+  if (look.accessory === 'bell' || look.accessory === 'scarf') {
+    const col = look.accessory === 'bell' ? '#E8566F' : '#7FB7A4';
+    const cw = h.rx * 0.62;
+    push(`<path d="M${f1(chin[0] - cw)} ${f1(chin[1] - 3)}Q${f1(chin[0])} ${f1(chin[1] + 5)} ${f1(chin[0] + cw)} ${f1(chin[1] - 3)}" fill="none" stroke="${col}" stroke-width="4.2" stroke-linecap="round" transform="${OFF}"/>`);
+    if (look.accessory === 'bell') {
+      push(`<circle cx="${f1(chin[0] + 1.9)}" cy="${f1(chin[1] + 3.6)}" r="3.6" fill="#FFD166"/>`);
+      push(`<circle cx="${f1(chin[0])}" cy="${f1(chin[1] + 2)}" r="3.6" ${inkA(1.6)}/>`);
+    } else {
+      push(`<path d="M${f1(chin[0] + cw * 0.5)} ${f1(chin[1])}l3 8 4 -2 -3 -7" fill="${col}" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>`);
+    }
+  }
+
+  // --- head group (ears, head, face) — rotated as one
+  const g: string[] = [];
+  const gp = (s: string) => g.push(s);
+  for (const [e, side] of [[eL, -1], [eR, 1]] as const) {
+    gp(fill(e.outer, earFill(side)));
+    if (look.ears !== 'fold') gp(`<path d="${e.inner}" fill="${PINK}" opacity="0.95" transform="${OFF}"/>`);
+    gp(ink(e.outer));
+  }
+  gp(fill(headD, look.fur));
+  const hx = h.cx;
+  const hy = h.cy;
+  if (look.pattern === 'tuxedo') {
+    gp(clipped('th', headD, `<path d="M${hx} ${hy - h.ry * 0.25}C${hx - 6} ${hy + 2} ${hx - h.rx * 0.62} ${hy + 4} ${hx - h.rx * 0.6} ${hy + h.ry * 0.7}C${hx - h.rx * 0.4} ${hy + h.ry * 1.2} ${hx + h.rx * 0.4} ${hy + h.ry * 1.2} ${hx + h.rx * 0.6} ${hy + h.ry * 0.7}C${hx + h.rx * 0.62} ${hy + 4} ${hx + 6} ${hy + 2} ${hx} ${hy - h.ry * 0.25}Z" fill="${look.accent}" transform="${OFF}"/>`));
+  } else if (look.pattern === 'calico') {
+    gp(clipped('ch', headD, `<ellipse cx="${hx - h.rx * 0.65}" cy="${hy - h.ry * 0.55}" rx="${h.rx * 0.6}" ry="${h.ry * 0.55}" fill="${look.accent}" transform="${OFF}"/><ellipse cx="${hx + h.rx * 0.8}" cy="${hy - h.ry * 0.5}" rx="${h.rx * 0.42}" ry="${h.ry * 0.5}" fill="${look.accent2}" transform="${OFF}"/>`));
+  } else if (look.pattern === 'siamese') {
+    gp(clipped('sh', headD, `<ellipse cx="${hx}" cy="${hy + h.ry * 0.42}" rx="${h.rx * 0.5}" ry="${h.ry * 0.5}" fill="${look.accent}" opacity="0.85" transform="${OFF}"/>`));
+  }
+  gp(ink(headD, 2.4));
+  if (look.pattern === 'tabby') {
+    const d =
+      dash([hx, hy - h.ry * 0.92], [hx, hy - h.ry * 0.6], r) +
+      dash([hx - 6.5, hy - h.ry * 0.88], [hx - 5.5, hy - h.ry * 0.62], r) +
+      dash([hx + 6.5, hy - h.ry * 0.88], [hx + 5.5, hy - h.ry * 0.62], r);
+    gp(`<path d="${d}" ${inkA(1.9)}/>`);
+  }
+
+  // face
+  const ex = h.rx * 0.4;
+  const ey = hy + h.ry * 0.12;
+  const L = hx - ex;
+  const R = hx + ex;
+  const fs = (d: string, w = 2.3, col = feat) =>
+    `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const dotEye = (x: number, big = false) => {
+    const k = big ? 1.2 : 1;
+    return look.dark
+      ? `<ellipse cx="${x}" cy="${ey}" rx="${3.6 * k}" ry="${4.2 * k}" fill="#FFE08A"/><ellipse cx="${x}" cy="${ey + 0.3}" rx="${2 * k}" ry="${3.3 * k}" fill="${INK}"/><circle cx="${x - 1.1 * k}" cy="${ey - 1.5 * k}" r="${1.1 * k}" fill="#fff"/>`
+      : `<ellipse cx="${x}" cy="${ey}" rx="${3.2 * k}" ry="${3.9 * k}" fill="${INK}"/><circle cx="${x - 1.1 * k}" cy="${ey - 1.5 * k}" r="${1.25 * k}" fill="#fff"/>` +
+          (big ? `<circle cx="${x + 1.2 * k}" cy="${ey + 1.4 * k}" r="${0.6 * k}" fill="#fff"/>` : '');
+  };
+  const blinkNow = opts.blink && !['happy', 'sleepy', 'love'].includes(mood);
+  if (blinkNow) {
+    gp(fs(`M${L - 3.6} ${ey + 0.5}Q${L} ${ey + 2.6} ${L + 3.6} ${ey + 0.5}`) + fs(`M${R - 3.6} ${ey + 0.5}Q${R} ${ey + 2.6} ${R + 3.6} ${ey + 0.5}`));
+  } else {
+    switch (mood) {
+      case 'happy':
+        gp(fs(`M${L - 3.8} ${ey + 1.4}Q${L} ${ey - 4} ${L + 3.8} ${ey + 1.4}`) + fs(`M${R - 3.8} ${ey + 1.4}Q${R} ${ey - 4} ${R + 3.8} ${ey + 1.4}`));
+        break;
+      case 'sleepy':
+        gp(fs(`M${L - 3.8} ${ey}Q${L} ${ey + 3.4} ${L + 3.8} ${ey}`) + fs(`M${R - 3.8} ${ey}Q${R} ${ey + 3.4} ${R + 3.8} ${ey}`));
+        break;
+      case 'love': {
+        const ht = (x: number) =>
+          `<path d="M${x} ${ey + 3.6}C${x - 6} ${ey - 0.6} ${x - 3.4} ${ey - 5.4} ${x} ${ey - 2.2}C${x + 3.4} ${ey - 5.4} ${x + 6} ${ey - 0.6} ${x} ${ey + 3.6}Z" fill="#FF5C80" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>`;
+        gp(ht(L) + ht(R));
+        break;
+      }
+      case 'smug':
+        // flat-lidded side-eye
+        gp(
+          `<path d="M${L - 3.4} ${ey - 0.6}H${L + 3.4}Q${L + 3.4} ${ey + 3.6} ${L} ${ey + 3.6}Q${L - 3.4} ${ey + 3.6} ${L - 3.4} ${ey - 0.6}Z" fill="${look.dark ? '#FFE08A' : INK}"/>` +
+            `<path d="M${R - 3.4} ${ey - 0.6}H${R + 3.4}Q${R + 3.4} ${ey + 3.6} ${R} ${ey + 3.6}Q${R - 3.4} ${ey + 3.6} ${R - 3.4} ${ey - 0.6}Z" fill="${look.dark ? '#FFE08A' : INK}"/>` +
+            (look.dark ? `<circle cx="${L + 1.4}" cy="${ey + 1.6}" r="1.6" fill="${INK}"/><circle cx="${R + 1.4}" cy="${ey + 1.6}" r="1.6" fill="${INK}"/>` : '') +
+            fs(`M${L - 4.4} ${ey - 0.8}H${L + 4}`, 2.2) +
+            fs(`M${R - 4} ${ey - 0.8}H${R + 4.4}`, 2.2),
+        );
+        break;
+      case 'shocked': {
+        const big = (x: number) => `<circle cx="${x}" cy="${ey - 0.5}" r="5.2" fill="#fff" stroke="${INK}" stroke-width="1.8"/><circle cx="${x}" cy="${ey - 0.5}" r="1.7" fill="${INK}"/>`;
+        gp(big(L - 0.5) + big(R + 0.5));
+        break;
+      }
+      case 'sad':
+        gp(
+          dotEye(L, true) +
+            dotEye(R, true) +
+            fs(`M${L - 5} ${ey - 7}L${L + 2} ${ey - 9}`, 2) +
+            fs(`M${R + 5} ${ey - 7}L${R - 2} ${ey - 9}`, 2) +
+            `<path d="M${L - 3} ${ey + 5}Q${L - 5.6} ${ey + 9.4} ${L - 3} ${ey + 10.6}Q${L - 0.4} ${ey + 9.4} ${L - 3} ${ey + 5}Z" fill="${TEAR}"/>`,
+        );
+        break;
+      default:
+        gp(dotEye(L) + dotEye(R));
+    }
+  }
+  if (look.accessory === 'lashes' && !['happy', 'sleepy'].includes(mood)) {
+    gp(fs(`M${L - 3.4} ${ey - 3.4}l-2.6 -1.6M${L - 3.8} ${ey - 1.2}l-3 -0.4`, 1.5) + fs(`M${R + 3.4} ${ey - 3.4}l2.6 -1.6M${R + 3.8} ${ey - 1.2}l3 -0.4`, 1.5));
+  }
+  // nose + mouth
+  const ny = hy + h.ry * 0.36;
+  const mouthLine = look.pattern === 'tuxedo' ? INK : feat;
+  gp(`<path d="M${hx - 1.9} ${ny - 1}H${hx + 1.9}L${hx} ${ny + 1.2}Z" fill="${PINK}" stroke="${PINK}" stroke-width="1.3" stroke-linejoin="round"/>`);
+  switch (mood) {
+    case 'happy':
+    case 'love':
+      gp(`<path d="M${hx - 3.6} ${ny + 2.4}Q${hx} ${ny + 8.6} ${hx + 3.6} ${ny + 2.4}Z" fill="${INK}" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><ellipse cx="${hx}" cy="${ny + 5.2}" rx="1.7" ry="1.1" fill="${BLUSH}"/>`);
+      break;
+    case 'shocked':
+      gp(`<ellipse cx="${hx}" cy="${ny + 5.4}" rx="2.4" ry="3" fill="${INK}"/>`);
+      break;
+    case 'sad':
+      gp(fs(`M${hx - 3.4} ${ny + 5.6}Q${hx} ${ny + 2.4} ${hx + 3.4} ${ny + 5.6}`, 1.9, mouthLine));
+      break;
+    case 'smug':
+      gp(fs(`M${hx - 3.6} ${ny + 3}Q${hx - 1.8} ${ny + 4.8} ${hx} ${ny + 2.8}Q${hx + 2} ${ny + 4.2} ${hx + 4.2} ${ny + 1.8}`, 1.8, mouthLine));
+      break;
+    default:
+      gp(fs(`M${hx - 3.6} ${ny + 2.6}Q${hx - 1.8} ${ny + 4.8} ${hx} ${ny + 2.6}Q${hx + 1.8} ${ny + 4.8} ${hx + 3.6} ${ny + 2.6}`, 1.8, mouthLine));
+  }
+  // blush: little hatch marks
+  if (mood !== 'shocked') {
+    const by = hy + h.ry * 0.38;
+    const hatch = (x: number) =>
+      [0, 1, 2].map((k) => `M${f1(x + k * 2.6 - 2.6)} ${f1(by + 1.8)}l2.2 -3.6`).join('');
+    gp(`<path d="${hatch(hx - h.rx * 0.66)}${hatch(hx + h.rx * 0.66)}" stroke="${BLUSH}" stroke-width="1.5" stroke-linecap="round" opacity="${mood === 'sad' ? 0.5 : 0.9}"/>`);
+  }
+  if (look.accessory === 'freckles') {
+    const fy = hy + h.ry * 0.25;
+    gp(
+      [[-0.62, 0], [-0.52, 0.16], [-0.72, 0.18], [0.62, 0], [0.52, 0.16], [0.72, 0.18]]
+        .map(([dx, dy]) => `<circle cx="${f1(hx + dx * h.rx)}" cy="${f1(fy + dy * h.ry)}" r="0.9" fill="${look.accent}"/>`)
+        .join(''),
+    );
+  }
+  // whiskers: two each side, slightly uneven
+  const wy = hy + h.ry * 0.3;
+  const wc = look.dark ? '#CFC6D8' : INK;
+  gp(
+    `<path d="M${f1(hx - h.rx * 0.92)} ${f1(wy)}l-7 -1.6M${f1(hx - h.rx * 0.9)} ${f1(wy + 3)}l-6.4 1.4M${f1(hx + h.rx * 0.92)} ${f1(wy - 0.4)}l7.4 -2M${f1(hx + h.rx * 0.9)} ${f1(wy + 2.6)}l6.6 1" stroke="${wc}" stroke-width="1.3" stroke-linecap="round" opacity="0.8"/>`,
   );
+  // head accessories
+  if (look.accessory === 'bow') {
+    const bx = hx + h.rx * 0.58;
+    const by = hy - h.ry * 0.78;
+    gp(
+      `<g transform="translate(${f1(bx)} ${f1(by)}) rotate(16)"><path d="M0 0C-5 -6 -9.5 -1.5 -7 2.6C-5 5.2 -2 2.4 0 0ZM0 0C5 -6 9.5 -1.5 7 2.6C5 5.2 2 2.4 0 0Z" fill="#FF8FB1" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/><circle r="1.9" fill="#FF5C80" stroke="${INK}" stroke-width="1.2"/></g>`,
+    );
+  }
+  if (look.accessory === 'flower') {
+    const fx = hx - h.rx * 0.62;
+    const fy = hy - h.ry * 0.78;
+    const petals = [0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-3" rx="2.1" ry="2.8" fill="#fff" stroke="${INK}" stroke-width="1" transform="rotate(${a})"/>`).join('');
+    gp(`<g transform="translate(${f1(fx)} ${f1(fy)})">${petals}<circle r="1.8" fill="#FFD166" stroke="${INK}" stroke-width="1"/></g>`);
+  }
+  if (look.accessory === 'bowtie') {
+    gp(
+      `<g transform="translate(${f1(hx)} ${f1(hy + h.ry * 1.02)})" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"><path d="M0 0L-7 -4L-7 4Z" fill="#E8566F"/><path d="M0 0L7 -4L7 4Z" fill="#E8566F"/><circle r="1.9" fill="#C63E57"/></g>`,
+    );
+  }
+  push(`<g transform="rotate(${h.rot} ${h.cx} ${h.cy})">${g.join('')}</g>`);
+
+  // --- mood doodles around the cat
+  const top = h.cy - h.ry * 1.4;
+  switch (mood) {
+    case 'happy':
+    case 'neutral': {
+      if (mood === 'happy') {
+        const star = (x: number, y: number, s: number) =>
+          `<path d="M${x} ${y - s}Q${x + s * 0.2} ${y - s * 0.2} ${x + s} ${y}Q${x + s * 0.2} ${y + s * 0.2} ${x} ${y + s}Q${x - s * 0.2} ${y + s * 0.2} ${x - s} ${y}Q${x - s * 0.2} ${y - s * 0.2} ${x} ${y - s}Z" fill="#FFD166" stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"/>`;
+        push(star(87, 20, 4.2) + star(13, 30, 3));
+      }
+      break;
+    }
+    case 'smug':
+      push(`<g fill="${INK}"><circle cx="81" cy="${f1(top + 6)}" r="1.4"/><circle cx="86" cy="${f1(top + 4)}" r="1.4"/><circle cx="91" cy="${f1(top + 2)}" r="1.4"/></g>`);
+      break;
+    case 'shocked':
+      push(
+        `<path d="M14 10L15.4 25" ${inkA(3)}/><circle cx="15.9" cy="30.6" r="1.8" fill="${INK}"/>` +
+          `<path d="M86 22Q82.6 28.4 86 30.6Q89.4 28.4 86 22Z" fill="${TEAR}" stroke="${INK}" stroke-width="1.1"/>`,
+      );
+      break;
+    case 'sad': {
+      // a tiny personal rain cloud
+      const cy = Math.max(10, top - 2);
+      push(
+        `<path d="M36 ${cy + 4}C32 ${cy + 4} 32 ${cy - 2} 36.6 ${cy - 2}C37 ${cy - 7} 45 ${cy - 8} 47 ${cy - 3.4}C49 ${cy - 7.6} 57.6 ${cy - 6} 57 ${cy - 1}C61.6 ${cy - 1.4} 62 ${cy + 4} 58 ${cy + 4}Z" fill="#E6E9F2" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>` +
+          `<path d="M40 ${cy + 8}l-1 3M47 ${cy + 8}l-1 3M54 ${cy + 8}l-1 3" stroke="${TEAR}" stroke-width="1.8" stroke-linecap="round"/>`,
+      );
+      break;
+    }
+    case 'sleepy':
+      push(`<path d="M64 26H71L64 33H71M75 16H80L75 21H80" ${inkA(1.9)}/>`);
+      break;
+    case 'love':
+      push(`<path d="M86 26C80 21 83 15.6 86 19.4C89 15.6 92 21 86 26Z" fill="#FF5C80" stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"/><path d="M15 34C11 30.6 13 27 15 29.6C17 27 19 30.6 15 34Z" fill="#FF8FB1" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/>`);
+      break;
+  }
+
+  const bg = opts.bg ? `<circle cx="50" cy="50" r="50" fill="${opts.bg}"/>` : '';
+  let vb = '0 0 100 100';
+  if (opts.crop === 'head') {
+    const s = h.rx * 2.5;
+    vb = `${f1(h.cx - s / 2)} ${f1(h.cy - s * 0.56)} ${f1(s)} ${f1(s)}`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${bg}${parts.join('')}</svg>`;
 }
+
+/** Paper colour used behind the cats (exported for previews). */
+export const PAPER_COLOUR = PAPER;

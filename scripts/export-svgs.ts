@@ -23,7 +23,7 @@ const peach = '#FFD8C2';
 writeFileSync(
   `${out}/icon.svg`,
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${peach}"/>` +
-    `<g transform="translate(12 10) scale(0.76)">${mascot}</g></svg>`,
+    `<g transform="translate(9 8) scale(0.82)">${mascot}</g></svg>`,
 );
 // Android adaptive foreground: content inside the central 66% safe zone.
 writeFileSync(
@@ -34,13 +34,11 @@ writeFileSync(
   `${out}/android-background.svg`,
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${peach}"/></svg>`,
 );
-// Monochrome (themed icons): silhouette of head + ears.
+// Monochrome (themed icons): Android only uses the alpha channel, so a plain cat works.
+const mono = inner(catSvg({ fur: '#000000', pattern: 'plain', ears: 'pointy', accessory: 'none' }, { mood: 'neutral', uid: 'mono' }));
 writeFileSync(
   `${out}/android-monochrome.svg`,
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g transform="translate(22 20) scale(0.56)" fill="#000">` +
-    '<path d="M17 47 L21 13 L43 33 Z" stroke="#000" stroke-width="2.6" stroke-linejoin="round"/>' +
-    '<path d="M83 47 L79 13 L57 33 Z" stroke="#000" stroke-width="2.6" stroke-linejoin="round"/>' +
-    '<path d="M50 30 C74 30 88 42 88 60 C88 79 72 90 50 90 C28 90 12 79 12 60 C12 42 26 30 50 30 Z"/></g></svg>',
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g transform="translate(22 20) scale(0.56)">${mono}</g></svg>`,
 );
 writeFileSync(`${out}/splash.svg`, catSvg('ginger', { mood: 'sleepy', uid: 'splash' }));
 console.log('wrote', out);

@@ -5,7 +5,7 @@ import { listActive, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { moodFor, worst } from '@/domain/expiry';
 import type { Mood } from '@/cats/catSvg';
-import { Card, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
+import { Card, CatFace, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
 import { AnimatedCat } from '@/ui/AnimatedCat';
 import { useMe } from '@/ui/useMe';
 import { C } from '@/ui/theme';
@@ -77,7 +77,12 @@ export default function Home() {
 
         {urgent.length > 0 ? (
           <>
-            <SectionTitle>😼 Eat me first</SectionTitle>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}>
+              <CatFace coat={me?.coat ?? 'ginger'} mood="shocked" size={30} />
+              <T weight="bold" size={19}>
+                Eat me first
+              </T>
+            </View>
             {urgent.map((i) => (
               <StockRowCard key={i.id} item={i} />
             ))}

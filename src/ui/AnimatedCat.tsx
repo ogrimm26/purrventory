@@ -23,6 +23,19 @@ function useReduceMotion() {
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
+// Frames repeat constantly (boil × blink × twitch), so keep a small cache of SVG strings.
+const CACHE = new Map<string, string>();
+function cachedCat(coat: string, mood: Mood, bg: string | undefined, blink: boolean, twitch: 'l' | 'r' | undefined, boil: number, pose: Mood) {
+  const key = `${coat}|${mood}|${bg ?? ''}|${blink ? 1 : 0}|${twitch ?? ''}|${boil}|${pose}`;
+  let xml = CACHE.get(key);
+  if (!xml) {
+    xml = catSvg(coat, { mood, bg, blink, twitch, boil, pose, uid: key });
+    if (CACHE.size > 300) CACHE.clear();
+    CACHE.set(key, xml);
+  }
+  return xml;
+}
+
 /** Idle motion per mood: a looping 0→1→0 driver and how to map it to transforms. */
 function idleLoop(mood: Mood, v: Animated.Value): Animated.CompositeAnimation {
   const t = (to: number, ms: number, easing = Easing.inOut(Easing.sin)) =>
@@ -91,6 +104,15 @@ export function AnimatedCat({ coat, mood = 'neutral', size = 96, bg, noPet, onPe
   const [blink, setBlink] = useState(false);
   const [twitch, setTwitch] = useState<'l' | 'r' | undefined>();
   const [petted, setPetted] = useState(false);
+  const [boil, setBoil] = useState(0);
+  const boils = !reduce && size >= 64;
+
+  // Hand-drawn "line boil": redraw the wobbly outlines a few times a second.
+  useEffect(() => {
+    if (!boils) return;
+    const t = setInterval(() => setBoil((b) => (b + 1) % 3), 190);
+    return () => clearInterval(t);
+  }, [boils]);
 
   // Idle loop
   useEffect(() => {
@@ -149,8 +171,8 @@ export function AnimatedCat({ coat, mood = 'neutral', size = 96, bg, noPet, onPe
 
   const shownMood: Mood = petted ? 'love' : mood;
   const xml = useMemo(
-    () => catSvg(coat, { mood: shownMood, bg, blink, twitch, uid: `${coat}-${shownMood}-${blink ? 'b' : ''}${twitch ?? ''}` }),
-    [coat, shownMood, bg, blink, twitch],
+    () => cachedCat(coat, shownMood, bg, blink, twitch, boils ? boil : 0, petted ? mood : shownMood),
+    [coat, shownMood, bg, blink, twitch, boil, boils, petted, mood],
   );
 
   const transforms = [
