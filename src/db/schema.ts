@@ -62,6 +62,43 @@ const MIGRATIONS: string[] = [
   CREATE INDEX events_stock ON events(stock_id, at);
   CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT);
   `,
+  /* v2: level 'na' (not tracked) + pack size. SQLite can't change a CHECK, so
+     rebuild the table (the documented 12-step way; foreign keys off meanwhile). */ `
+  PRAGMA foreign_keys = OFF;
+  CREATE TABLE stock_new (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'other',
+    kind TEXT NOT NULL DEFAULT 'bought' CHECK (kind IN ('bought','prepped')),
+    level TEXT NOT NULL DEFAULT 'full' CHECK (level IN ('full','half','low','out','na')),
+    count INTEGER,
+    size_qty REAL,
+    size_unit TEXT CHECK (size_unit IN ('g','ml')),
+    bought_on TEXT NOT NULL,
+    expires_on TEXT,
+    opened_on TEXT,
+    open_life_days INTEGER,
+    location_id TEXT REFERENCES locations(id),
+    last_used_on TEXT,
+    last_used_by TEXT REFERENCES members(id),
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','finished','discarded')),
+    note TEXT,
+    barcode TEXT,
+    added_by TEXT REFERENCES members(id),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO stock_new (id, name, category, kind, level, count, bought_on, expires_on, opened_on, open_life_days, location_id,
+    last_used_on, last_used_by, status, note, barcode, added_by, created_at, updated_at, deleted)
+  SELECT id, name, category, kind, level, count, bought_on, expires_on, opened_on, open_life_days, location_id,
+    last_used_on, last_used_by, status, note, barcode, added_by, created_at, updated_at, deleted FROM stock;
+  DROP TABLE stock;
+  ALTER TABLE stock_new RENAME TO stock;
+  CREATE INDEX stock_status ON stock(status, deleted);
+  CREATE INDEX stock_name ON stock(name COLLATE NOCASE);
+  PRAGMA foreign_keys = ON;
+  `,
 ];
 
 type Seed = { name: string; storage: 'fridge' | 'freezer' | 'shelf' | 'counter'; children?: string[] };
@@ -70,7 +107,7 @@ const DEFAULT_LOCATIONS: Seed[] = [
   { name: 'Freezer', storage: 'freezer' },
   { name: 'Kitchen shelves', storage: 'shelf', children: ['Spice rack', 'Dal & grains', 'Snack cupboard'] },
   { name: 'Store room', storage: 'shelf' },
-  { name: 'Counter', storage: 'counter', children: ['Fruit basket'] },
+  { name: 'Counter', storage: 'counter', children: ['Counter rack', 'Fruit basket'] },
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {
@@ -83,6 +120,25 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     await db.execAsync(`PRAGMA user_version = ${version}`);
     if (version === 1) await seedLocations(db);
   }
+  await addMissingLocations(db);
+}
+
+/** Spots added after first install (e.g. the counter rack), added once if missing. */
+async function addMissingLocations(db: SQLiteDatabase) {
+  const done = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'seed_counter_rack'");
+  if (done) return;
+  const counter = await db.getFirstAsync<{ id: string }>(
+    "SELECT id FROM locations WHERE parent_id IS NULL AND storage = 'counter' AND deleted = 0 ORDER BY sort LIMIT 1",
+  );
+  const has = await db.getFirstAsync<{ id: string }>("SELECT id FROM locations WHERE name = 'Counter rack' AND deleted = 0");
+  if (counter && !has) {
+    const now = new Date().toISOString();
+    await db.runAsync(
+      'INSERT INTO locations (id, name, parent_id, storage, sort, updated_at) VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM locations), ?)',
+      randomUUID(), 'Counter rack', counter.id, 'counter', now,
+    );
+  }
+  await db.runAsync("INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_counter_rack', '1')");
 }
 
 async function seedLocations(db: SQLiteDatabase) {

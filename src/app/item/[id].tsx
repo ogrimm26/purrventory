@@ -4,7 +4,8 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { act, getStock, listEvents, listLocations, type EventView, type Location, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
-import { LEVELS } from '@/domain/categories';
+import { levelFill, levelLabel, type Level } from '@/domain/categories';
+import { formatSize } from '@/domain/amounts';
 import { addDays, describeAgo, describeDaysLeft, formatDate, moodFor, today } from '@/domain/expiry';
 import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, T } from '@/ui/components';
 import { AnimatedCat } from '@/ui/AnimatedCat';
@@ -14,6 +15,7 @@ import { celebrate, toast } from '@/ui/overlay';
 import { useTheme } from '@/ui/settings';
 import { useMe } from '@/ui/useMe';
 import type { IconName } from '@/ui/icons';
+import { Peeker, useHouseholdCoats } from '@/ui/companions';
 import { C } from '@/ui/theme';
 
 const ACTION_TEXT: Record<string, string> = {
@@ -27,7 +29,6 @@ const ACTION_TEXT: Record<string, string> = {
   restored: 'put it back on the list',
 };
 
-const LEVEL_FILL = { full: 1, half: 0.5, low: 0.25, out: 0.08 } as const;
 
 export default function ItemScreen() {
   useTheme();
@@ -41,6 +42,7 @@ export default function ItemScreen() {
   const [moving, setMoving] = useState(false);
   const who = me?.id ?? null;
 
+  const coats = useHouseholdCoats();
   if (!item) return <Screen>{loading ? null : <T>This item ran away.</T>}</Screen>;
 
   const t = today();
@@ -51,6 +53,8 @@ export default function ItemScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: '' }} />
+      <View style={{ height: 18 }} />
+      <Peeker coat={coats[1]} right={30}>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.peach, borderColor: C.ink }}>
         <AnimatedCat coat={coat} mood={active ? moodFor(item.freshness) : item.status === 'finished' ? 'happy' : 'sad'} size={96} />
         <View style={{ flex: 1, gap: 6 }}>
@@ -69,6 +73,7 @@ export default function ItemScreen() {
           )}
         </View>
       </Card>
+      </Peeker>
 
       <Card style={{ gap: 10 }}>
         <Row icon="pin" k="Where" v={item.location_path ?? 'Somewhere…'} />
@@ -80,10 +85,16 @@ export default function ItemScreen() {
         ) : null}
         <Row icon="sparkle" k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left)}`} bold />
         <View style={{ gap: 4 }}>
-          <Row icon="paw" k="Amount" v={`${LEVELS.find((l) => l.id === item.level)?.label ?? item.level}${item.count != null ? ` · ${item.count} left` : ''}`} />
-          <View style={{ height: 10, borderRadius: 5, backgroundColor: C.line, overflow: 'hidden', marginLeft: 30 }}>
-            <View style={{ width: `${LEVEL_FILL[item.level] * 100}%`, height: 10, borderRadius: 5, backgroundColor: C.ok }} />
-          </View>
+          <Row
+            icon="paw"
+            k="Amount"
+            v={[formatSize(item.size_qty, item.size_unit), item.level === 'na' ? '' : levelLabel(item.level), item.count != null ? `${item.count} left` : ''].filter(Boolean).join(' · ') || 'Not tracked'}
+          />
+          {levelFill(item.level) != null ? (
+            <View style={{ height: 10, borderRadius: 5, backgroundColor: C.line, overflow: 'hidden', marginLeft: 30 }}>
+              <View style={{ width: `${(levelFill(item.level) ?? 0) * 100}%`, height: 10, borderRadius: 5, backgroundColor: C.ok }} />
+            </View>
+          ) : null}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -202,7 +213,7 @@ export default function ItemScreen() {
                 : e.action === 'moved'
                   ? `moved it to ${pathOf(e.detail) ?? 'a new spot'}`
                   : ACTION_TEXT[e.action] ?? e.action}
-              {e.action === 'used' && e.detail ? ` (now ${LEVELS.find((l) => l.id === e.detail)?.label.toLowerCase()})` : ''} · {describeAgo(today(new Date(e.at)), t)}
+              {e.action === 'used' && e.detail ? ` (now ${levelLabel(e.detail as Level).toLowerCase()})` : ''} · {describeAgo(today(new Date(e.at)), t)}
             </T>
           </View>
         </Appear>

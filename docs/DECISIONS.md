@@ -45,9 +45,17 @@
 
 ## Options under discussion (15 Dec)
 
-**Icons — decided.** Keep our 12 hand-drawn category icons; per-item icons come from OpenMoji (CC BY-SA 4.0), 90 foods matched by English + Hindi keywords (`src/domain/foodMatch.ts`), outline recoloured to the theme's ink. Credit line in Cats → About and `CREDITS.md`; our recoloured copies are shared under the same licence.
+**Icons — decided (revised 15 Dec, evening).** One style: category, storage and action icons are OpenMoji too (CC BY-SA 4.0), mapped in `src/ui/iconMap.ts`; fridge and shelf (no emoji exists) are drawn in OpenMoji's style. Only the animated cat tab icons and the cat-head add button stay hand-drawn. Per-item icons: 90 foods matched by English + Hindi keywords. Credit in Cats → About and `CREDITS.md`.
 
-**Animation — decided.** Cats are drawn as layers (tail, body, paws, neck, head, face, doodles) with pivots, so behaviours move parts, not the whole picture: look around, slow blink, groom (raised toe-bean paw + licks), knead (alternating paws + weight shift), yawn + head shake, ear flick, tail flick/quiver, head tilt, startle, sigh, dream, mlem. Petting leans the head in, purrs and lifts the tail. Tab icons and the add button animate their parts too (ears, eyes, lens, box, toe beans). Reduce-motion is honoured.
+**Animation — decided (revised 15 Dec, evening).** Calm and eased, no springs or overshoot, no doodles or hearts flying off the cats. Cats are layered (tail, body, paws, head, face) and do slow cat things every 5–9 s: look around, slow blink, groom (toe-bean paw + licks), knead (eyes half shut), yawn, ear flick, tail swish, head tilt, sigh, dream. Petting gets one of four real reactions, never the same twice in a row: purr (eyes shut, faint vibration), ease into your hand, turn a circle, slow blink back. "All gone" is a line of paw prints walking past instead of confetti.
+
+**Cats in the UI (15 Dec).** A household cat naps on the Home stats and on top of the fridge in Places; another peeks over the search box and the item card; now and then a paw reaches in from the screen edge and bats at the first item. All tappable, slow, and switchable (Cats → "Cats around the app").
+
+**Sounds (15 Dec).** Synthesised kitten voice (pitch contour through moving formants): chirp for "added", happy "mew-mew" for "all gone", a long falling meow for "thrown out", a trill, a purr, a soft paw pat for taps.
+
+**Amounts (15 Dec).** Pack size chips (100 g … 5 kg; 200 ml … 2 L for dairy/drinks/sauces; or type "750 g"), plus N/A everywhere it makes sense: fill level ("not tracked", never "running low"), pack size, best-before date. Schema v2 rebuilt the stock table to allow level 'na' and add `size_qty`/`size_unit` (grams or ml).
+
+**Places (15 Dec).** Added Counter › Counter rack (also added once to existing installs).
 
 **Shelf-life data.** USDA FSIS FoodKeeper (CC0, ~400+ items with pantry / fridge / freezer and after-opening times) could seed better defaults; it's US-centric, so Indian staples (paneer, batters, chutneys) stay hand-curated.
 

@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { formatSize } from '@/domain/amounts';
 import {
   Animated,
   Easing,
@@ -131,8 +132,9 @@ export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 
   const { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, position, top, left, right, bottom, ...inner } = flat;
   const outer: ViewStyle = { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, position, top, left, right, bottom };
   const grows = flex != null || flexGrow != null;
-  const to = (v: number, bouncy = false) =>
-    Animated.spring(scale, { toValue: v, friction: bouncy ? 4 : 7, tension: bouncy ? 220 : 300, useNativeDriver: NATIVE }).start();
+  // a soft press: sink a little, ease back (no wobble)
+  const to = (v: number, release = false) =>
+    Animated.timing(scale, { toValue: v === 1 ? 1 : Math.max(v, 0.96), duration: release ? 200 : 90, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start();
   return (
     <Pressable
       style={outer}
@@ -335,11 +337,11 @@ export function FreshBadge({ item }: { item: StockView }) {
 export function Appear({ children, index = 0, style }: { children: ReactNode; index?: number; style?: StyleProp<ViewStyle> }) {
   const [v] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    Animated.timing(v, { toValue: 1, duration: 320, delay: Math.min(index, 8) * 45, easing: Easing.out(Easing.back(1.4)), useNativeDriver: NATIVE }).start();
+    Animated.timing(v, { toValue: 1, duration: 380, delay: Math.min(index, 8) * 40, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
   }, [v, index]);
   return (
     <Animated.View
-      style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }, { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }]}
+      style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}
     >
       {children}
     </Animated.View>
@@ -349,7 +351,8 @@ export function Appear({ children, index = 0, style }: { children: ReactNode; in
 export function StockRowCard({ item, index = 0, onLongPress }: { item: StockView; index?: number; onLongPress?: (item: StockView) => void }) {
   useTheme();
   const router = useRouter();
-  const level = item.level === 'full' ? null : item.level === 'out' ? 'almost gone' : item.level;
+  const level = item.level === 'full' || item.level === 'na' ? null : item.level === 'out' ? 'almost gone' : item.level;
+  const size = formatSize(item.size_qty, item.size_unit);
   return (
     <Appear index={index}>
       <Card
@@ -369,6 +372,7 @@ export function StockRowCard({ item, index = 0, onLongPress }: { item: StockView
             <T size={13} color={C.inkSoft} numberOfLines={1} style={{ flexShrink: 1 }}>
               {item.location_path ?? 'Somewhere…'}
               {item.kind === 'prepped' ? ' · made' : item.opened_on ? ' · opened' : ''}
+              {size ? ` · ${size}` : ''}
               {level ? ` · ${level}` : ''}
             </T>
           </View>

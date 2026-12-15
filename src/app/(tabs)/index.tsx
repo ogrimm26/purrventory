@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Animated, Platform, View } from 'react-native';
+import { Animated, Easing, Platform, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { listActive, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { moodFor, worst } from '@/domain/expiry';
-import { STORAGE_INFO, type Storage } from '@/domain/categories';
+import { isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
 import { Card, Chip, ChipRow, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
 import { AnimatedCat } from '@/ui/AnimatedCat';
 import { openItemSheet } from '@/ui/overlay';
 import type { IconName } from '@/ui/icons';
 import { CatFab } from '@/ui/animatedIcons';
+import { BatPaw, Napper, useHouseholdCoats } from '@/ui/companions';
 import { useMe } from '@/ui/useMe';
 import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
@@ -24,7 +25,7 @@ const LINES: Record<Mood, string> = {
   sad: 'Something has gone off. I am disappointed.',
   neutral: 'Add expiry dates so I can keep watch.',
   sleepy: 'The stash is empty. Tap the cat button to add something.',
-  love: 'Prrrrrr… 💕',
+  love: 'Prrrrrr…',
 };
 
 const PET_LINES = [
@@ -53,13 +54,15 @@ export default function Home() {
   const shown = new Set(urgent.map((i) => i.id));
   const opened = items.filter((i) => i.opened_on && !shown.has(i.id));
   opened.forEach((i) => shown.add(i.id));
-  const low = items.filter((i) => (i.level === 'low' || i.level === 'out') && !shown.has(i.id));
+  const low = items.filter((i) => isLow(i.level) && !shown.has(i.id));
   low.forEach((i) => shown.add(i.id));
   const rest = items.filter((i) => !shown.has(i.id));
 
   const dated = all.filter((i) => i.freshness !== 'unknown');
   const mood: Mood = all.length === 0 ? 'sleepy' : dated.length === 0 ? 'neutral' : moodFor(worst(dated.map((i) => i.freshness)));
   const coat = me?.coat ?? 'ginger';
+  const coats = useHouseholdCoats();
+  const firstId = (urgent[0] ?? opened[0] ?? low[0] ?? rest[0])?.id;
 
   const storages = (Object.keys(STORAGE_INFO) as Storage[]).filter((s) => all.some((i) => i.storage === s));
   let n = 0; // stagger index across sections
@@ -69,9 +72,15 @@ export default function Home() {
         <SectionTitle icon={icon ?? undefined} coat={icon ? undefined : coat} mood={catMood}>
           {title}
         </SectionTitle>
-        {list.map((i) => (
-          <StockRowCard key={i.id} item={i} index={n++} onLongPress={openItemSheet} />
-        ))}
+        {list.map((i) =>
+          i.id === firstId ? (
+            <BatPaw key={i.id} coat={coats[1]}>
+              <StockRowCard item={i} index={n++} onLongPress={openItemSheet} />
+            </BatPaw>
+          ) : (
+            <StockRowCard key={i.id} item={i} index={n++} onLongPress={openItemSheet} />
+          ),
+        )}
       </View>
     ) : null;
 
@@ -98,11 +107,13 @@ export default function Home() {
           </View>
         </Card>
 
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Stat n={all.length} label="in the stash" color={C.lavender} />
-          <Stat n={all.filter((i) => ['soon', 'today', 'expired'].includes(i.freshness)).length} label="eat soon" color={C.butter} />
-          <Stat n={all.filter((i) => i.opened_on).length} label="opened" color={C.mint} />
-        </View>
+        <Napper coat={coats[1]} style={{ marginTop: 34 }}>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Stat n={all.length} label="in the stash" color={C.lavender} />
+            <Stat n={all.filter((i) => ['soon', 'today', 'expired'].includes(i.freshness)).length} label="eat soon" color={C.butter} />
+            <Stat n={all.filter((i) => i.opened_on).length} label="opened" color={C.mint} />
+          </View>
+        </Napper>
 
         {storages.length > 1 ? (
           <ChipRow scroll>
@@ -136,12 +147,12 @@ export default function Home() {
 function Stat({ n, label, color }: { n: number; label: string; color: string }) {
   const [v] = useState(() => new Animated.Value(1));
   useEffect(() => {
-    v.setValue(1.35);
-    Animated.spring(v, { toValue: 1, friction: 4, useNativeDriver: NATIVE }).start();
+    v.setValue(0.4);
+    Animated.timing(v, { toValue: 1, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
   }, [n, v]);
   return (
     <View style={{ flex: 1, borderRadius: 16, paddingVertical: 10, alignItems: 'center', borderWidth: 2, borderColor: C.line, backgroundColor: color }}>
-      <Animated.View style={{ transform: [{ scale: v }] }}>
+      <Animated.View style={{ opacity: v }}>
         <T weight="bold" size={22}>
           {n}
         </T>

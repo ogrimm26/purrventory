@@ -16,9 +16,11 @@ export interface Settings {
   /** Local expiry reminders on/off, and the hour of the daily digest. */
   remind: boolean;
   remindHour: number;
+  /** Little cats napping on cards, peeking over fields and batting at things. */
+  companions: boolean;
 }
 
-const DEFAULTS: Settings = { theme: 'system', sound: true, haptics: true, soonDays: 3, remind: false, remindHour: 19 };
+const DEFAULTS: Settings = { theme: 'system', sound: true, haptics: true, soonDays: 3, remind: false, remindHour: 19, companions: true };
 
 interface Ctx {
   settings: Settings;
@@ -34,6 +36,7 @@ const parse = (raw: Record<string, string | null>): Settings => ({
   haptics: raw.haptics !== '0',
   soonDays: Math.min(7, Math.max(1, Number(raw.soonDays) || DEFAULTS.soonDays)),
   remind: raw.remind === '1',
+  companions: raw.companions !== '0',
   remindHour: raw.remindHour != null && raw.remindHour !== '' && Number.isInteger(Number(raw.remindHour)) ? Math.min(22, Math.max(7, Number(raw.remindHour))) : DEFAULTS.remindHour,
 });
 
@@ -44,7 +47,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    Promise.all((['theme', 'sound', 'haptics', 'soonDays', 'remind', 'remindHour'] as const).map(async (k) => [k, await getSetting(db, k)] as const)).then(
+    Promise.all((['theme', 'sound', 'haptics', 'soonDays', 'remind', 'remindHour', 'companions'] as const).map(async (k) => [k, await getSetting(db, k)] as const)).then(
       (pairs) => alive && setSettings(parse(Object.fromEntries(pairs))),
     );
     return () => {

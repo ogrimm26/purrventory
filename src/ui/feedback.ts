@@ -21,7 +21,7 @@ const SOURCES = {
 
 export type Sfx = keyof typeof SOURCES;
 
-const VOLUME: Record<Sfx, number> = { tap: 0.35, tick: 0.25, pop: 0.6, chime: 0.6, sad: 0.5, purr: 0.7, mrrp: 0.55, whoosh: 0.35 };
+const VOLUME: Record<Sfx, number> = { tap: 0.4, tick: 0.2, pop: 0.5, chime: 0.55, sad: 0.45, purr: 0.7, mrrp: 0.5, whoosh: 0.25 };
 
 const prefs = { sound: true, haptics: true };
 export function setFeedbackPrefs(p: { sound: boolean; haptics: boolean }) {
@@ -96,6 +96,9 @@ export const fx = {
   saved: () => (haptic('success'), sound('pop')),
   finished: () => (haptic('success'), sound('chime')),
   discarded: () => (haptic('warning'), sound('sad')),
-  pet: () => (haptic('medium'), sound(Math.random() < 0.5 ? 'purr' : 'mrrp')),
+  /** Petting: purring / leaning in purr, a twirl gets a trill, a slow blink is quiet. */
+  pet: (how: 'purr' | 'lean' | 'twirl' | 'blink' = 'purr') => (haptic(how === 'blink' ? 'select' : 'light'), how === 'blink' ? undefined : sound(how === 'twirl' ? 'mrrp' : 'purr')),
+  /** A cat in the UI notices you. */
+  mrrp: () => (haptic('select'), sound('mrrp')),
   error: () => (haptic('error'), sound('tap')),
 };

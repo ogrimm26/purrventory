@@ -1,14 +1,19 @@
 /**
- * Hand-drawn "riso" icons: colour fill printed slightly off-register under a
- * round ink line, matching the cats. Food icons get tiny kawaii faces.
+ * App icons. Category, storage and action icons render from OpenMoji (see
+ * iconMap.ts); the cat-themed tab icons and add button are hand-drawn "riso"
+ * (colour printed slightly off-register under a round ink line), like the cats.
+ * The riso bodies below for the other names are kept for the art scripts.
  * Pure strings (no React) so scripts can render them too. viewBox 0 0 48 48.
  */
+import { CUSTOM_BODIES, OPENMOJI_FOR } from './iconMap.ts';
+import { FOOD_ICON_BODIES } from './foodIcons.generated.ts';
 
 export type IconName =
   | 'dairy' | 'produce' | 'grains' | 'spices' | 'sauces' | 'snacks' | 'bakery' | 'meat'
   | 'frozen' | 'drinks' | 'prep' | 'other'
   | 'fridge' | 'freezer' | 'shelf' | 'counter'
   | 'home' | 'search' | 'places' | 'cats' | 'paw' | 'gear' | 'pin' | 'clock' | 'sparkle' | 'trash' | 'move' | 'edit' | 'open' | 'cart';
+
 
 const FACE_INK = '#3B2A2C';
 const BLUSH = '#FF8FA3';
@@ -144,7 +149,20 @@ function pawBody(shape: (d: string, f: string) => string, fill: string) {
   );
 }
 
+/**
+ * Category, storage and action icons come from OpenMoji (like the food icons),
+ * with black outlines recoloured to our ink; the cat-themed tab icons
+ * (home, search, places, cats) stay hand-drawn.
+ */
 export function iconSvg(name: IconName, line: string, muted = false): string {
+  const om = (OPENMOJI_FOR as Partial<Record<IconName, string>>)[name];
+  const custom = (CUSTOM_BODIES as Partial<Record<IconName, string>>)[name];
+  if (om || custom) {
+    const raw = custom ?? FOOD_ICON_BODIES[om!] ?? '';
+    const body = raw.replace(/#000000|#000(?![0-9a-f])/gi, line);
+    // OpenMoji art sits inside a ~10% margin; crop a little so it matches our sizing
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 64 64"><g opacity="${muted ? 0.45 : 1}">${body}</g></svg>`;
+  }
   const body = BODIES[name](make(line), line);
   const g = muted ? `<g opacity="0.45">${body}</g>` : body;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">${g}</svg>`;

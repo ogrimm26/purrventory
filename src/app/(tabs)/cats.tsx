@@ -108,6 +108,7 @@ export default function Cats() {
           }}
         />
         <Toggle label="Haptics (little buzzes)" icon="paw" value={settings.haptics} onChange={(v) => update('haptics', v)} />
+        <Toggle label="Cats around the app (napping, peeking, batting)" icon="cats" value={settings.companions} onChange={(v) => update('companions', v)} />
         <View style={{ gap: 4 }}>
           <T weight="medium" size={14} color={C.inkSoft}>
             Warn me before things go off
@@ -184,7 +185,7 @@ export default function Cats() {
           Cat art, category icons and sounds are original to this app.
         </T>
         <T size={13} color={C.inkSoft}>
-          Food icons by{' '}
+          Food and app icons by{' '}
           <T size={13} color={C.peachDeep} weight="medium" onPress={() => Linking.openURL('https://openmoji.org')}>
             OpenMoji
           </T>

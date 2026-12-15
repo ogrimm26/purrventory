@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
 import { daysLeft, freshnessOf, today, type Freshness, type IsoDate, type Kind } from '@/domain/expiry';
 import type { Level, Storage } from '@/domain/categories';
+import type { SizeUnit } from '@/domain/amounts';
 import { bump } from './bus';
 
 export interface Member {
@@ -27,6 +28,9 @@ export interface StockRow {
   kind: Kind;
   level: Level;
   count: number | null;
+  /** Pack size in grams or millilitres. */
+  size_qty: number | null;
+  size_unit: SizeUnit | null;
   bought_on: IsoDate;
   expires_on: IsoDate | null;
   opened_on: IsoDate | null;
@@ -230,6 +234,8 @@ export interface NameSuggestion {
   location_id: string | null;
   open_life_days: number | null;
   kind: Kind;
+  size_qty: number | null;
+  size_unit: SizeUnit | null;
 }
 
 /** Previously-entered names (any status) for autocomplete; most recent first. */
@@ -237,7 +243,7 @@ export async function suggestNames(db: SQLiteDatabase, prefix: string): Promise<
   const term = prefix.trim();
   if (term.length < 1) return [];
   return db.getAllAsync<NameSuggestion>(
-    `SELECT name, category, location_id, open_life_days, kind FROM stock s
+    `SELECT name, category, location_id, open_life_days, kind, size_qty, size_unit FROM stock s
      WHERE deleted = 0 AND name LIKE ? ESCAPE '\\'
        AND updated_at = (SELECT MAX(updated_at) FROM stock t WHERE t.name = s.name COLLATE NOCASE AND t.deleted = 0)
      GROUP BY name COLLATE NOCASE ORDER BY updated_at DESC LIMIT 6`,
@@ -248,7 +254,7 @@ export async function suggestNames(db: SQLiteDatabase, prefix: string): Promise<
 /** Most recently used names (any status), for "again?" quick picks. */
 export async function recentNames(db: SQLiteDatabase, limit = 8): Promise<NameSuggestion[]> {
   return db.getAllAsync<NameSuggestion>(
-    `SELECT name, category, location_id, open_life_days, kind FROM stock s
+    `SELECT name, category, location_id, open_life_days, kind, size_qty, size_unit FROM stock s
      WHERE deleted = 0
        AND updated_at = (SELECT MAX(updated_at) FROM stock t WHERE t.name = s.name COLLATE NOCASE AND t.deleted = 0)
      GROUP BY name COLLATE NOCASE ORDER BY updated_at DESC LIMIT ?`,
@@ -267,10 +273,10 @@ export async function addStock(db: SQLiteDatabase, x: StockInput, memberId: stri
   const id = randomUUID();
   const ts = nowTs();
   await db.runAsync(
-    `INSERT INTO stock (id, name, category, kind, level, count, bought_on, expires_on, opened_on, open_life_days,
+    `INSERT INTO stock (id, name, category, kind, level, count, size_qty, size_unit, bought_on, expires_on, opened_on, open_life_days,
        location_id, note, barcode, added_by, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
-    id, x.name.trim(), x.category, x.kind, x.level, x.count, x.bought_on, x.expires_on, x.opened_on,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+    id, x.name.trim(), x.category, x.kind, x.level, x.count, x.size_qty, x.size_unit, x.bought_on, x.expires_on, x.opened_on,
     x.open_life_days, x.location_id, x.note, memberId, ts, ts,
   );
   await logEvent(db, id, memberId, x.kind === 'prepped' ? 'made' : 'added');
@@ -280,9 +286,9 @@ export async function addStock(db: SQLiteDatabase, x: StockInput, memberId: stri
 
 export async function editStock(db: SQLiteDatabase, id: string, x: StockInput, memberId: string | null) {
   await db.runAsync(
-    `UPDATE stock SET name = ?, category = ?, kind = ?, level = ?, count = ?, bought_on = ?, expires_on = ?,
+    `UPDATE stock SET name = ?, category = ?, kind = ?, level = ?, count = ?, size_qty = ?, size_unit = ?, bought_on = ?, expires_on = ?,
        opened_on = ?, open_life_days = ?, location_id = ?, note = ?, updated_at = ? WHERE id = ?`,
-    x.name.trim(), x.category, x.kind, x.level, x.count, x.bought_on, x.expires_on, x.opened_on,
+    x.name.trim(), x.category, x.kind, x.level, x.count, x.size_qty, x.size_unit, x.bought_on, x.expires_on, x.opened_on,
     x.open_life_days, x.location_id, x.note, nowTs(), id,
   );
   await logEvent(db, id, memberId, 'edited');

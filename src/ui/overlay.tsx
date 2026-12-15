@@ -65,7 +65,7 @@ function Toast() {
     L.toast = (t) => {
       setMsg(t);
       y.setValue(0);
-      Animated.spring(y, { toValue: 1, friction: 6, tension: 120, useNativeDriver: NATIVE }).start();
+      Animated.timing(y, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => {
         Animated.timing(y, { toValue: 0, duration: 220, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }).start(() => setMsg(null));
@@ -120,55 +120,42 @@ function Toast() {
   );
 }
 
-const N_PAWS = 16;
+/** "All gone": a line of paw prints walks across the screen and fades, as if a cat strolled past. */
+const N_PAWS = 9;
 function Confetti() {
-  const [burst, setBurst] = useState(0);
+  const [walk, setWalk] = useState(0);
   const [vals] = useState(() => Array.from({ length: N_PAWS }, () => new Animated.Value(0)));
-  const [seeds, setSeeds] = useState<{ dx: number; up: number; rot: number; size: number; delay: number }[]>([]);
 
   useEffect(() => {
     L.celebrate = () => {
-      setSeeds(
-        Array.from({ length: N_PAWS }, (_, i) => ({
-          dx: (Math.random() - 0.5) * 340,
-          up: 120 + Math.random() * 160,
-          rot: (Math.random() - 0.5) * 540,
-          size: 22 + Math.random() * 18,
-          delay: (i % 4) * 40,
-        })),
-      );
-      setBurst((b) => b + 1);
+      setWalk((b) => b + 1);
       vals.forEach((v) => v.setValue(0));
       Animated.stagger(
-        25,
-        vals.map((v) => Animated.timing(v, { toValue: 1, duration: 1500, easing: Easing.linear, useNativeDriver: NATIVE })),
-      ).start(() => setBurst(0));
+        130,
+        vals.map((v) => Animated.timing(v, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE })),
+      ).start(() => setWalk(0));
     };
     return () => {
       L.celebrate = undefined;
     };
   }, [vals]);
 
-  if (!burst) return null;
-  const h = Dimensions.get('window').height;
+  if (!walk) return null;
+  const { width: w, height: h } = Dimensions.get('window');
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: h * 0.42, alignItems: 'center' }}>
-      {seeds.map((s, i) => (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: h * 0.7, height: 60 }}>
+      {vals.map((v, i) => (
         <Animated.View
-          key={`${burst}-${i}`}
+          key={`${walk}-${i}`}
           style={{
             position: 'absolute',
-            opacity: vals[i].interpolate({ inputRange: [0, 0.75, 1], outputRange: [1, 1, 0] }),
-            transform: [
-              { translateX: vals[i].interpolate({ inputRange: [0, 1], outputRange: [0, s.dx] }) },
-              // up, then gravity
-              { translateY: vals[i].interpolate({ inputRange: [0, 0.3, 0.6, 1], outputRange: [0, -s.up, -s.up * 0.6, h * 0.5] }) },
-              { rotate: vals[i].interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${s.rot}deg`] }) },
-              { scale: vals[i].interpolate({ inputRange: [0, 0.1, 1], outputRange: [0.2, 1, 0.8] }) },
-            ],
+            left: 16 + (i * (w - 64)) / (N_PAWS - 1),
+            top: i % 2 ? 4 : 26,
+            opacity: v.interpolate({ inputRange: [0, 0.12, 0.6, 1], outputRange: [0, 0.85, 0.85, 0] }),
+            transform: [{ rotate: '90deg' }, { scale: v.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0.85, 1, 1] }) }],
           }}
         >
-          <Icon name={i % 5 === 0 ? 'sparkle' : 'paw'} size={s.size} />
+          <Icon name="paw" size={24} />
         </Animated.View>
       ))}
     </View>
@@ -187,7 +174,7 @@ function ItemSheet() {
     L.sheet = (it) => {
       setItem(it);
       y.setValue(0);
-      Animated.spring(y, { toValue: 1, friction: 8, tension: 90, useNativeDriver: NATIVE }).start();
+      Animated.timing(y, { toValue: 1, duration: 340, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
     };
     return () => {
       L.sheet = undefined;

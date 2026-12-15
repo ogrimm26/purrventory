@@ -67,4 +67,4 @@ See `docs/DECISIONS.md` for decisions and next milestones. Next up: deciding how
 
 ## Credits
 
-Food icons by [OpenMoji](https://openmoji.org), the open-source emoji and icon project. License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [CREDITS.md](CREDITS.md).
+Food, category and action icons by [OpenMoji](https://openmoji.org), the open-source emoji and icon project. License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [CREDITS.md](CREDITS.md).

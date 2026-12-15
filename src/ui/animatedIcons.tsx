@@ -34,24 +34,22 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
         return;
       }
       if (name === 'home') {
-        await run(Animated.sequence([t(a.e1, 1, 90), t(a.e1, 0, 140)]));
-        await run(Animated.sequence([t(a.e2, 1, 90), t(a.e2, 0, 140)]));
+        await run(Animated.sequence([t(a.e1, 1, 160), t(a.e1, 0, 260)]));
         if (!alive) return;
         setBlink(true);
-        await sleep(140);
+        await sleep(260);
         if (alive) setBlink(false);
       } else if (name === 'search') {
-        await run(t(a.x, -1, 220));
-        await sleep(160);
-        await run(t(a.x, 1, 300));
-        await sleep(160);
-        await run(t(a.x, 0, 220));
+        await run(t(a.x, -1, 380));
+        await sleep(300);
+        await run(t(a.x, 1, 520));
+        await sleep(300);
+        await run(t(a.x, 0, 400));
       } else if (name === 'places') {
         a.pop.setValue(0);
-        await run(Animated.spring(a.pop, { toValue: 1, friction: 4, tension: 140, useNativeDriver: NATIVE }));
+        await run(t(a.pop, 1, 520, Easing.out(Easing.cubic)));
       } else {
-        for (const v of a.t.slice(1)) await run(Animated.sequence([t(v, 1, 70), t(v, 0, 110)]));
-        await run(Animated.sequence([t(a.t[0], 1, 90), t(a.t[0], 0, 160)]));
+        for (const v of a.t.slice(1)) await run(Animated.sequence([t(v, 1, 120), t(v, 0, 180)]));
       }
     };
     go();
@@ -61,7 +59,7 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
   }, [focused, name, a]);
 
   const fill: ViewStyle = { position: 'absolute', left: 0, top: 0, width: size, height: size };
-  const svg = (xml: string) => <SvgXml xml={xml} width={size} height={size} />;
+  const svg = (xml: string) => <SvgXml xml={xml} width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} />;
   const u = size / 48;
 
   if (name === 'home')
@@ -98,7 +96,7 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
             fill,
             {
               transformOrigin: pct(L.pivots[k]),
-              transform: [{ scale: a.t[i].interpolate({ inputRange: [0, 1], outputRange: [1, i === 0 ? 0.86 : 1.22] }) }],
+              transform: [{ scale: a.t[i].interpolate({ inputRange: [0, 1], outputRange: [1, i === 0 ? 0.92 : 1.12] }) }],
             },
           ]}
         >
@@ -119,19 +117,23 @@ export function CatFab({ onPress, size = 78 }: { onPress: () => void; size?: num
 
   useEffect(() => {
     let alive = true;
-    Animated.spring(a.pop, { toValue: 1, friction: 4, tension: 80, useNativeDriver: NATIVE }).start();
+    t(a.pop, 1, 420, Easing.out(Easing.cubic)).start();
     (async () => {
-      await sleep(1800);
+      await sleep(3000);
       while (alive) {
-        const ear = Math.random() < 0.5 ? a.l : a.r;
-        await run(Animated.sequence([t(ear, 1, 80), t(ear, 0, 130), t(ear, 0.6, 70), t(ear, 0, 120)]));
-        await sleep(250);
-        if (!alive) break;
-        setBlink(true);
-        await sleep(130);
-        if (alive) setBlink(false);
-        if (Math.random() < 0.5) await run(Animated.sequence([t(a.bob, 1, 220), t(a.bob, 0, 260)])); // little head tilt
-        await sleep(3500 + Math.random() * 4000);
+        const r = Math.random();
+        if (r < 0.4) {
+          const ear = Math.random() < 0.5 ? a.l : a.r;
+          await run(Animated.sequence([t(ear, 1, 160), t(ear, 0, 280)]));
+        } else if (r < 0.75) {
+          // slow blink
+          setBlink(true);
+          await sleep(700);
+          if (alive) setBlink(false);
+        } else {
+          await run(Animated.sequence([t(a.bob, 1, 600), t(a.bob, 1, 700), t(a.bob, 0, 700)])); // curious head tilt
+        }
+        await sleep(6000 + Math.random() * 6000);
       }
     })();
     return () => {
@@ -140,10 +142,10 @@ export function CatFab({ onPress, size = 78 }: { onPress: () => void; size?: num
   }, [a]);
 
   const fill: ViewStyle = { position: 'absolute', left: 0, top: 0, width: size, height: size };
-  const svg = (xml: string) => <SvgXml xml={xml} width={size} height={size} />;
+  const svg = (xml: string) => <SvgXml xml={xml} width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} />;
   return (
-    <Animated.View style={{ position: 'absolute', right: 18, bottom: 20, transform: [{ scale: a.pop }] }}>
-      <Squish onPress={onPress} sfx="open" accessibilityLabel="Add item" scaleTo={0.85}>
+    <Animated.View style={{ position: 'absolute', right: 18, bottom: 20, opacity: a.pop, transform: [{ scale: a.pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
+      <Squish onPress={onPress} sfx="open" accessibilityLabel="Add item" scaleTo={0.96}>
         <Animated.View style={{ width: size, height: size, transformOrigin: '50% 90%', transform: [{ rotate: a.bob.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-7deg'] }) }] }}>
           <Animated.View style={[fill, { transformOrigin: pct(L.pivots.earL), transform: [{ rotate: a.l.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-18deg'] }) }] }]}>{svg(L.layers.earL)}</Animated.View>
           <Animated.View style={[fill, { transformOrigin: pct(L.pivots.earR), transform: [{ rotate: a.r.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '18deg'] }) }] }]}>{svg(L.layers.earR)}</Animated.View>

@@ -302,6 +302,8 @@ function earCorners(h: Head, shape: EarShape, side: -1 | 1): Pt[] {
 // ------------------------------------------------------------------ drawing
 
 export interface CatOptions {
+  /** Draw the mood doodles (stars, rain cloud, Zzz) around the cat. Off by default. */
+  doodles?: boolean;
   mood?: Mood;
   /** Background circle colour; omit for transparent. */
   bg?: string;
@@ -344,7 +346,7 @@ export interface CatLayers {
 export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): string {
   const L = catLayers(lookOrCoat, opts);
   const strip = (x: string) => x.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
-  const order = [L.tailFront ? '' : L.tail, L.body, ...L.paws, L.tailFront ? L.tail : '', L.neck, L.head, L.face, L.fx];
+  const order = [L.tailFront ? '' : L.tail, L.body, ...L.paws, L.tailFront ? L.tail : '', L.neck, L.head, L.face, opts.doodles ? L.fx : ''];
   const bg = opts.bg ? `<circle cx="50" cy="50" r="50" fill="${opts.bg}"/>` : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${L.viewBox}">${bg}${order.filter(Boolean).map(strip).join('')}</svg>`;
 }

@@ -42,10 +42,18 @@ export const STORAGE_INFO: Record<Storage, { label: string; nickname: string; em
   counter: { label: 'Counter', nickname: 'Countertop Kingdom', emoji: '🍽️' },
 };
 
-export type Level = 'full' | 'half' | 'low' | 'out';
-export const LEVELS: { id: Level; label: string; emoji: string }[] = [
+/** How full the pack is. 'na' = not tracked (loose veg, staples you just keep topped up). */
+export type Level = 'full' | 'half' | 'low' | 'out' | 'na';
+/** The levels on the slider ('na' is a separate chip). */
+export const LEVELS: { id: Exclude<Level, 'na'>; label: string; emoji: string }[] = [
   { id: 'full', label: 'Full', emoji: '🟢' },
   { id: 'half', label: 'Half', emoji: '🟡' },
   { id: 'low', label: 'Low', emoji: '🟠' },
   { id: 'out', label: 'Almost gone', emoji: '🔴' },
 ];
+
+export const levelLabel = (l: Level): string => (l === 'na' ? 'Not tracked' : (LEVELS.find((x) => x.id === l)?.label ?? l));
+/** Fraction full, for bars; null when not tracked. */
+export const levelFill = (l: Level): number | null => ({ full: 1, half: 0.5, low: 0.22, out: 0.06, na: null })[l];
+/** Counts towards "running low". */
+export const isLow = (l: Level) => l === 'low' || l === 'out';

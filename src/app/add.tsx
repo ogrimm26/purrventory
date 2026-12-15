@@ -16,7 +16,9 @@ import {
   type StockView,
 } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
-import { CATEGORIES, categoryById, LEVELS, type Level } from '@/domain/categories';
+import { CATEGORIES, categoryById, levelLabel, type Level } from '@/domain/categories';
+import type { SizeUnit } from '@/domain/amounts';
+import { LevelPicker, SizePicker } from '@/ui/AmountPicker';
 import { addDays, addMonths, describeDaysLeft, diffDays, effectiveExpiry, formatDate, freshnessOf, moodFor, parseUserDate, today, type Kind } from '@/domain/expiry';
 import { describeLife, LIFE_STOPS, nearestStop, PRESETS, type Preset } from '@/domain/presets';
 import { Appear, Button, Card, CatFace, Chip, ChipRow, Field, ItemIcon, Screen, Squish, T } from '@/ui/components';
@@ -35,6 +37,8 @@ interface Form {
   locationId: string | null; // null = default for the category
   level: Level;
   count: number | null;
+  sizeQty: number | null;
+  sizeUnit: SizeUnit | null;
   boughtOn: string; // as typed
   expiresOn: string;
   opened: boolean;
@@ -50,6 +54,8 @@ const blank = (name = ''): Form => ({
   locationId: null,
   level: 'full',
   count: null,
+  sizeQty: null,
+  sizeUnit: null,
   boughtOn: today(),
   expiresOn: '',
   opened: false,
@@ -59,7 +65,6 @@ const blank = (name = ''): Form => ({
 });
 
 const NO_LIMIT = -1;
-const LEVEL_IDS = LEVELS.map((l) => l.id).reverse(); // slider left→right: almost gone … full
 
 export default function AddScreen() {
   useTheme();
@@ -73,6 +78,7 @@ export default function AddScreen() {
   const [lifeTouched, setLifeTouched] = useState(false);
   const [nameFocused, setNameFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const editingId = params.id;
   const set = (patch: Partial<Form>) => setF((x) => ({ ...x, ...patch }));
 
@@ -87,6 +93,8 @@ export default function AddScreen() {
         locationId: s.location_id,
         level: s.level,
         count: s.count,
+        sizeQty: s.size_qty,
+        sizeUnit: s.size_unit,
         boughtOn: s.bought_on,
         expiresOn: s.expires_on ?? '',
         opened: !!s.opened_on,
@@ -95,6 +103,7 @@ export default function AddScreen() {
         note: s.note ?? '',
       });
       setLifeTouched(true);
+      setLoaded(true);
     });
   }, [db, editingId]);
 
@@ -127,7 +136,7 @@ export default function AddScreen() {
     setLifeTouched(true);
   };
   const applySuggestion = (s: NameSuggestion) => {
-    set({ name: s.name, category: s.category, kind: s.kind, locationId: s.location_id ?? null, openLife: s.open_life_days });
+    set({ name: s.name, category: s.category, kind: s.kind, locationId: s.location_id ?? null, openLife: s.open_life_days, sizeQty: s.size_qty, sizeUnit: s.size_unit });
     setLifeTouched(true);
     setNameFocused(false);
   };
@@ -150,6 +159,8 @@ export default function AddScreen() {
       kind: f.kind,
       level: f.level,
       count: f.count,
+      size_qty: f.sizeQty,
+      size_unit: f.sizeUnit,
       bought_on: bought,
       expires_on: expires,
       opened_on: openedOn,
@@ -260,7 +271,7 @@ export default function AddScreen() {
               <T weight="bold">Psst, you already have {dupes.length === 1 ? 'one' : dupes.length}:</T>
               {dupes.map((d) => (
                 <T key={d.id} size={14} onPress={() => router.push(`/item/${d.id}`)}>
-                  {d.location_path ?? 'somewhere'} · {d.level === 'out' ? 'almost gone' : d.level} · {describeDaysLeft(d.days_left)}
+                  {d.location_path ?? 'somewhere'} · {levelLabel(d.level).toLowerCase()} · {describeDaysLeft(d.days_left)}
                 </T>
               ))}
             </View>
@@ -283,15 +294,9 @@ export default function AddScreen() {
       </ChipRow>
 
       <Label>How much is there?</Label>
-      <Card style={{ gap: 10 }}>
-        <PawSlider
-          stops={LEVEL_IDS}
-          value={f.level}
-          onChange={(level) => set({ level })}
-          label={(v) => LEVELS.find((l) => l.id === v)?.label ?? v}
-          color={C.ok}
-          ends={['Almost gone', 'Full']}
-        />
+      <Card style={{ gap: 14 }}>
+        <SizePicker key={loaded ? 'loaded' : 'init'} category={f.category} qty={f.sizeQty} unit={f.sizeUnit} onChange={(sizeQty, sizeUnit) => set({ sizeQty, sizeUnit })} />
+        <LevelPicker value={f.level} onChange={(level) => set({ level })} />
         <Stepper label="How many? (eggs, cans…)" value={f.count} onChange={(count) => set({ count })} />
       </Card>
 
@@ -307,6 +312,7 @@ export default function AddScreen() {
         <>
           <Label>Best before / use by (from the pack)</Label>
           <ChipRow>
+            <Chip label="N/A" color={C.lavender} selected={!f.expiresOn.trim()} onPress={() => set({ expiresOn: '' })} />
             {[
               ['+3 days', addDays(t, 3)],
               ['+1 week', addDays(t, 7)],
@@ -317,7 +323,6 @@ export default function AddScreen() {
             ].map(([label, d]) => (
               <Chip key={label} label={label} selected={expires === d} onPress={() => set({ expiresOn: d })} />
             ))}
-            {f.expiresOn ? <Chip label="No date" onPress={() => set({ expiresOn: '' })} /> : null}
           </ChipRow>
           <Field
             label=""

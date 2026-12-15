@@ -6,6 +6,7 @@ import { useDbQuery } from '@/db/bus';
 import { describeAgo, formatDate, today } from '@/domain/expiry';
 import { Appear, Button, Card, Chip, ChipRow, Field, ItemIcon, Screen, StockRowCard, T } from '@/ui/components';
 import { AnimatedCat } from '@/ui/AnimatedCat';
+import { Peeker, useHouseholdCoats } from '@/ui/companions';
 import { openItemSheet } from '@/ui/overlay';
 import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
@@ -19,18 +20,22 @@ export default function Search() {
   const active = results.filter((r) => r.status === 'active');
   const gone = results.filter((r) => r.status !== 'active');
   const term = q.trim();
+  const coats = useHouseholdCoats();
 
   return (
     <Screen>
-      <Field
-        label="Standing in the shop? Check here first."
-        placeholder="e.g. paneer, jeera, oat milk…"
-        value={q}
-        onChangeText={setQ}
-        autoFocus
-        returnKeyType="search"
-        clearButtonMode="while-editing"
-      />
+      <View style={{ height: 14 }} />
+      <Peeker coat={coats[1]}>
+        <Field
+          label="Standing in the shop? Check here first."
+          placeholder="e.g. paneer, jeera, oat milk…"
+          value={q}
+          onChangeText={setQ}
+          autoFocus
+          returnKeyType="search"
+          clearButtonMode="while-editing"
+        />
+      </Peeker>
       <ChipRow>
         <Chip label="Include finished & thrown out" icon="clock" selected={showGone} onPress={() => setShowGone((v) => !v)} />
       </ChipRow>

@@ -2,15 +2,14 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { act, type Location, type StockView } from '@/db/repo';
-import { LEVELS, STORAGE_INFO, type Level, type Storage } from '@/domain/categories';
+import { STORAGE_INFO, type Level, type Storage } from '@/domain/categories';
+import { LevelPicker } from './AmountPicker';
 import { Appear, Button, Card, Chip, ChipRow, Icon, T } from './components';
-import { PawSlider } from './controls';
 import { fx } from './feedback';
 import { celebrate, toast } from './overlay';
 import { useTheme } from './settings';
 import { C } from './theme';
 
-const LEVEL_IDS = LEVELS.map((l) => l.id).reverse(); // almost gone … full
 
 /**
  * "I used some" → (1) how much is left → (2) where did you put it back?
@@ -43,14 +42,7 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
           <T weight="bold" size={17}>
             How much is left now?
           </T>
-          <PawSlider
-            stops={LEVEL_IDS}
-            value={level}
-            onChange={setLevel}
-            label={(v) => LEVELS.find((l) => l.id === v)?.label ?? v}
-            color={C.ok}
-            ends={['Almost gone', 'Full']}
-          />
+          <LevelPicker value={level} onChange={setLevel} />
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
             <Button small label="Next: where did it go?" icon="pin" sfx="select" onPress={() => setStep(2)} />
             <Button
