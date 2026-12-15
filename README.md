@@ -12,9 +12,14 @@ Built with **Expo (SDK 58) + React Native + expo-router + expo-sqlite**, so it r
 - **Item page**: one-tap *used some / how much is left*, *opened today*, *move*, *all gone*, *threw it out*, *bought another*. Every action records **who** and **when** (shown with their cat).
 - **Search ("Do we have…?")**: the shop-aisle screen. No match → "safe to buy!"
 - **Places**: nested hiding spots (Fridge › Door, Kitchen shelves › Spice rack…). You can add, rename and remove them.
-- **Cats**: two household members, each with a cat coat, and a "this phone is me" setting.
+- **Cats**: two household members, each with a cat coat, and a "this phone is me" setting. Cats are animated: they blink, twitch their ears, move according to their mood, and you can tap them to pet them.
+- **Put it back**: "I used some" asks how much is left, then where you put it back. The location and who/when are saved together.
 
-## Run it
+## Install on your phones
+
+See **[docs/INSTALL.md](docs/INSTALL.md)**. Android can be a real installable app for free. iPhone needs Expo Go, a Mac, or the paid Apple Developer Program.
+
+## Run it (development)
 
 ```bash
 npm install
@@ -31,7 +36,7 @@ npm run typecheck
 
 ## Cat artwork
 
-The cats are original and generated from code in `src/cats/catSvg.ts`: 8 coats × 6 moods. The app renders the SVGs directly. To regenerate the app icon, splash, favicon and `art/cats-preview.png`:
+The cats are original and generated from code in `src/cats/catSvg.ts`: 9 coats × 7 faces, plus blink and ear-twitch frames. The app renders the SVGs directly. To regenerate the app icon, splash, favicon and `art/cats-preview.png`:
 
 ```bash
 pip install cairosvg pillow
@@ -54,4 +59,4 @@ tests/            node --test unit tests
 
 ## Roadmap
 
-See `docs/DECISIONS.md` for decisions and next milestones. Next up: **M2, syncing both phones**.
+See `docs/DECISIONS.md` for decisions and next milestones. Next up: deciding how to share data between the phones without a cloud (see M2).

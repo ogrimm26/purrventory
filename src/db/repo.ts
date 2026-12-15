@@ -278,7 +278,8 @@ export async function editStock(db: SQLiteDatabase, id: string, x: StockInput, m
 }
 
 export type Action =
-  | { type: 'used'; level?: Level }
+  /** Used some; `locationId` is where it was put back afterwards. */
+  | { type: 'used'; level?: Level; locationId?: string }
   | { type: 'opened' }
   | { type: 'moved'; locationId: string }
   | { type: 'finished' }
@@ -293,10 +294,12 @@ export async function act(db: SQLiteDatabase, id: string, a: Action, memberId: s
     case 'used':
       await db.runAsync(
         `UPDATE stock SET last_used_on = ?, last_used_by = ?, level = COALESCE(?, level),
+           location_id = COALESCE(?, location_id),
            opened_on = COALESCE(opened_on, CASE WHEN kind = 'bought' THEN ? END), updated_at = ? WHERE id = ?`,
-        t, memberId, a.level ?? null, t, ts, id,
+        t, memberId, a.level ?? null, a.locationId ?? null, t, ts, id,
       );
       await logEvent(db, id, memberId, 'used', a.level);
+      if (a.locationId) await logEvent(db, id, memberId, 'put_back', a.locationId);
       break;
     case 'opened':
       await db.runAsync('UPDATE stock SET opened_on = ?, updated_at = ? WHERE id = ?', t, ts, id);

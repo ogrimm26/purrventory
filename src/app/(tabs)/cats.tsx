@@ -3,7 +3,8 @@ import { View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { setSetting, upsertMember, type Member } from '@/db/repo';
 import { COATS } from '@/cats/catSvg';
-import { Button, Card, CatFace, Field, Screen, SectionTitle, T } from '@/ui/components';
+import { Button, Card, Field, Screen, SectionTitle, T } from '@/ui/components';
+import { AnimatedCat } from '@/ui/AnimatedCat';
 import { CoatPicker } from '@/ui/CoatPicker';
 import { useMe, useMembers } from '@/ui/useMe';
 import { C } from '@/ui/theme';
@@ -18,7 +19,7 @@ export default function Cats() {
     <Screen>
       {members.map((m) => (
         <Card key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} onPress={() => setEditing({ ...m })}>
-          <CatFace coat={m.coat} mood={m.id === me?.id ? 'happy' : 'neutral'} size={64} />
+          <AnimatedCat coat={m.coat} mood={m.id === me?.id ? 'happy' : 'neutral'} size={68} />
           <View style={{ flex: 1 }}>
             <T weight="bold" size={18}>
               {m.name}
@@ -54,8 +55,9 @@ export default function Cats() {
 
       <SectionTitle>Coming soon</SectionTitle>
       <Card style={{ gap: 6 }}>
-        <T>🔄 Sync between both phones</T>
+        <T>🔄 Sharing the list between phones (no cloud)</T>
         <T>🔔 Expiry reminders</T>
+        <T>💾 Backup &amp; restore</T>
         <T>📷 Barcode scanning</T>
         <T size={13} color={C.inkSoft}>
           For now each phone keeps its own list.

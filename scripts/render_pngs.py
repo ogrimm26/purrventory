@@ -28,9 +28,9 @@ def save_assets():
 
 
 def preview():
-    coats = ["ginger", "grey", "tuxedo", "calico", "siamese", "midnight", "cream", "lilac"]
-    moods = ["neutral", "happy", "smug", "shocked", "sad", "sleepy"]
-    mood_labels = ["no date", "fresh", "use soon", "today!", "expired", "empty"]
+    coats = ["ginger", "grey", "tuxedo", "calico", "siamese", "midnight", "cream", "lilac", "peach"]
+    moods = ["neutral", "happy", "smug", "shocked", "sad", "sleepy", "love"]
+    mood_labels = ["no date", "fresh", "use soon", "today!", "expired", "empty", "petted"]
     cell, pad, left, top = 150, 10, 130, 60
     w = left + len(moods) * cell + pad
     h = top + len(coats) * cell + pad

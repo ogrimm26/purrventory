@@ -1,10 +1,12 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { listActive, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { moodFor, worst } from '@/domain/expiry';
 import type { Mood } from '@/cats/catSvg';
-import { Card, CatFace, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
+import { Card, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
+import { AnimatedCat } from '@/ui/AnimatedCat';
 import { useMe } from '@/ui/useMe';
 import { C } from '@/ui/theme';
 
@@ -15,9 +17,20 @@ const LINES: Record<Mood, string> = {
   sad: 'Something has gone off. I am disappointed.',
   neutral: 'Add expiry dates so I can keep watch.',
   sleepy: 'The stash is empty. Tap + to add your first item.',
+  love: 'Prrrrrr… 💕',
 };
 
+const PET_LINES = [
+  'Prrrrrr… 💕',
+  'More chin scratches, please.',
+  'I would also accept paneer as payment.',
+  'Mrrp! I guard the fridge with my life.',
+  'You may pet me 3 more times.',
+  'I checked the fridge. Twice. For science.',
+];
+
 export default function Home() {
+  const [petLine, setPetLine] = useState<string | null>(null);
   const router = useRouter();
   const { data: me } = useMe();
   const { data: items, loading } = useDbQuery(listActive, [], [] as StockView[]);
@@ -33,13 +46,21 @@ export default function Home() {
     <View style={{ flex: 1 }}>
       <Screen>
         <Card style={styles.hero}>
-          <CatFace coat={me?.coat ?? 'ginger'} mood={mood} size={104} />
+          <AnimatedCat
+            coat={me?.coat ?? 'ginger'}
+            mood={mood}
+            size={108}
+            onPet={() => {
+              setPetLine(PET_LINES[Math.floor(Math.random() * PET_LINES.length)]);
+              setTimeout(() => setPetLine(null), 2200);
+            }}
+          />
           <View style={{ flex: 1, gap: 4 }}>
             <T weight="bold" size={20}>
               {me ? `Hi ${me.name}!` : 'Hello!'}
             </T>
             <T size={15} color={C.inkSoft}>
-              {LINES[mood]}
+              {petLine ?? LINES[mood]}
             </T>
           </View>
         </Card>

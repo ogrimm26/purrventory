@@ -17,6 +17,7 @@ import { categoryById } from '@/domain/categories';
 import { describeDaysLeft } from '@/domain/expiry';
 import type { StockView } from '@/db/repo';
 import { C, F, FRESH_STYLE, R } from './theme';
+import { AnimatedCat } from './AnimatedCat';
 
 export const CatFace = memo(function CatFace({ coat, mood = 'neutral', size = 48, bg }: { coat: string; mood?: Mood; size?: number; bg?: string }) {
   const xml = useMemo(() => catSvg(coat, { mood, bg, uid: `${coat}-${mood}-${bg ?? 'n'}` }), [coat, mood, bg]);
@@ -171,7 +172,7 @@ export function StockRowCard({ item }: { item: StockView }) {
 export function Empty({ title, subtitle, coat = 'ginger' }: { title: string; subtitle?: string; coat?: string }) {
   return (
     <View style={{ alignItems: 'center', paddingVertical: 28, gap: 6 }}>
-      <CatFace coat={coat} mood="sleepy" size={96} />
+      <AnimatedCat coat={coat} mood="sleepy" size={96} />
       <T weight="bold" size={17}>
         {title}
       </T>

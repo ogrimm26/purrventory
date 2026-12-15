@@ -4,7 +4,8 @@ import { useRouter } from 'expo-router';
 import { searchStock, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { describeAgo, formatDate, today } from '@/domain/expiry';
-import { Button, Card, CatFace, Chip, ChipRow, Field, Screen, StockRowCard, T } from '@/ui/components';
+import { Button, Card, Chip, ChipRow, Field, Screen, StockRowCard, T } from '@/ui/components';
+import { AnimatedCat } from '@/ui/AnimatedCat';
 import { C } from '@/ui/theme';
 
 export default function Search() {
@@ -33,7 +34,7 @@ export default function Search() {
 
       {term && active.length === 0 ? (
         <Card style={{ alignItems: 'center', gap: 8, backgroundColor: C.mint }}>
-          <CatFace coat="grey" mood="happy" size={72} />
+          <AnimatedCat coat="grey" mood="happy" size={76} />
           <T weight="bold" size={17} style={{ textAlign: 'center' }}>
             No “{term}” in the house — safe to buy! 🛒
           </T>
@@ -43,7 +44,7 @@ export default function Search() {
 
       {active.length > 0 ? (
         <Card style={{ backgroundColor: C.butter, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <CatFace coat="calico" mood="smug" size={48} />
+          <AnimatedCat coat="calico" mood="smug" size={54} />
           <T weight="bold" style={{ flex: 1 }}>
             We already have {active.length === 1 ? 'one' : active.length}! Maybe don’t buy more.
           </T>

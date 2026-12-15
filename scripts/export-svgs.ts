@@ -8,9 +8,11 @@ const out = process.argv[2] ?? 'art/svg';
 mkdirSync(out, { recursive: true });
 
 for (const coat of Object.keys(COATS)) {
-  for (const mood of MOODS) {
+  for (const mood of [...MOODS, 'love' as const]) {
     writeFileSync(`${out}/${coat}-${mood}.svg`, catSvg(coat, { mood }));
   }
+  writeFileSync(`${out}/${coat}-blink.svg`, catSvg(coat, { mood: 'neutral', blink: true }));
+  writeFileSync(`${out}/${coat}-twitch.svg`, catSvg(coat, { mood: 'neutral', twitch: 'l' }));
 }
 
 // Icon sources: mascot is the ginger tabby, happy.

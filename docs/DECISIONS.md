@@ -12,13 +12,22 @@
 | Eat-by | `min(printed expiry, opened/made + open-life days)`. "Use soon" = 1–3 days | Opening a pack usually shortens its life |
 | Amounts | Fill levels (Full/Half/Low/Almost gone) + optional count | Faster than exact quantities |
 | "Used some" | Also marks a sealed item as opened | You can't use what you haven't opened |
-| Art | Original parametric SVG cats (8 coats × 6 moods), Fredoka font, pastel palette | No licensing issues. Easy to add coats |
+| Art | Original parametric SVG cats, 9 coats, each with its own head shape, ears, eye colour and accessory. 6 moods + a "petted" face. Fredoka font, pastel palette | No licensing issues. Varied characters are cuter than one face recoloured |
+| Animation (15 Dec) | RN Animated + SVG frame swaps: an idle motion per mood (hop, shiver, head tilt, droop, breathing), random blinks and ear twitches, tap-to-pet (heart eyes, bounce, floating hearts, light haptic). Off when the phone's reduce-motion setting is on | Runs in Expo Go with no extra native modules |
+| Put-back (15 Dec) | "I used some" is two steps: how much is left → where it went back. Nothing is saved until a spot is picked. Logged as a `put_back` event | So the location is always current after every use |
+| Data location (15 Dec) | **Local only, no cloud** | The user's preference |
 | Open-life defaults | Rough per-category defaults (dairy 3 d, sauces 30 d, leftovers 3 d…) | Household rules of thumb, not food-safety advice. Editable per item |
 
 ## Milestones
 
 - [x] **M1: Local MVP**: add/edit/use/move/finish, places, search, duplicate warning, eat-by logic, household cats.
-- [ ] **M2: Two phones**: sync. Plan: Supabase (free tier) with row-level security for a single household. Each phone pushes rows changed since its last sync (by `updated_at`) and pulls the rest. Per-row last-write-wins, events union-merged. The app keeps working offline.
+- [x] **M1.5: Cuteness + put-back**: varied, animated cats; put-back step after every use; install guide (`docs/INSTALL.md`).
+- [ ] **M2: Shared data without the cloud** (to decide). With one Android and one iPhone and no cloud, each phone has its own list. Options:
+  1. **One shared kitchen device** (old phone or tablet), with a quick "who's using it" switch. Simplest.
+  2. **Backup/export file + merge**: share a file between the phones now and then (manual, but no servers).
+  3. **Direct sync over home Wi-Fi**: automatic, but needs a development build with a networking native module, so not Expo Go. The most work.
+
+  The schema is already merge-ready (UUIDs, `updated_at`, event log) for options 2 and 3.
 - [ ] **M3: Reminders + polish**: local notifications via expo-notifications (daily digest at 19:00 IST plus same-day alerts), home-screen cat animations, sounds, empty-state jokes.
 - [ ] **M4: Nice-to-haves**: barcode scanning (expo-camera, remembering barcodes locally; Open Food Facts as a bonus, since its coverage of Indian products is patchy), shopping list, waste stats and a zero-waste streak, "what can I cook with what's expiring?"
 

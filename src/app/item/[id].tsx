@@ -8,6 +8,8 @@ import { categoryById, LEVELS } from '@/domain/categories';
 import { addDays, describeAgo, describeDaysLeft, formatDate, moodFor, today } from '@/domain/expiry';
 import { Button, Card, CatFace, Chip, ChipRow, FreshBadge, Screen, SectionTitle, T } from '@/ui/components';
 import { useMe } from '@/ui/useMe';
+import { AnimatedCat } from '@/ui/AnimatedCat';
+import { UseFlow } from '@/ui/UseFlow';
 import { C } from '@/ui/theme';
 
 const ACTION_TEXT: Record<string, string> = {
@@ -19,7 +21,7 @@ const ACTION_TEXT: Record<string, string> = {
   moved: 'moved it',
   finished: 'finished it 🎉',
   discarded: 'threw it out 😿',
-  restored: 'put it back',
+  restored: 'put it back on the list',
 };
 
 export default function ItemScreen() {
@@ -31,6 +33,7 @@ export default function ItemScreen() {
   const { data: events } = useDbQuery((d) => listEvents(d, id), [id], [] as EventView[]);
   const { data: locs } = useDbQuery(listLocations, [], [] as Location[]);
   const [moving, setMoving] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const who = me?.id ?? null;
 
   if (!item) return <Screen>{loading ? null : <T>This item ran away. 🐈</T>}</Screen>;
@@ -43,7 +46,7 @@ export default function ItemScreen() {
     <Screen>
       <Stack.Screen options={{ title: '' }} />
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.peach, borderColor: C.ink }}>
-        <CatFace coat={me?.coat ?? 'ginger'} mood={active ? moodFor(item.freshness) : 'sleepy'} size={84} />
+        <AnimatedCat coat={me?.coat ?? 'ginger'} mood={active ? moodFor(item.freshness) : 'sleepy'} size={88} />
         <View style={{ flex: 1, gap: 4 }}>
           <T weight="bold" size={22}>
             {cat.emoji} {item.name}
@@ -75,16 +78,13 @@ export default function ItemScreen() {
       {active ? (
         <>
           <SectionTitle>Quick paws</SectionTitle>
-          <T size={14} color={C.inkSoft}>
-            Used some? Tap how much is left:
-          </T>
-          <ChipRow>
-            {LEVELS.map((l) => (
-              <Chip key={l.id} label={`${l.emoji} ${l.label}`} selected={item.level === l.id} color={C.mint} onPress={() => act(db, id, { type: 'used', level: l.id }, who)} />
-            ))}
-          </ChipRow>
+          <UseFlow item={item} locs={locs} who={who} onDone={setToast} />
+          {toast ? (
+            <T weight="medium" color="#2E6B52">
+              {toast}
+            </T>
+          ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <Button small label="🐾 Used some" onPress={() => act(db, id, { type: 'used' }, who)} />
             {item.kind === 'bought' && !item.opened_on ? (
               <Button small label="🥫 Opened today" color={C.lavender} textColor={C.ink} onPress={() => act(db, id, { type: 'opened' }, who)} />
             ) : null}
@@ -134,7 +134,11 @@ export default function ItemScreen() {
             <T size={14} weight="medium">
               {e.member_name ?? 'Someone'}
             </T>{' '}
-            {ACTION_TEXT[e.action] ?? e.action}
+            {e.action === 'put_back'
+              ? `put it back in ${locs.find((l) => l.id === e.detail)?.path ?? 'its spot'}`
+              : e.action === 'moved'
+                ? `moved it to ${locs.find((l) => l.id === e.detail)?.path ?? 'a new spot'}`
+                : ACTION_TEXT[e.action] ?? e.action}
             {e.action === 'used' && e.detail ? ` (now ${LEVELS.find((l) => l.id === e.detail)?.label.toLowerCase()})` : ''} ·{' '}
             {describeAgo(today(new Date(e.at)), t)}
           </T>
