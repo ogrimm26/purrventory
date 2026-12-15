@@ -9,6 +9,7 @@ import { C, F } from '@/ui/theme';
 import { SettingsProvider, useTheme } from '@/ui/settings';
 import { OverlayHost } from '@/ui/overlay';
 import { CatFace } from '@/ui/components';
+import { useReminderSync } from '@/ui/reminders';
 
 function Loading() {
   return (
@@ -20,6 +21,7 @@ function Loading() {
 
 function Shell() {
   const scheme = useTheme();
+  useReminderSync();
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />

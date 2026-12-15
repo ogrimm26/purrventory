@@ -37,7 +37,23 @@
           "backgroundColor": "#FFF8EE"
         }
       ],
-      "expo-audio"
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#F6A55B",
+          "enableRemoteNotifications": false
+        }
+      ]
     ],
     "scheme": "purrventory",
     "experiments": {

@@ -116,6 +116,10 @@ with sync_playwright() as p:
     pg.goto(URL + "/cats")
     pg.wait_for_selector("text=Settings", timeout=10000)
     pg.screenshot(path=f"{OUT}/10-settings.png", full_page=True)
+    # reminders can't run in a browser: the toggle should explain, and stay off
+    pg.get_by_text("Remind me when food needs eating", exact=True).click()
+    pg.wait_for_selector("text=Reminders work in the phone app", timeout=4000)
+    assert pg.get_by_text("Send a test in 5 seconds").count() == 0
     pg.get_by_text("Night", exact=True).click()
     pg.wait_for_timeout(500)
     pg.screenshot(path=f"{OUT}/11-settings-dark.png", full_page=True)

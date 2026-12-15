@@ -136,3 +136,33 @@ test('life slider helpers', () => {
   assert.equal(describeLife(90, 'bought'), 'Good for 3 months once opened');
   assert.equal(describeLife(null, 'bought'), 'No limit once opened');
 });
+
+import { hourLabel, nudge, planReminders } from '../src/domain/reminders.ts';
+
+test('reminder planning: quiet days are skipped, today/tomorrow wording', () => {
+  const items = [
+    { name: 'Paneer', eatBy: '2026-12-15' },
+    { name: 'Milk', eatBy: '2026-12-16' },
+    { name: 'Curd', eatBy: '2026-12-16' },
+    { name: 'Rice', eatBy: '2027-06-01' },
+    { name: 'Salt', eatBy: null },
+  ];
+  const plan = planReminders(items, '2026-12-15', 7);
+  assert.deepEqual(plan.map((p) => p.day), ['2026-12-15', '2026-12-16']);
+  assert.equal(plan[0].body, 'Paneer needs eating today. Tomorrow: Milk and Curd.');
+  assert.equal(plan[1].body, 'Milk and Curd need eating today.');
+  // something due the day after the horizon is announced on the last day only
+  const edge = planReminders([{ name: 'Eggs', eatBy: '2026-12-22' }], '2026-12-15', 7);
+  assert.deepEqual(edge.map((p) => [p.day, p.body]), [['2026-12-21', 'Eat by tomorrow: Eggs.']]);
+});
+
+test('reminder planning: long lists are summarised', () => {
+  const items = ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, eatBy: '2026-12-15' }));
+  assert.equal(planReminders(items, '2026-12-15')[0].body, 'A, B, C and 2 more need eating today.');
+  assert.equal(planReminders([], '2026-12-15').length, 0);
+  assert.equal(nudge('2026-12-15').day, '2026-12-22');
+});
+
+test('hourLabel', () => {
+  assert.deepEqual([7, 12, 0, 19, 22].map(hourLabel), ['7 am', '12 pm', '12 am', '7 pm', '10 pm']);
+});

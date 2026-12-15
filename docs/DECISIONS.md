@@ -20,6 +20,8 @@
 | Theme (15 Dec, eve) | Day / Night / Auto. Palettes in `ui/theme.ts`; cats and icons swap to cream outlines at night while faces stay dark | Night kitchen raids |
 | Icons (15 Dec, eve) | Hand-drawn riso icons (`ui/icons.ts`): 12 food categories with tiny kawaii faces, 4 storage types, cat-eared tab icons, a cat-head add button | Emoji clashed with the art style |
 | Controls (15 Dec, eve) | Paw-thumb sliders (amount left, keeps-for, use-soon window 1–7 days), count stepper, quick-pick presets + "again?" chips, long-press quick-action sheet, storage filters on Home, toasts, paw-print confetti on "all gone" | Faster entry, more feedback |
+| Reminders (15 Dec) | Local notifications only (expo-notifications, no push, no APNs entitlement). One digest per day at a chosen hour (default 7 pm), and only when something is due today or tomorrow. The next 7 days are pre-planned from current data and re-planned on every change and every app open, plus a "come back" nudge after a week of silence. Planning is pure and unit-tested (`domain/reminders.ts`) | Phones can't run our code on a schedule; pre-planning keeps it quiet and accurate |
+| Permissions (15 Dec) | expo-audio's microphone, recording and background-playback permissions explicitly disabled in app.json | It's a food tracker; it should never ask for the mic |
 | Open-life defaults | Rough per-category defaults (dairy 3 d, sauces 30 d, leftovers 3 d…) | Household rules of thumb, not food-safety advice. Editable per item |
 
 ## Milestones
@@ -40,3 +42,11 @@
 - Should the cats get names of their own (separate from ours)?
 - Do we want Hindi names in search (e.g. *dhaniya* ↔ coriander)?
 - Store app builds: Expo Go is fine for us two. A standalone install needs EAS builds (free tier), and iOS needs an Apple developer account for anything beyond Expo Go.
+
+## Options under discussion (15 Dec)
+
+**Icons.** We have 12 hand-drawn category icons. For per-item icons (onion, mango, roti…) the candidates are open sets: OpenMoji (CC BY-SA 4.0: credit + share-alike on modified icons; outlined style closest to ours), Fluent Emoji Flat (MIT, no attribution), Noto (Apache 2.0). See `art/icon-sources.png`. Lean: keep our category icons; add OpenMoji per-item icons matched by keywords (English + Hindi names), with a credit line in the app.
+
+**Shelf-life data.** USDA FSIS FoodKeeper (CC0, ~400+ items with pantry / fridge / freezer and after-opening times) could seed better defaults; it's US-centric, so Indian staples (paneer, batters, chutneys) stay hand-curated.
+
+**Sync without a cloud.** (1) Share-a-file merge: export a small file from one phone, open it on the other, merge by row (last write wins, history combined). Works everywhere, doubles as backup. (2) Home server: a tiny sync service on an always-on machine at home; phones sync automatically on home Wi-Fi; data never leaves the house. (3) Direct phone-to-phone over Wi-Fi: no extra device, but needs native networking (no Expo Go), both apps open at once, and iOS limits background networking. Lean: (1) now, (2) later if there's an always-on machine.
