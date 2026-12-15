@@ -1,34 +1,43 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { COATS } from '@/cats/catSvg';
-import { CatFace, T } from './components';
+import { CatFace, Squish, T } from './components';
 import { AnimatedCat } from './AnimatedCat';
+import { useTheme } from './settings';
+import { sound } from './feedback';
 import { C } from './theme';
 
 export function CoatPicker({ value, onChange }: { value: string; onChange: (coat: string) => void }) {
+  useTheme();
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {Object.entries(COATS).map(([id, c]) => {
         const sel = id === value;
         return (
-          <Pressable
+          <Squish
             key={id}
             accessibilityLabel={c.label}
-            onPress={() => onChange(id)}
+            accessibilityRole="radio"
+            sfx="select"
+            scaleTo={0.88}
+            onPress={() => {
+              if (!sel) sound('mrrp');
+              onChange(id);
+            }}
             style={{
               alignItems: 'center',
-              width: 76,
+              width: 78,
               paddingVertical: 6,
               borderRadius: 14,
               borderWidth: 2,
               borderColor: sel ? C.ink : C.line,
-              backgroundColor: sel ? C.peach : '#fff',
+              backgroundColor: sel ? C.peach : C.card,
             }}
           >
-            {sel ? <AnimatedCat coat={id} mood="happy" size={52} noPet /> : <CatFace coat={id} size={52} />}
+            {sel ? <AnimatedCat coat={id} mood="happy" size={56} noPet /> : <CatFace coat={id} size={56} />}
             <T size={11} weight={sel ? 'bold' : 'regular'} numberOfLines={1}>
               {c.label}
             </T>
-          </Pressable>
+          </Squish>
         );
       })}
     </View>

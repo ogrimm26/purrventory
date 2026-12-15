@@ -317,6 +317,8 @@ export interface CatOptions {
   /** Override the pose (e.g. always sitting for avatars). */
   pose?: Mood;
   coatId?: string;
+  /** Outline colour (defaults to dark ink; cream on dark backgrounds). */
+  line?: string;
 }
 
 export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): string {
@@ -330,7 +332,10 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
   const amp = 0.9;
   const OFF = 'translate(1.9 1.6)'; // riso mis-registration of the colour layer
   const inkW = 2.2;
-  const inkA = (w: number = inkW) => `fill="none" stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+  // Outlines and doodles use LINE (cream on dark backgrounds); marks on the fur stay INK.
+  const LINE = opts.line ?? INK;
+  const inkA = (w: number = inkW) => `fill="none" stroke="${LINE}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+  const furA = (w: number) => `fill="none" stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
   const feat = look.dark ? LIGHT : INK;
   const h = P.head;
 
@@ -395,7 +400,7 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
         const w = P.tailW * 0.42;
         return dash([p[0] - (ty / len) * w, p[1] + (tx / len) * w], [p[0] + (ty / len) * w, p[1] - (tx / len) * w], r, 0.6);
       });
-      push(`<path d="${rings.join('')}" ${inkA(1.6)}/>`);
+      push(`<path d="${rings.join('')}" ${furA(1.6)}/>`);
     }
     push(ink(tailD));
   };
@@ -417,7 +422,7 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
       dash([bb.cx - bb.rx * 0.95, bb.cy - bb.ry * 0.1], [bb.cx - bb.rx * 0.6, bb.cy - bb.ry * 0.05], r) +
       dash([bb.cx - bb.rx * 0.97, bb.cy + bb.ry * 0.25], [bb.cx - bb.rx * 0.65, bb.cy + bb.ry * 0.3], r) +
       dash([bb.cx + bb.rx * 0.95, bb.cy - bb.ry * 0.05], [bb.cx + bb.rx * 0.62, bb.cy], r);
-    push(`<path d="${d}" ${inkA(1.8)}/>`);
+    push(`<path d="${d}" ${furA(1.8)}/>`);
   }
   // paws: little humps
   for (const [px, py] of P.paws) {
@@ -466,7 +471,7 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
       dash([hx, hy - h.ry * 0.92], [hx, hy - h.ry * 0.6], r) +
       dash([hx - 6.5, hy - h.ry * 0.88], [hx - 5.5, hy - h.ry * 0.62], r) +
       dash([hx + 6.5, hy - h.ry * 0.88], [hx + 5.5, hy - h.ry * 0.62], r);
-    gp(`<path d="${d}" ${inkA(1.9)}/>`);
+    gp(`<path d="${d}" ${furA(1.9)}/>`);
   }
 
   // face
@@ -569,7 +574,7 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
   }
   // whiskers: two each side, slightly uneven
   const wy = hy + h.ry * 0.3;
-  const wc = look.dark ? '#CFC6D8' : INK;
+  const wc = look.dark ? '#CFC6D8' : LINE;
   gp(
     `<path d="M${f1(hx - h.rx * 0.92)} ${f1(wy)}l-7 -1.6M${f1(hx - h.rx * 0.9)} ${f1(wy + 3)}l-6.4 1.4M${f1(hx + h.rx * 0.92)} ${f1(wy - 0.4)}l7.4 -2M${f1(hx + h.rx * 0.9)} ${f1(wy + 2.6)}l6.6 1" stroke="${wc}" stroke-width="1.3" stroke-linecap="round" opacity="0.8"/>`,
   );
@@ -607,7 +612,7 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
       break;
     }
     case 'smug':
-      push(`<g fill="${INK}"><circle cx="81" cy="${f1(top + 6)}" r="1.4"/><circle cx="86" cy="${f1(top + 4)}" r="1.4"/><circle cx="91" cy="${f1(top + 2)}" r="1.4"/></g>`);
+      push(`<g fill="${LINE}"><circle cx="81" cy="${f1(top + 6)}" r="1.4"/><circle cx="86" cy="${f1(top + 4)}" r="1.4"/><circle cx="91" cy="${f1(top + 2)}" r="1.4"/></g>`);
       break;
     case 'shocked':
       push(

@@ -16,11 +16,16 @@
 | Animation (15 Dec) | RN Animated + SVG frame swaps, plus a hand-drawn **line boil** (3 re-seeded wobble frames at ~5 fps on cats ≥ 64 px): an idle motion per mood (hop, shiver, head tilt, droop, breathing), random blinks and ear twitches, tap-to-pet (heart eyes, bounce, floating hearts, light haptic). Off when the phone's reduce-motion setting is on | Runs in Expo Go with no extra native modules |
 | Put-back (15 Dec) | "I used some" is two steps: how much is left → where it went back. Nothing is saved until a spot is picked. Logged as a `put_back` event | So the location is always current after every use |
 | Data location (15 Dec) | **Local only, no cloud** | The user's preference |
+| Feel (15 Dec, eve) | **Every press squishes** (spring scale) with a haptic + sound. Original synthesised SFX (`scripts/make_sfx.py`: tap, tick, pop, chime, sad, purr, mrrp, whoosh) via expo-audio; they respect the iPhone silent switch. Haptics via expo-haptics. Both switchable in settings | Tactile and playful without being noisy |
+| Theme (15 Dec, eve) | Day / Night / Auto. Palettes in `ui/theme.ts`; cats and icons swap to cream outlines at night while faces stay dark | Night kitchen raids |
+| Icons (15 Dec, eve) | Hand-drawn riso icons (`ui/icons.ts`): 12 food categories with tiny kawaii faces, 4 storage types, cat-eared tab icons, a cat-head add button | Emoji clashed with the art style |
+| Controls (15 Dec, eve) | Paw-thumb sliders (amount left, keeps-for, use-soon window 1–7 days), count stepper, quick-pick presets + "again?" chips, long-press quick-action sheet, storage filters on Home, toasts, paw-print confetti on "all gone" | Faster entry, more feedback |
 | Open-life defaults | Rough per-category defaults (dairy 3 d, sauces 30 d, leftovers 3 d…) | Household rules of thumb, not food-safety advice. Editable per item |
 
 ## Milestones
 
 - [x] **M1: Local MVP**: add/edit/use/move/finish, places, search, duplicate warning, eat-by logic, household cats.
+- [x] **M1.6: Polish**: icons, sounds, haptics, dark mode, sliders, quick picks, long-press actions, confetti.
 - [x] **M1.5: Cuteness + put-back**: varied, animated cats; put-back step after every use; install guide (`docs/INSTALL.md`).
 - [ ] **M2: Shared data without the cloud** (to decide). With one Android and one iPhone and no cloud, each phone has its own list. Options:
   1. **One shared kitchen device** (old phone or tablet), with a quick "who's using it" switch. Simplest.

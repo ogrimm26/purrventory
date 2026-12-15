@@ -162,6 +162,7 @@ async function decorate(db: SQLiteDatabase, rows: (StockRow & { last_used_name: 
   const locs = await listLocations(db);
   const paths = new Map(locs.map((l) => [l.id, l.path]));
   const t = today();
+  const soonDays = Math.min(7, Math.max(1, Number(await getSetting(db, 'soonDays')) || 3));
   return rows.map((r) => {
     const d = daysLeft(
       { kind: r.kind, boughtOn: r.bought_on, expiresOn: r.expires_on, openedOn: r.opened_on, openLifeDays: r.open_life_days },
@@ -171,7 +172,7 @@ async function decorate(db: SQLiteDatabase, rows: (StockRow & { last_used_name: 
       ...r,
       location_path: r.location_id ? paths.get(r.location_id) ?? null : null,
       days_left: d,
-      freshness: freshnessOf(d),
+      freshness: freshnessOf(d, soonDays),
     };
   });
 }
@@ -241,6 +242,17 @@ export async function suggestNames(db: SQLiteDatabase, prefix: string): Promise<
        AND updated_at = (SELECT MAX(updated_at) FROM stock t WHERE t.name = s.name COLLATE NOCASE AND t.deleted = 0)
      GROUP BY name COLLATE NOCASE ORDER BY updated_at DESC LIMIT 6`,
     likeArg(term),
+  );
+}
+
+/** Most recently used names (any status), for "again?" quick picks. */
+export async function recentNames(db: SQLiteDatabase, limit = 8): Promise<NameSuggestion[]> {
+  return db.getAllAsync<NameSuggestion>(
+    `SELECT name, category, location_id, open_life_days, kind FROM stock s
+     WHERE deleted = 0
+       AND updated_at = (SELECT MAX(updated_at) FROM stock t WHERE t.name = s.name COLLATE NOCASE AND t.deleted = 0)
+     GROUP BY name COLLATE NOCASE ORDER BY updated_at DESC LIMIT ?`,
+    limit,
   );
 }
 

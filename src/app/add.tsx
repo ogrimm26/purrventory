@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
@@ -8,6 +8,7 @@ import {
   findSameName,
   getStock,
   listLocations,
+  recentNames,
   suggestNames,
   type Location,
   type NameSuggestion,
@@ -16,33 +17,29 @@ import {
 } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { CATEGORIES, categoryById, LEVELS, type Level } from '@/domain/categories';
-import {
-  addDays,
-  addMonths,
-  describeDaysLeft,
-  effectiveExpiry,
-  diffDays,
-  formatDate,
-  parseUserDate,
-  today,
-  type Kind,
-} from '@/domain/expiry';
-import { Button, Card, Chip, ChipRow, Field, Screen, T } from '@/ui/components';
+import { addDays, addMonths, describeDaysLeft, diffDays, effectiveExpiry, formatDate, freshnessOf, moodFor, parseUserDate, today, type Kind } from '@/domain/expiry';
+import { describeLife, LIFE_STOPS, nearestStop, PRESETS, type Preset } from '@/domain/presets';
+import { Appear, Button, Card, CatFace, Chip, ChipRow, Field, Icon, Screen, Squish, T } from '@/ui/components';
+import { PawSlider, Segmented, Stepper, Toggle } from '@/ui/controls';
+import { fx } from '@/ui/feedback';
+import { toast } from '@/ui/overlay';
+import { useTheme } from '@/ui/settings';
 import { useMe } from '@/ui/useMe';
+import type { IconName } from '@/ui/icons';
 import { C } from '@/ui/theme';
 
 interface Form {
   name: string;
   kind: Kind;
   category: string;
-  locationId: string | null;
+  locationId: string | null; // null = default for the category
   level: Level;
-  count: string;
+  count: number | null;
   boughtOn: string; // as typed
   expiresOn: string;
   opened: boolean;
   openedOn: string | null;
-  openLife: string;
+  openLife: number | null;
   note: string;
 }
 
@@ -52,29 +49,33 @@ const blank = (name = ''): Form => ({
   category: 'other',
   locationId: null,
   level: 'full',
-  count: '',
+  count: null,
   boughtOn: today(),
   expiresOn: '',
   opened: false,
   openedOn: null,
-  openLife: '',
+  openLife: null,
   note: '',
 });
 
+const NO_LIMIT = -1;
+const LEVEL_IDS = LEVELS.map((l) => l.id).reverse(); // slider left→right: almost gone … full
+
 export default function AddScreen() {
+  useTheme();
   const params = useLocalSearchParams<{ id?: string; name?: string }>();
   const db = useSQLiteContext();
   const router = useRouter();
   const { data: me } = useMe();
   const { data: locs } = useDbQuery(listLocations, [], [] as Location[]);
+  const { data: recent } = useDbQuery((d) => recentNames(d, 8), [], [] as NameSuggestion[]);
   const [f, setF] = useState<Form>(blank(params.name ?? ''));
-  const [touched, setTouched] = useState({ openLife: false });
+  const [lifeTouched, setLifeTouched] = useState(false);
   const [nameFocused, setNameFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editingId = params.id;
   const set = (patch: Partial<Form>) => setF((x) => ({ ...x, ...patch }));
 
-  // Load existing item when editing.
   useEffect(() => {
     if (!editingId) return;
     getStock(db, editingId).then((s) => {
@@ -85,19 +86,18 @@ export default function AddScreen() {
         category: s.category,
         locationId: s.location_id,
         level: s.level,
-        count: s.count != null ? String(s.count) : '',
+        count: s.count,
         boughtOn: s.bought_on,
         expiresOn: s.expires_on ?? '',
         opened: !!s.opened_on,
         openedOn: s.opened_on,
-        openLife: s.open_life_days != null ? String(s.open_life_days) : '',
+        openLife: s.open_life_days,
         note: s.note ?? '',
       });
-      setTouched({ openLife: true });
+      setLifeTouched(true);
     });
   }, [db, editingId]);
 
-  // Until a spot is picked, default to the first one matching the category's storage.
   const want = categoryById(f.category).storage;
   const locationId = f.locationId ?? (locs.find((l) => l.storage === want) ?? locs[0])?.id ?? null;
 
@@ -108,73 +108,122 @@ export default function AddScreen() {
     const c = categoryById(id);
     set({
       category: id,
-      ...(touched.openLife ? {} : { openLife: c.openLifeDays != null ? String(c.openLifeDays) : '' }),
+      ...(lifeTouched ? {} : { openLife: c.openLifeDays }),
       ...(id === 'prep' ? { kind: 'prepped' as Kind } : {}),
     });
   };
 
+  const t = today();
+  const applyPreset = (p: Preset) => {
+    setF((x) => ({
+      ...x,
+      name: p.name,
+      category: p.category,
+      kind: p.kind,
+      openLife: p.openLife,
+      expiresOn: p.expiresIn != null ? addDays(t, p.expiresIn) : '',
+      locationId: null,
+    }));
+    setLifeTouched(true);
+  };
   const applySuggestion = (s: NameSuggestion) => {
-    set({
-      name: s.name,
-      category: s.category,
-      kind: s.kind,
-      locationId: s.location_id ?? f.locationId,
-      openLife: s.open_life_days != null ? String(s.open_life_days) : f.openLife,
-    });
-    setTouched({ openLife: s.open_life_days != null });
+    set({ name: s.name, category: s.category, kind: s.kind, locationId: s.location_id ?? null, openLife: s.open_life_days });
+    setLifeTouched(true);
     setNameFocused(false);
   };
 
-  const t = today();
   const bought = parseUserDate(f.boughtOn);
   const expires = f.expiresOn.trim() ? parseUserDate(f.expiresOn) : null;
-  const openLife = f.openLife.trim() ? Number(f.openLife) : null;
   const openedOn = f.kind === 'bought' && f.opened ? f.openedOn ?? t : null;
-  const preview = useMemo(
-    () => (bought ? effectiveExpiry({ kind: f.kind, boughtOn: bought, expiresOn: expires, openedOn, openLifeDays: openLife }) : null),
-    [bought, expires, openedOn, openLife, f.kind],
-  );
+  const preview = bought ? effectiveExpiry({ kind: f.kind, boughtOn: bought, expiresOn: expires, openedOn, openLifeDays: f.openLife }) : null;
+  const previewDays = preview ? diffDays(t, preview) : null;
 
   const save = async () => {
     setError(null);
-    if (!f.name.trim()) return setError('Give it a name, even a silly one.');
-    if (!bought) return setError(`${f.kind === 'prepped' ? 'Made' : 'Bought'} date should look like 15/12/2026.`);
-    if (f.expiresOn.trim() && !expires) return setError('Expiry date should look like 15/12/2026.');
-    if (openLife != null && (!Number.isInteger(openLife) || openLife < 0)) return setError('"Good for" should be a whole number of days.');
-    const count = f.count.trim() ? Number(f.count) : null;
-    if (count != null && (!Number.isInteger(count) || count < 0)) return setError('Count should be a whole number.');
+    const fail = (m: string) => (fx.error(), setError(m));
+    if (!f.name.trim()) return fail('Give it a name, even a silly one.');
+    if (!bought) return fail(`${f.kind === 'prepped' ? 'Made' : 'Bought'} date should look like 15/12/2026.`);
+    if (f.expiresOn.trim() && !expires) return fail('Expiry date should look like 15/12/2026.');
     const input: StockInput = {
       name: f.name,
       category: f.category,
       kind: f.kind,
       level: f.level,
-      count,
+      count: f.count,
       bought_on: bought,
       expires_on: expires,
       opened_on: openedOn,
-      open_life_days: openLife,
+      open_life_days: f.openLife,
       location_id: locationId,
       note: f.note.trim() || null,
       added_by: me?.id ?? null,
     };
     if (editingId) {
       await editStock(db, editingId, input, me?.id ?? null);
+      fx.saved();
+      toast('Saved!');
       router.back();
     } else {
       const id = await addStock(db, input, me?.id ?? null);
+      fx.added();
+      toast(`${f.name.trim()} is in the stash!`, { icon: categoryById(f.category).id as IconName });
       router.replace(`/item/${id}`);
     }
   };
 
   const showSuggestions = nameFocused && suggestions.length > 0 && !(suggestions.length === 1 && suggestions[0].name === f.name);
+  const showQuick = !editingId && !f.name.trim();
+  const presets = PRESETS.filter((p) => p.kind === f.kind);
+  const lifeStops = f.kind === 'prepped' ? LIFE_STOPS : ([NO_LIMIT, ...LIFE_STOPS] as const);
+  const lifeValue = f.openLife == null ? (f.kind === 'prepped' ? 0 : NO_LIMIT) : nearestStop(f.openLife);
 
   return (
     <Screen>
       <Stack.Screen options={{ title: editingId ? 'Edit item' : 'Add to the stash' }} />
-      <ChipRow>
-        <Chip label="🛒 Bought it" selected={f.kind === 'bought'} onPress={() => set({ kind: 'bought' })} />
-        <Chip label="🍳 Made it (prep / leftovers)" selected={f.kind === 'prepped'} onPress={() => pickCategory('prep')} />
-      </ChipRow>
+      <Segmented<Kind>
+        value={f.kind}
+        onChange={(k) => (k === 'prepped' ? pickCategory('prep') : set({ kind: 'bought', category: f.category === 'prep' ? 'other' : f.category }))}
+        options={[
+          { value: 'bought', label: 'Bought it', icon: 'cart' },
+          { value: 'prepped', label: 'Made it', icon: 'prep' },
+        ]}
+      />
+
+      {showQuick ? (
+        <Appear>
+          <Card style={{ gap: 8 }}>
+            <T weight="bold">Quick picks</T>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {presets.map((p) => (
+                <Squish
+                  key={p.name}
+                  onPress={() => applyPreset(p)}
+                  sfx="select"
+                  scaleTo={0.88}
+                  style={{ width: 74, alignItems: 'center', paddingVertical: 6, borderRadius: 14, backgroundColor: C.bg, borderWidth: 2, borderColor: C.line }}
+                >
+                  <Icon name={p.category as IconName} size={36} />
+                  <T size={12} numberOfLines={1}>
+                    {p.name}
+                  </T>
+                </Squish>
+              ))}
+            </View>
+            {recent.length ? (
+              <>
+                <T weight="bold" style={{ marginTop: 4 }}>
+                  Again?
+                </T>
+                <ChipRow scroll>
+                  {recent.map((r) => (
+                    <Chip key={r.name} label={r.name} icon={r.category as IconName} onPress={() => applySuggestion(r)} />
+                  ))}
+                </ChipRow>
+              </>
+            ) : null}
+          </Card>
+        </Appear>
+      ) : null}
 
       <Field
         label="What is it?"
@@ -182,80 +231,74 @@ export default function AddScreen() {
         value={f.name}
         onChangeText={(name) => set({ name })}
         onFocus={() => setNameFocused(true)}
-        autoFocus={!editingId}
       />
       {showSuggestions ? (
-        <Card style={{ marginTop: -10, paddingVertical: 4 }}>
+        <Card style={{ marginTop: -8, paddingVertical: 4 }}>
           {suggestions.map((s) => (
-            <Pressable key={s.name} onPress={() => applySuggestion(s)} style={{ paddingVertical: 8 }}>
-              <T>
-                {categoryById(s.category).emoji} {s.name}
-              </T>
-            </Pressable>
+            <Squish key={s.name} onPress={() => applySuggestion(s)} sfx="select" scaleTo={0.97}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
+                <Icon name={s.category as IconName} size={26} />
+                <T>{s.name}</T>
+              </View>
+            </Squish>
           ))}
         </Card>
       ) : null}
 
       {dupes.length > 0 ? (
-        <Card style={{ backgroundColor: C.butter, gap: 4 }}>
-          <T weight="bold">😼 Psst — you already have {dupes.length === 1 ? 'one' : dupes.length}:</T>
-          {dupes.map((d) => (
-            <T key={d.id} size={14} onPress={() => router.push(`/item/${d.id}`)}>
-              • {d.location_path ?? 'somewhere'} · {d.level === 'full' ? 'full' : d.level === 'out' ? 'almost gone' : d.level} · {describeDaysLeft(d.days_left)}
-            </T>
-          ))}
-        </Card>
+        <Appear>
+          <Card style={{ backgroundColor: C.butter, gap: 4, flexDirection: 'row', alignItems: 'center' }}>
+            <CatFace coat={me?.coat ?? 'ginger'} mood="smug" size={54} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <T weight="bold">Psst, you already have {dupes.length === 1 ? 'one' : dupes.length}:</T>
+              {dupes.map((d) => (
+                <T key={d.id} size={14} onPress={() => router.push(`/item/${d.id}`)}>
+                  {d.location_path ?? 'somewhere'} · {d.level === 'out' ? 'almost gone' : d.level} · {describeDaysLeft(d.days_left)}
+                </T>
+              ))}
+            </View>
+          </Card>
+        </Appear>
       ) : null}
 
       <Label>Category</Label>
-      <ChipRow>
+      <ChipRow scroll>
         {CATEGORIES.map((c) => (
-          <Chip key={c.id} label={`${c.emoji} ${c.label}`} selected={f.category === c.id} onPress={() => pickCategory(c.id)} />
+          <Chip key={c.id} label={c.label} icon={c.id as IconName} selected={f.category === c.id} onPress={() => pickCategory(c.id)} />
         ))}
       </ChipRow>
 
       <Label>Where does it live?</Label>
       <ChipRow>
         {locs.map((l) => (
-          <Chip
-            key={l.id}
-            label={l.parent_id ? l.path : l.name}
-            selected={locationId === l.id}
-            color={C.lavender}
-            onPress={() => set({ locationId: l.id })}
-          />
+          <Chip key={l.id} label={l.parent_id ? l.path : l.name} icon={l.parent_id ? undefined : l.storage} selected={locationId === l.id} color={C.lavender} onPress={() => set({ locationId: l.id })} />
         ))}
       </ChipRow>
 
-      <Label>How much?</Label>
-      <ChipRow>
-        {LEVELS.map((l) => (
-          <Chip key={l.id} label={`${l.emoji} ${l.label}`} selected={f.level === l.id} color={C.mint} onPress={() => set({ level: l.id })} />
-        ))}
-      </ChipRow>
-      <Field label="Count (optional — eggs, cans…)" keyboardType="number-pad" value={f.count} onChangeText={(count) => set({ count })} style={{ width: 120 }} />
+      <Label>How much is there?</Label>
+      <Card style={{ gap: 10 }}>
+        <PawSlider
+          stops={LEVEL_IDS}
+          value={f.level}
+          onChange={(level) => set({ level })}
+          label={(v) => LEVELS.find((l) => l.id === v)?.label ?? v}
+          color={C.ok}
+          ends={['Almost gone', 'Full']}
+        />
+        <Stepper label="How many? (eggs, cans…)" value={f.count} onChange={(count) => set({ count })} />
+      </Card>
 
-      <Field
-        label={f.kind === 'prepped' ? 'Made on' : 'Bought on'}
-        value={f.boughtOn}
-        onChangeText={(boughtOn) => set({ boughtOn })}
-        hint={bought ? formatDate(bought) : 'DD/MM/YYYY'}
-      />
+      <Label>{f.kind === 'prepped' ? 'Made on' : 'Bought on'}</Label>
       <ChipRow>
         <Chip label="Today" selected={bought === t} onPress={() => set({ boughtOn: t })} />
         <Chip label="Yesterday" selected={bought === addDays(t, -1)} onPress={() => set({ boughtOn: addDays(t, -1) })} />
+        <Chip label="2 days ago" selected={bought === addDays(t, -2)} onPress={() => set({ boughtOn: addDays(t, -2) })} />
       </ChipRow>
+      <Field label="" accessibilityLabel={f.kind === 'prepped' ? 'Made on' : 'Bought on'} value={f.boughtOn} onChangeText={(boughtOn) => set({ boughtOn })} hint={bought ? formatDate(bought) : 'DD/MM/YYYY'} />
 
       {f.kind === 'bought' ? (
         <>
-          <Field
-            label="Best before / use by (from the pack)"
-            placeholder="DD/MM/YYYY, or tap below"
-            value={f.expiresOn}
-            onChangeText={(expiresOn) => set({ expiresOn })}
-            hint={expires ? `${formatDate(expires)} · ${describeDaysLeft(diffDays(t, expires))}` : 'Leave empty if there is no date.'}
-            style={{ marginTop: 6 }}
-          />
+          <Label>Best before / use by (from the pack)</Label>
           <ChipRow>
             {[
               ['+3 days', addDays(t, 3)],
@@ -267,38 +310,55 @@ export default function AddScreen() {
             ].map(([label, d]) => (
               <Chip key={label} label={label} selected={expires === d} onPress={() => set({ expiresOn: d })} />
             ))}
-            {f.expiresOn ? <Chip label="✕ No date" onPress={() => set({ expiresOn: '' })} /> : null}
+            {f.expiresOn ? <Chip label="No date" onPress={() => set({ expiresOn: '' })} /> : null}
           </ChipRow>
-          <Label>Already opened?</Label>
-          <ChipRow>
-            <Chip label="Sealed" selected={!f.opened} onPress={() => set({ opened: false })} />
-            <Chip label={`Opened${f.openedOn && f.openedOn !== t ? ` ${formatDate(f.openedOn)}` : ' today'}`} selected={f.opened} onPress={() => set({ opened: true })} />
-          </ChipRow>
+          <Field
+            label=""
+            accessibilityLabel="Best before date"
+            placeholder="DD/MM/YYYY, or tap above"
+            value={f.expiresOn}
+            onChangeText={(expiresOn) => set({ expiresOn })}
+            hint={expires ? `${formatDate(expires)} · ${describeDaysLeft(diffDays(t, expires))}` : 'Leave empty if there is no date.'}
+          />
+          <Card>
+            <Toggle label="Already opened" icon="open" value={f.opened} onChange={(opened) => set({ opened })} />
+          </Card>
         </>
       ) : null}
 
-      <Field
-        label={f.kind === 'prepped' ? 'Good for how many days?' : 'Good for how many days once opened?'}
-        keyboardType="number-pad"
-        value={f.openLife}
-        onChangeText={(openLife) => {
-          set({ openLife });
-          setTouched({ openLife: true });
-        }}
-        hint="A rough default is filled in from the category — check the pack and adjust."
-        style={{ width: 120, marginTop: 6 }}
-      />
-
-      <Field label="Note (optional)" placeholder="e.g. for Sunday's biryani" value={f.note} onChangeText={(note) => set({ note })} />
-
-      <Card style={{ backgroundColor: C.peach, borderColor: C.ink }}>
-        <T weight="bold">
-          {preview ? `Eat by ${formatDate(preview)} (${describeDaysLeft(diffDays(t, preview))})` : 'No eat-by date yet — that’s fine for staples.'}
+      <Label>{f.kind === 'prepped' ? 'How long does it keep?' : 'How long does it keep once opened?'}</Label>
+      <Card style={{ gap: 4 }}>
+        <PawSlider
+          stops={lifeStops}
+          value={lifeValue as (typeof lifeStops)[number]}
+          onChange={(v) => {
+            set({ openLife: v === NO_LIMIT ? null : v });
+            setLifeTouched(true);
+          }}
+          label={(v) => describeLife(v === NO_LIMIT ? null : v, f.kind)}
+          color={C.peachDeep}
+          ends={[f.kind === 'prepped' ? 'Same day' : 'No limit', '1 year']}
+        />
+        <T size={12} color={C.inkSoft}>
+          Filled in from the category as a rough guide. Check the pack.
         </T>
       </Card>
 
-      {error ? <T color={C.danger}>{error}</T> : null}
-      <Button label={editingId ? 'Save changes' : 'Add it 🐾'} onPress={save} />
+      <Field label="Note (optional)" placeholder="e.g. for Sunday's biryani" value={f.note} onChangeText={(note) => set({ note })} />
+
+      <Card style={{ backgroundColor: C.peach, borderColor: C.ink, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <CatFace coat={me?.coat ?? 'ginger'} mood={previewDays == null ? 'neutral' : moodFor(freshnessOf(previewDays))} size={56} />
+        <T weight="bold" style={{ flex: 1 }}>
+          {preview ? `Eat by ${formatDate(preview)} (${describeDaysLeft(previewDays)})` : 'No eat-by date yet. That’s fine for staples.'}
+        </T>
+      </Card>
+
+      {error ? (
+        <T color={C.danger} weight="medium">
+          {error}
+        </T>
+      ) : null}
+      <Button label={editingId ? 'Save changes' : 'Add it'} icon="paw" onPress={save} sfx="none" />
     </Screen>
   );
 }

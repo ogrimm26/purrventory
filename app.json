@@ -36,7 +36,8 @@
           "imageWidth": 180,
           "backgroundColor": "#FFF8EE"
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "scheme": "purrventory",
     "experiments": {

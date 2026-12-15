@@ -6,9 +6,13 @@ import { setSetting, upsertMember } from '@/db/repo';
 import { Button, Card, Chip, ChipRow, Field, Screen, T } from '@/ui/components';
 import { AnimatedCat } from '@/ui/AnimatedCat';
 import { CoatPicker } from '@/ui/CoatPicker';
+import { fx } from '@/ui/feedback';
+import { toast } from '@/ui/overlay';
+import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
 
 export default function Onboarding() {
+  useTheme();
   const db = useSQLiteContext();
   const router = useRouter();
   const [a, setA] = useState({ name: '', coat: 'ginger' });
@@ -47,13 +51,17 @@ export default function Onboarding() {
       </ChipRow>
 
       <Button
-        label="Let's go 🐾"
+        label="Let's go"
+        icon="paw"
+        sfx="none"
         disabled={!ready || (!meIsA && !b.name.trim())}
         style={{ marginTop: 8 }}
         onPress={async () => {
           const idA = await upsertMember(db, a);
           const idB = b.name.trim() ? await upsertMember(db, b) : null;
           await setSetting(db, 'me', meIsA ? idA : idB);
+          fx.finished();
+          toast(`Welcome home, ${(meIsA ? a : b).name.trim()}!`);
           router.replace('/');
         }}
       />

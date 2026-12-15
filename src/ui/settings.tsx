@@ -1,0 +1,73 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useColorScheme } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+import { getSetting, setSetting } from '@/db/repo';
+import { applyScheme, type Scheme } from './theme';
+import { setFeedbackPrefs } from './feedback';
+
+export type ThemePref = 'system' | 'light' | 'dark';
+
+export interface Settings {
+  theme: ThemePref;
+  sound: boolean;
+  haptics: boolean;
+  /** Days before eat-by at which an item counts as "use soon". */
+  soonDays: number;
+}
+
+const DEFAULTS: Settings = { theme: 'system', sound: true, haptics: true, soonDays: 3 };
+
+interface Ctx {
+  settings: Settings;
+  scheme: Scheme;
+  update: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+}
+
+const SettingsContext = createContext<Ctx>({ settings: DEFAULTS, scheme: 'light', update: () => {} });
+
+const parse = (raw: Record<string, string | null>): Settings => ({
+  theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'system',
+  sound: raw.sound !== '0',
+  haptics: raw.haptics !== '0',
+  soonDays: Math.min(7, Math.max(1, Number(raw.soonDays) || DEFAULTS.soonDays)),
+});
+
+export function SettingsProvider({ children }: { children: ReactNode }) {
+  const db = useSQLiteContext();
+  const system = useColorScheme();
+  const [settings, setSettings] = useState<Settings>(DEFAULTS);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all((['theme', 'sound', 'haptics', 'soonDays'] as const).map(async (k) => [k, await getSetting(db, k)] as const)).then(
+      (pairs) => alive && setSettings(parse(Object.fromEntries(pairs))),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [db]);
+
+  const update = useCallback<Ctx['update']>(
+    (key, value) => {
+      setSettings((s) => ({ ...s, [key]: value }));
+      const stored = typeof value === 'boolean' ? (value ? '1' : '0') : String(value);
+      setSetting(db, key, stored).catch(() => {});
+    },
+    [db],
+  );
+
+  const scheme: Scheme = settings.theme === 'system' ? (system === 'dark' ? 'dark' : 'light') : settings.theme;
+  // Copy the palette into the live colour object before children render.
+  applyScheme(scheme);
+  setFeedbackPrefs({ sound: settings.sound, haptics: settings.haptics });
+
+  const value = useMemo(() => ({ settings, scheme, update }), [settings, scheme, update]);
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
+}
+
+export const useSettings = () => useContext(SettingsContext);
+
+/** Subscribe a component to theme changes; returns the scheme. */
+export function useTheme(): Scheme {
+  return useContext(SettingsContext).scheme;
+}

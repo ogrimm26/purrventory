@@ -1,19 +1,59 @@
 import type { Freshness } from '@/domain/expiry';
 
-export const C = {
+export type Scheme = 'light' | 'dark';
+
+const LIGHT = {
   bg: '#FFF8EE',
   card: '#FFFFFF',
+  raised: '#FFFDF8',
   ink: '#3D2C2E',
   inkSoft: '#7A6669',
   line: '#F0E2D2',
   peach: '#FFD8C2',
   peachDeep: '#F6A55B',
+  onAccent: '#3D2C2E',
   mint: '#CDEBDD',
   lavender: '#E4D7F0',
   butter: '#FFF0B8',
   rose: '#FFD3DA',
-  danger: '#E0606E',
+  danger: '#D64B5C',
+  ok: '#2E6B52',
+  shadow: '#3D2C2E',
+  placeholder: '#B8A9A6',
+  catLine: '#3B2A2C',
+  tabBar: '#FFFFFF',
 };
+
+const DARK: typeof LIGHT = {
+  bg: '#1D1820',
+  card: '#29222E',
+  raised: '#30283A',
+  ink: '#F6EADB',
+  inkSoft: '#BBAAB2',
+  line: '#3C3344',
+  peach: '#4B3330',
+  peachDeep: '#F6A55B',
+  onAccent: '#2A1E1A',
+  mint: '#24403A',
+  lavender: '#3A3152',
+  butter: '#4A3F22',
+  rose: '#4E2834',
+  danger: '#FF7D8B',
+  ok: '#8FD9B6',
+  shadow: '#000000',
+  placeholder: '#7E7085',
+  catLine: '#F3E6D3',
+  tabBar: '#211B26',
+};
+
+export const PALETTES = { light: LIGHT, dark: DARK };
+
+/**
+ * The live palette. ThemeProvider copies the active palette into this object
+ * before its children render, and every component that reads it calls
+ * useTheme() so it re-renders when the scheme changes.
+ */
+export const C: typeof LIGHT = { ...LIGHT };
 
 export const F = {
   regular: 'Fredoka_400Regular',
@@ -23,10 +63,36 @@ export const F = {
 
 export const R = { sm: 10, md: 16, lg: 24, pill: 999 };
 
-export const FRESH_STYLE: Record<Freshness, { bg: string; fg: string; label: string }> = {
-  fresh: { bg: C.mint, fg: '#2E6B52', label: 'Fresh' },
-  soon: { bg: C.butter, fg: '#8A6A00', label: 'Use soon' },
-  today: { bg: '#FFC9A8', fg: '#9A3B00', label: 'Today!' },
-  expired: { bg: C.rose, fg: '#A12F44', label: 'Expired' },
-  unknown: { bg: '#EFE9E4', fg: C.inkSoft, label: 'No date' },
+const FRESH = {
+  light: {
+    fresh: { bg: '#CDEBDD', fg: '#2E6B52' },
+    soon: { bg: '#FFF0B8', fg: '#8A6A00' },
+    today: { bg: '#FFC9A8', fg: '#9A3B00' },
+    expired: { bg: '#FFD3DA', fg: '#A12F44' },
+    unknown: { bg: '#EFE9E4', fg: '#7A6669' },
+  },
+  dark: {
+    fresh: { bg: '#24403A', fg: '#9BE3C1' },
+    soon: { bg: '#4A3F22', fg: '#FFD978' },
+    today: { bg: '#5A3420', fg: '#FFB27F' },
+    expired: { bg: '#4E2834', fg: '#FF9CAD' },
+    unknown: { bg: '#342C38', fg: '#BBAAB2' },
+  },
+} satisfies Record<Scheme, Record<Freshness, { bg: string; fg: string }>>;
+
+export const FRESH_LABEL: Record<Freshness, string> = {
+  fresh: 'Fresh',
+  soon: 'Use soon',
+  today: 'Today!',
+  expired: 'Expired',
+  unknown: 'No date',
 };
+
+let scheme: Scheme = 'light';
+export const currentScheme = () => scheme;
+export const freshStyle = (f: Freshness) => FRESH[scheme][f];
+
+export function applyScheme(s: Scheme) {
+  scheme = s;
+  Object.assign(C, PALETTES[s]);
+}

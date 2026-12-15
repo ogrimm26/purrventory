@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
-import * as Haptics from 'expo-haptics';
+import { fx } from './feedback';
+import { C } from './theme';
+import { useTheme } from './settings';
 import { catSvg, type Mood } from '@/cats/catSvg';
 
 const NATIVE = Platform.OS !== 'web';
@@ -25,11 +27,11 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 // Frames repeat constantly (boil × blink × twitch), so keep a small cache of SVG strings.
 const CACHE = new Map<string, string>();
-function cachedCat(coat: string, mood: Mood, bg: string | undefined, blink: boolean, twitch: 'l' | 'r' | undefined, boil: number, pose: Mood) {
-  const key = `${coat}|${mood}|${bg ?? ''}|${blink ? 1 : 0}|${twitch ?? ''}|${boil}|${pose}`;
+function cachedCat(coat: string, mood: Mood, bg: string | undefined, blink: boolean, twitch: 'l' | 'r' | undefined, boil: number, pose: Mood, line: string) {
+  const key = `${coat}|${mood}|${bg ?? ''}|${blink ? 1 : 0}|${twitch ?? ''}|${boil}|${pose}|${line}`;
   let xml = CACHE.get(key);
   if (!xml) {
-    xml = catSvg(coat, { mood, bg, blink, twitch, boil, pose, uid: key });
+    xml = catSvg(coat, { mood, bg, blink, twitch, boil, pose, line, uid: key });
     if (CACHE.size > 300) CACHE.clear();
     CACHE.set(key, xml);
   }
@@ -155,7 +157,7 @@ export function AnimatedCat({ coat, mood = 'neutral', size = 96, bg, noPet, onPe
 
   const pet = () => {
     if (noPet) return;
-    if (NATIVE) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    fx.pet();
     setPetted(true);
     onPet?.();
     pop.setValue(0);
@@ -170,9 +172,11 @@ export function AnimatedCat({ coat, mood = 'neutral', size = 96, bg, noPet, onPe
   };
 
   const shownMood: Mood = petted ? 'love' : mood;
+  const scheme = useTheme();
   const xml = useMemo(
-    () => cachedCat(coat, shownMood, bg, blink, twitch, boils ? boil : 0, petted ? mood : shownMood),
-    [coat, shownMood, bg, blink, twitch, boil, boils, petted, mood],
+    () => cachedCat(coat, shownMood, bg, blink, twitch, boils ? boil : 0, petted ? mood : shownMood, C.catLine),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [coat, shownMood, bg, blink, twitch, boil, boils, petted, mood, scheme],
   );
 
   const transforms = [

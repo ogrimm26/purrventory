@@ -5,10 +5,14 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { deleteLocation, listInLocation, listLocations, renameLocation, type Location, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { STORAGE_INFO } from '@/domain/categories';
-import { Button, Card, Empty, Field, Screen, StockRowCard, T } from '@/ui/components';
+import { Button, Card, Empty, Field, Icon, Screen, StockRowCard, T } from '@/ui/components';
+import { fx } from '@/ui/feedback';
+import { openItemSheet, toast } from '@/ui/overlay';
+import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
 
 export default function Place() {
+  useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const db = useSQLiteContext();
   const router = useRouter();
@@ -17,36 +21,40 @@ export default function Place() {
   const loc = locs.find((l) => l.id === id);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
-  const [msg, setMsg] = useState<string | null>(null);
 
   return (
     <Screen>
       <Stack.Screen options={{ title: loc?.path ?? '' }} />
       {loc ? (
-        <T size={14} color={C.inkSoft}>
-          {STORAGE_INFO[loc.storage].emoji} {STORAGE_INFO[loc.storage].nickname}
-        </T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Icon name={loc.storage} size={34} />
+          <T size={15} color={C.inkSoft}>
+            {STORAGE_INFO[loc.storage].nickname}
+          </T>
+        </View>
       ) : null}
       {!loading && items.length === 0 ? <Empty title="Empty spot" subtitle="A cat could nap here." coat="midnight" /> : null}
-      {items.map((i) => (
-        <StockRowCard key={i.id} item={i} />
+      {items.map((i, k) => (
+        <StockRowCard key={i.id} item={i} index={k} onLongPress={openItemSheet} />
       ))}
 
       <View style={{ height: 16 }} />
       {editing ? (
         <Card>
-          <Field label="Rename" value={name} onChangeText={setName} />
+          <Field label="Rename" value={name} onChangeText={setName} autoFocus />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button
               small
               label="Save"
               disabled={!name.trim()}
+              sfx="none"
               onPress={async () => {
                 await renameLocation(db, id, name);
+                fx.saved();
                 setEditing(false);
               }}
             />
-            <Button small label="Cancel" color="#fff" textColor={C.ink} onPress={() => setEditing(false)} />
+            <Button small label="Cancel" variant="ghost" onPress={() => setEditing(false)} />
           </View>
         </Card>
       ) : (
@@ -54,8 +62,8 @@ export default function Place() {
           <Button
             small
             label="Rename"
-            color="#fff"
-            textColor={C.ink}
+            icon="edit"
+            variant="ghost"
             onPress={() => {
               setName(loc?.name ?? '');
               setEditing(true);
@@ -64,17 +72,24 @@ export default function Place() {
           <Button
             small
             label="Remove spot"
+            icon="trash"
             color={C.rose}
             textColor={C.ink}
+            sfx="none"
             onPress={async () => {
               const ok = await deleteLocation(db, id);
-              if (ok) router.back();
-              else setMsg('Move or finish the items here first.');
+              if (ok) {
+                fx.saved();
+                toast('Spot removed.', { icon: 'trash' });
+                router.back();
+              } else {
+                fx.error();
+                toast('Move or finish the items here first.', { mood: 'smug' });
+              }
             }}
           />
         </View>
       )}
-      {msg ? <T color={C.danger}>{msg}</T> : null}
     </Screen>
   );
 }

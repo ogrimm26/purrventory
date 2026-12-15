@@ -93,11 +93,11 @@ export function daysLeft(x: ExpiryInput, on: IsoDate): number | null {
   return e == null ? null : diffDays(on, e);
 }
 
-export function freshnessOf(days: number | null): Freshness {
+export function freshnessOf(days: number | null, soonDays: number = SOON_DAYS): Freshness {
   if (days == null) return 'unknown';
   if (days < 0) return 'expired';
   if (days === 0) return 'today';
-  if (days <= SOON_DAYS) return 'soon';
+  if (days <= soonDays) return 'soon';
   return 'fresh';
 }
 

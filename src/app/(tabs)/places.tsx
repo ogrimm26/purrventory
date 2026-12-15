@@ -1,14 +1,19 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { addLocation, countByLocation, listLocations, type Location } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { STORAGE_INFO, type Storage } from '@/domain/categories';
-import { Button, Card, Chip, ChipRow, Field, Screen, SectionTitle, T } from '@/ui/components';
+import { Appear, Button, Card, Chip, ChipRow, Field, Icon, Screen, SectionTitle, Squish, T } from '@/ui/components';
+import { Segmented } from '@/ui/controls';
+import { fx } from '@/ui/feedback';
+import { toast } from '@/ui/overlay';
+import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
 
 export default function Places() {
+  useTheme();
   const db = useSQLiteContext();
   const router = useRouter();
   const { data: locs } = useDbQuery(listLocations, [], [] as Location[]);
@@ -23,38 +28,41 @@ export default function Places() {
 
   return (
     <Screen>
-      {parents.map((p) => (
-        <Card key={p.id} style={{ gap: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Pressable style={{ flex: 1 }} onPress={() => router.push(`/place/${p.id}`)}>
-              <T weight="bold" size={18}>
-                {STORAGE_INFO[p.storage].emoji} {p.name}
-              </T>
-              <T size={13} color={C.inkSoft}>
-                {STORAGE_INFO[p.storage].nickname}
-              </T>
-            </Pressable>
-            <Count n={total(p)} />
-          </View>
-          {locs
-            .filter((c) => c.parent_id === p.id)
-            .map((c) => (
-              <Pressable
-                key={c.id}
-                onPress={() => router.push(`/place/${c.id}`)}
-                style={{ flexDirection: 'row', justifyContent: 'space-between', paddingLeft: 12, paddingVertical: 6 }}
-              >
-                <T>└ {c.name}</T>
-                <Count n={counts[c.id] ?? 0} small />
-              </Pressable>
-            ))}
-        </Card>
+      {parents.map((p, k) => (
+        <Appear key={p.id} index={k}>
+          <Card style={{ gap: 4 }}>
+            <Squish onPress={() => router.push(`/place/${p.id}`)} scaleTo={0.97}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Icon name={p.storage} size={40} />
+                <View style={{ flex: 1 }}>
+                  <T weight="bold" size={18}>
+                    {p.name}
+                  </T>
+                  <T size={13} color={C.inkSoft}>
+                    {STORAGE_INFO[p.storage].nickname}
+                  </T>
+                </View>
+                <Count n={total(p)} />
+              </View>
+            </Squish>
+            {locs
+              .filter((c) => c.parent_id === p.id)
+              .map((c) => (
+                <Squish key={c.id} onPress={() => router.push(`/place/${c.id}`)} scaleTo={0.97}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 50, paddingVertical: 6 }}>
+                    <T>{c.name}</T>
+                    <Count n={counts[c.id] ?? 0} small />
+                  </View>
+                </Squish>
+              ))}
+          </Card>
+        </Appear>
       ))}
 
-      <SectionTitle>New hiding spot</SectionTitle>
-      <Card>
+      <SectionTitle icon="pin">New hiding spot</SectionTitle>
+      <Card style={{ gap: 8 }}>
         <Field label="Name" placeholder="e.g. Bottom drawer, Masala dabba" value={name} onChangeText={setName} />
-        <T size={14} color={C.inkSoft} style={{ marginBottom: 6 }}>
+        <T size={14} color={C.inkSoft}>
           Inside…
         </T>
         <ChipRow>
@@ -63,6 +71,7 @@ export default function Places() {
             <Chip
               key={p.id}
               label={p.name}
+              icon={p.storage}
               selected={parent === p.id}
               onPress={() => {
                 setParent(p.id);
@@ -73,22 +82,26 @@ export default function Places() {
         </ChipRow>
         {parent === null ? (
           <>
-            <T size={14} color={C.inkSoft} style={{ marginVertical: 6 }}>
+            <T size={14} color={C.inkSoft}>
               Kind of storage
             </T>
-            <ChipRow>
-              {(Object.keys(STORAGE_INFO) as Storage[]).map((s) => (
-                <Chip key={s} label={`${STORAGE_INFO[s].emoji} ${STORAGE_INFO[s].label}`} selected={storage === s} onPress={() => setStorage(s)} />
-              ))}
-            </ChipRow>
+            <Segmented
+              value={storage}
+              onChange={setStorage}
+              options={(Object.keys(STORAGE_INFO) as Storage[]).map((s) => ({ value: s, label: STORAGE_INFO[s].label, icon: s }))}
+            />
           </>
         ) : null}
         <Button
           label="Add spot"
-          style={{ marginTop: 14 }}
+          icon="pin"
+          style={{ marginTop: 6 }}
           disabled={!name.trim()}
+          sfx="none"
           onPress={async () => {
             await addLocation(db, name, storage, parent);
+            fx.added();
+            toast(`New hiding spot: ${name.trim()}!`, { icon: 'pin' });
             setName('');
           }}
         />
@@ -99,7 +112,7 @@ export default function Places() {
 
 function Count({ n, small }: { n: number; small?: boolean }) {
   return (
-    <View style={{ backgroundColor: n ? C.peach : C.bg, borderRadius: 999, paddingHorizontal: small ? 8 : 12, paddingVertical: small ? 2 : 6 }}>
+    <View style={{ backgroundColor: n ? C.peach : C.line, borderRadius: 999, minWidth: small ? 28 : 34, alignItems: 'center', paddingHorizontal: small ? 8 : 12, paddingVertical: small ? 2 : 6 }}>
       <T weight="bold" size={small ? 13 : 15}>
         {n}
       </T>

@@ -1,11 +1,15 @@
-import { memo, useMemo, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  Animated,
+  Easing,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  type StyleProp,
   type TextInputProps,
   type TextStyle,
   type ViewStyle,
@@ -16,106 +20,263 @@ import { catSvg, type Mood } from '@/cats/catSvg';
 import { categoryById } from '@/domain/categories';
 import { describeDaysLeft } from '@/domain/expiry';
 import type { StockView } from '@/db/repo';
-import { C, F, FRESH_STYLE, R } from './theme';
+import { C, F, R, freshStyle } from './theme';
+import { useTheme } from './settings';
+import { fx } from './feedback';
+import { iconSvg, type IconName } from './icons';
 import { AnimatedCat } from './AnimatedCat';
+
+const NATIVE = Platform.OS !== 'web';
+
+// ------------------------------------------------------------------ art
 
 /** Static cat. Below 44 px it shows a head close-up so the face stays readable. */
 export const CatFace = memo(function CatFace({ coat, mood = 'neutral', size = 48, bg }: { coat: string; mood?: Mood; size?: number; bg?: string }) {
+  const scheme = useTheme();
   const crop = size < 44 ? 'head' : 'full';
   const xml = useMemo(
-    () => catSvg(coat, { mood, bg, crop, pose: crop === 'head' ? 'neutral' : mood, uid: `${coat}-${mood}-${bg ?? 'n'}-${crop}` }),
-    [coat, mood, bg, crop],
+    () => catSvg(coat, { mood, bg, crop, line: C.catLine, pose: crop === 'head' ? 'neutral' : mood, uid: `${coat}-${mood}-${bg ?? 'n'}-${crop}-${scheme}` }),
+    [coat, mood, bg, crop, scheme],
   );
   return <SvgXml xml={xml} width={size} height={size} />;
 });
 
-export function T({ children, style, size = 16, weight = 'regular', color = C.ink, numberOfLines, onPress }: {
+export const Icon = memo(function Icon({ name, size = 28, muted }: { name: IconName; size?: number; muted?: boolean }) {
+  const scheme = useTheme();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const xml = useMemo(() => iconSvg(name, C.catLine, muted), [name, muted, scheme]);
+  return <SvgXml xml={xml} width={size} height={size} />;
+});
+
+// ------------------------------------------------------------------ text & layout
+
+export function T({ children, style, size = 16, weight = 'regular', color, numberOfLines, onPress }: {
   children: ReactNode;
   onPress?: () => void;
-  style?: TextStyle;
+  style?: StyleProp<TextStyle>;
   size?: number;
   weight?: keyof typeof F;
   color?: string;
   numberOfLines?: number;
 }) {
+  useTheme();
   return (
-    <Text numberOfLines={numberOfLines} onPress={onPress} style={[{ fontFamily: F[weight], fontSize: size, color }, style]}>
+    <Text numberOfLines={numberOfLines} onPress={onPress} style={[{ fontFamily: F[weight], fontSize: size, color: color ?? C.ink }, style]}>
       {children}
     </Text>
   );
 }
 
 export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: ViewStyle }) {
-  if (!scroll) return <View style={[s.screen, s.pad, style]}>{children}</View>;
+  useTheme();
+  const pad: ViewStyle = { padding: 16, gap: 12 };
+  if (!scroll) return <View style={[{ flex: 1, backgroundColor: C.bg }, pad, style]}>{children}</View>;
   return (
-    <ScrollView style={s.screen} contentContainerStyle={[s.pad, { paddingBottom: 120 }, style]} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={[pad, { paddingBottom: 130 }, style]} keyboardShouldPersistTaps="handled">
       {children}
     </ScrollView>
   );
 }
 
-export function Card({ children, style, onPress }: { children: ReactNode; style?: ViewStyle; onPress?: () => void }) {
-  if (onPress)
-    return (
-      <Pressable onPress={onPress} style={({ pressed }) => [s.card, style, pressed && { transform: [{ scale: 0.98 }] }]}>
-        {children}
-      </Pressable>
-    );
-  return <View style={[s.card, style]}>{children}</View>;
+const cardStyle = (): ViewStyle => ({
+  backgroundColor: C.card,
+  borderRadius: R.md,
+  padding: 14,
+  borderWidth: 2,
+  borderColor: C.line,
+});
+
+// ------------------------------------------------------------------ pressables
+
+type FxName = 'tap' | 'select' | 'tick' | 'open' | 'none';
+
+/**
+ * Every pressable thing: springs down on touch, back up with a little overshoot,
+ * and fires a haptic + sound (switchable in settings).
+ */
+export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 'tap', scaleTo = 0.94, accessibilityLabel, accessibilityRole = 'button' }: {
+  children: ReactNode;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+  sfx?: FxName;
+  scaleTo?: number;
+  accessibilityLabel?: string;
+  accessibilityRole?: 'button' | 'checkbox' | 'radio' | 'switch' | 'tab' | 'adjustable';
+}) {
+  const [scale] = useState(() => new Animated.Value(1));
+  // Layout props that position the pressable among its siblings must live on the
+  // outer Pressable, or `flex: 1` / margins silently stop working.
+  const flat = StyleSheet.flatten(style) ?? {};
+  const { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, position, top, left, right, bottom, ...inner } = flat;
+  const outer: ViewStyle = { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, position, top, left, right, bottom };
+  const grows = flex != null || flexGrow != null;
+  const to = (v: number, bouncy = false) =>
+    Animated.spring(scale, { toValue: v, friction: bouncy ? 4 : 7, tension: bouncy ? 220 : 300, useNativeDriver: NATIVE }).start();
+  return (
+    <Pressable
+      style={outer}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      disabled={disabled}
+      onPressIn={() => to(scaleTo)}
+      onPressOut={() => to(1, true)}
+      onPress={() => {
+        if (sfx !== 'none') fx[sfx]();
+        onPress?.();
+      }}
+      onLongPress={
+        onLongPress
+          ? () => {
+              fx.open();
+              onLongPress();
+            }
+          : undefined
+      }
+      delayLongPress={380}
+    >
+      <Animated.View style={[inner, grows && { flexGrow: 1 }, { transform: [{ scale }], opacity: disabled ? 0.45 : 1 }]}>{children}</Animated.View>
+    </Pressable>
+  );
 }
 
-export function Button({ label, onPress, color = C.peachDeep, textColor = '#fff', small, disabled, style }: {
+export function Card({ children, style, onPress, onLongPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; onLongPress?: () => void }) {
+  useTheme();
+  if (onPress || onLongPress)
+    return (
+      <Squish onPress={onPress} onLongPress={onLongPress} scaleTo={0.97} style={[cardStyle(), style]}>
+        {children}
+      </Squish>
+    );
+  return <View style={[cardStyle(), style]}>{children}</View>;
+}
+
+export function Button({ label, onPress, color, textColor, small, disabled, style, icon, variant = 'primary', sfx = 'tap' }: {
   label: string;
   onPress: () => void;
   color?: string;
   textColor?: string;
   small?: boolean;
   disabled?: boolean;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
+  icon?: IconName;
+  variant?: 'primary' | 'ghost' | 'soft';
+  sfx?: FxName;
 }) {
+  useTheme();
+  const bg = color ?? (variant === 'primary' ? C.peachDeep : variant === 'soft' ? C.lavender : C.card);
+  const fg = textColor ?? (variant === 'primary' ? C.onAccent : C.ink);
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Squish
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        s.btn,
-        { backgroundColor: color, opacity: disabled ? 0.45 : 1, paddingVertical: small ? 8 : 14 },
-        pressed && { transform: [{ scale: 0.97 }] },
+      sfx={sfx}
+      style={[
+        {
+          borderRadius: R.pill,
+          paddingHorizontal: small ? 14 : 20,
+          paddingVertical: small ? 7 : 13,
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexDirection: 'row',
+          gap: 6,
+          borderWidth: 2,
+          borderColor: variant === 'primary' ? C.ink : C.line,
+          backgroundColor: bg,
+          // a chunky sticker shadow
+          shadowColor: C.shadow,
+          shadowOpacity: variant === 'primary' ? 0.18 : 0,
+          shadowOffset: { width: 0, height: 3 },
+          shadowRadius: 0,
+          elevation: variant === 'primary' ? 2 : 0,
+        },
         style,
       ]}
     >
-      <T weight="bold" size={small ? 14 : 17} color={textColor}>
+      {icon ? <Icon name={icon} size={small ? 18 : 22} /> : null}
+      <T weight="bold" size={small ? 14 : 17} color={fg}>
         {label}
       </T>
-    </Pressable>
+    </Squish>
   );
 }
 
-export function Chip({ label, selected, onPress, color = C.peach }: { label: string; selected?: boolean; onPress?: () => void; color?: string }) {
+export function Chip({ label, selected, onPress, color, icon }: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName }) {
+  useTheme();
   return (
-    <Pressable
+    <Squish
       onPress={onPress}
-      style={[s.chip, { backgroundColor: selected ? color : '#fff', borderColor: selected ? C.ink : C.line }]}
+      sfx="select"
+      accessibilityRole="radio"
+      scaleTo={0.9}
+      style={{
+        borderRadius: R.pill,
+        paddingLeft: icon ? 6 : 12,
+        paddingRight: 12,
+        paddingVertical: icon ? 4 : 7,
+        borderWidth: 2,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        backgroundColor: selected ? color ?? C.peach : C.card,
+        borderColor: selected ? C.ink : C.line,
+      }}
     >
+      {icon ? <Icon name={icon} size={24} /> : null}
       <T size={14} weight={selected ? 'bold' : 'regular'}>
         {label}
       </T>
-    </Pressable>
+    </Squish>
   );
 }
 
-export function ChipRow({ children }: { children: ReactNode }) {
-  return <View style={s.chipRow}>{children}</View>;
+export function ChipRow({ children, scroll }: { children: ReactNode; scroll?: boolean }) {
+  if (scroll)
+    return (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 16 }}>
+        {children}
+      </ScrollView>
+    );
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{children}</View>;
 }
 
 export function Field({ label, hint, ...props }: TextInputProps & { label: string; hint?: string }) {
+  useTheme();
+  const [focus, setFocus] = useState(false);
   return (
-    <View style={{ marginBottom: 14 }}>
-      <T weight="medium" size={14} color={C.inkSoft} style={{ marginBottom: 6 }}>
-        {label}
-      </T>
-      <TextInput placeholderTextColor="#B8A9A6" {...props} style={[s.input, props.style]} />
+    <View style={{ marginBottom: 12 }}>
+      {label ? (
+        <T weight="medium" size={14} color={C.inkSoft} style={{ marginBottom: 6 }}>
+          {label}
+        </T>
+      ) : null}
+      <TextInput
+        placeholderTextColor={C.placeholder}
+        {...props}
+        onFocus={(e) => {
+          setFocus(true);
+          props.onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocus(false);
+          props.onBlur?.(e);
+        }}
+        style={[
+          {
+            backgroundColor: C.card,
+            borderRadius: R.sm,
+            borderWidth: 2,
+            borderColor: focus ? C.peachDeep : C.line,
+            paddingHorizontal: 12,
+            paddingVertical: 10,
+            fontFamily: F.regular,
+            fontSize: 16,
+            color: C.ink,
+          },
+          props.style,
+        ]}
+      />
       {hint ? (
         <T size={12} color={C.inkSoft} style={{ marginTop: 4 }}>
           {hint}
@@ -125,21 +286,25 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
   );
 }
 
-export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
+export function SectionTitle({ children, right, icon, coat, mood }: { children: ReactNode; right?: ReactNode; icon?: IconName; coat?: string; mood?: Mood }) {
   return (
-    <View style={s.sectionTitle}>
-      <T weight="bold" size={19}>
-        {children}
-      </T>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {coat ? <CatFace coat={coat} mood={mood} size={30} /> : icon ? <Icon name={icon} size={26} /> : null}
+        <T weight="bold" size={19}>
+          {children}
+        </T>
+      </View>
       {right}
     </View>
   );
 }
 
 export function FreshBadge({ item }: { item: StockView }) {
-  const st = FRESH_STYLE[item.freshness];
+  useTheme();
+  const st = freshStyle(item.freshness);
   return (
-    <View style={[s.badge, { backgroundColor: st.bg }]}>
+    <View style={{ borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: st.bg }}>
       <T size={12} weight="bold" color={st.fg}>
         {describeDaysLeft(item.days_left)}
       </T>
@@ -147,75 +312,71 @@ export function FreshBadge({ item }: { item: StockView }) {
   );
 }
 
-export function StockRowCard({ item }: { item: StockView }) {
-  const router = useRouter();
-  const cat = categoryById(item.category);
+/** Slides and fades in on first mount, staggered by index. */
+export function Appear({ children, index = 0, style }: { children: ReactNode; index?: number; style?: StyleProp<ViewStyle> }) {
+  const [v] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(v, { toValue: 1, duration: 320, delay: Math.min(index, 8) * 45, easing: Easing.out(Easing.back(1.4)), useNativeDriver: NATIVE }).start();
+  }, [v, index]);
   return (
-    <Card onPress={() => router.push(`/item/${item.id}`)} style={s.row}>
-      <View style={s.emoji}>
-        <T size={24}>{cat.emoji}</T>
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <T weight="bold" size={16} numberOfLines={1}>
-          {item.name}
-          {item.kind === 'prepped' ? '  🍳' : ''}
-        </T>
-        <T size={13} color={C.inkSoft} numberOfLines={1}>
-          📍 {item.location_path ?? 'Somewhere…'}
-          {item.opened_on ? '  · opened' : ''}
-          {item.level !== 'full' ? `  · ${item.level === 'out' ? 'almost gone' : item.level}` : ''}
-        </T>
-      </View>
-      <View style={{ alignItems: 'flex-end', gap: 4 }}>
-        <FreshBadge item={item} />
-        {item.last_used_coat ? <CatFace coat={item.last_used_coat} size={22} /> : null}
-      </View>
-    </Card>
+    <Animated.View
+      style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }, { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }]}
+    >
+      {children}
+    </Animated.View>
   );
 }
 
-export function Empty({ title, subtitle, coat = 'ginger' }: { title: string; subtitle?: string; coat?: string }) {
+export function StockRowCard({ item, index = 0, onLongPress }: { item: StockView; index?: number; onLongPress?: (item: StockView) => void }) {
+  useTheme();
+  const router = useRouter();
+  const cat = categoryById(item.category);
+  const level = item.level === 'full' ? null : item.level === 'out' ? 'almost gone' : item.level;
   return (
-    <View style={{ alignItems: 'center', paddingVertical: 28, gap: 6 }}>
-      <AnimatedCat coat={coat} mood="sleepy" size={96} />
+    <Appear index={index}>
+      <Card
+        onPress={() => router.push(`/item/${item.id}`)}
+        onLongPress={onLongPress ? () => onLongPress(item) : undefined}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}
+      >
+        <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={cat.id as IconName} size={36} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T weight="bold" size={16} numberOfLines={1}>
+            {item.name}
+          </T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+            <Icon name="pin" size={13} />
+            <T size={13} color={C.inkSoft} numberOfLines={1} style={{ flexShrink: 1 }}>
+              {item.location_path ?? 'Somewhere…'}
+              {item.kind === 'prepped' ? ' · made' : item.opened_on ? ' · opened' : ''}
+              {level ? ` · ${level}` : ''}
+            </T>
+          </View>
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 4 }}>
+          <FreshBadge item={item} />
+          {item.last_used_coat ? <CatFace coat={item.last_used_coat} size={22} /> : null}
+        </View>
+      </Card>
+    </Appear>
+  );
+}
+
+export function Empty({ title, subtitle, coat = 'ginger', children }: { title: string; subtitle?: string; coat?: string; children?: ReactNode }) {
+  return (
+    <View style={{ alignItems: 'center', paddingVertical: 24, gap: 6 }}>
+      <AnimatedCat coat={coat} mood="sleepy" size={110} />
       <T weight="bold" size={17}>
         {title}
       </T>
       {subtitle ? (
-        <T size={14} color={C.inkSoft} style={{ textAlign: 'center', maxWidth: 280 }}>
+        <T size={14} color={C.inkSoft} style={{ textAlign: 'center', maxWidth: 290 }}>
           {subtitle}
         </T>
       ) : null}
+      {children}
     </View>
   );
 }
-
-const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
-  pad: { padding: 16, gap: 12 },
-  card: {
-    backgroundColor: C.card,
-    borderRadius: R.md,
-    padding: 14,
-    borderWidth: 2,
-    borderColor: C.line,
-  },
-  btn: { borderRadius: R.pill, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.ink },
-  chip: { borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 2 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  input: {
-    backgroundColor: '#fff',
-    borderRadius: R.sm,
-    borderWidth: 2,
-    borderColor: C.line,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: F.regular,
-    fontSize: 16,
-    color: C.ink,
-  },
-  sectionTitle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
-  badge: { borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 3 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  emoji: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
-});

@@ -79,6 +79,8 @@ test('freshness thresholds and moods', () => {
   assert.equal(freshnessOf(1), 'soon');
   assert.equal(freshnessOf(3), 'soon');
   assert.equal(freshnessOf(4), 'fresh');
+  assert.equal(freshnessOf(4, 5), 'soon'); // custom "use soon" window
+  assert.equal(freshnessOf(2, 1), 'fresh');
   assert.equal(moodFor('expired'), 'sad');
   assert.equal(worst(['fresh', 'unknown', 'soon']), 'soon');
   assert.equal(worst(['fresh', 'expired', 'today']), 'expired');
@@ -108,4 +110,29 @@ test('parseUserDate is day-first and validates', () => {
 test('formatDate', () => {
   assert.equal(formatDate('2026-12-05'), '5 Dec 2026');
   assert.equal(formatDate(null), '—');
+});
+
+import { describeLife, nearestStop, LIFE_STOPS, PRESETS } from '../src/domain/presets.ts';
+import { CATEGORIES } from '../src/domain/categories.ts';
+
+test('presets point at real categories and sane numbers', () => {
+  const ids = new Set(CATEGORIES.map((c) => c.id));
+  for (const p of PRESETS) {
+    assert.ok(ids.has(p.category), p.name);
+    assert.ok(p.expiresIn == null || p.expiresIn > 0, p.name);
+    assert.ok(p.openLife == null || p.openLife >= 0, p.name);
+    assert.ok(p.kind === 'prepped' ? p.openLife != null : true, `${p.name}: prep needs a shelf life`);
+  }
+});
+
+test('life slider helpers', () => {
+  assert.deepEqual([...LIFE_STOPS].sort((a, b) => a - b), [...LIFE_STOPS]);
+  assert.equal(nearestStop(6), 5);
+  assert.equal(nearestStop(8), 7);
+  assert.equal(nearestStop(400), 365);
+  assert.equal(nearestStop(null), 0);
+  assert.equal(describeLife(3, 'bought'), 'Good for 3 days once opened');
+  assert.equal(describeLife(21, 'prepped'), 'Good for 3 weeks');
+  assert.equal(describeLife(90, 'bought'), 'Good for 3 months once opened');
+  assert.equal(describeLife(null, 'bought'), 'No limit once opened');
 });
