@@ -4,12 +4,10 @@ import { useRouter } from 'expo-router';
 import { searchStock, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { describeAgo, formatDate, today } from '@/domain/expiry';
-import { categoryById } from '@/domain/categories';
-import { Appear, Button, Card, Chip, ChipRow, Field, Icon, Screen, StockRowCard, T } from '@/ui/components';
+import { Appear, Button, Card, Chip, ChipRow, Field, ItemIcon, Screen, StockRowCard, T } from '@/ui/components';
 import { AnimatedCat } from '@/ui/AnimatedCat';
 import { openItemSheet } from '@/ui/overlay';
 import { useTheme } from '@/ui/settings';
-import type { IconName } from '@/ui/icons';
 import { C } from '@/ui/theme';
 
 export default function Search() {
@@ -80,7 +78,7 @@ export default function Search() {
           {gone.map((i, k) => (
             <Appear key={i.id} index={k}>
               <Card onPress={() => router.push(`/item/${i.id}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, opacity: 0.85 }}>
-                <Icon name={categoryById(i.category).id as IconName} size={30} muted />
+                <ItemIcon name={i.name} category={i.category} size={32} muted />
                 <View style={{ flex: 1 }}>
                   <T weight="medium">{i.name}</T>
                   <T size={13} color={C.inkSoft}>

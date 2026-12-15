@@ -64,3 +64,7 @@ tests/            node --test unit tests
 ## Roadmap
 
 See `docs/DECISIONS.md` for decisions and next milestones. Next up: deciding how to share data between the phones without a cloud (see M2).
+
+## Credits
+
+Food icons by [OpenMoji](https://openmoji.org), the open-source emoji and icon project. License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [CREDITS.md](CREDITS.md).

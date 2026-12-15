@@ -45,7 +45,9 @@
 
 ## Options under discussion (15 Dec)
 
-**Icons.** We have 12 hand-drawn category icons. For per-item icons (onion, mango, roti…) the candidates are open sets: OpenMoji (CC BY-SA 4.0: credit + share-alike on modified icons; outlined style closest to ours), Fluent Emoji Flat (MIT, no attribution), Noto (Apache 2.0). See `art/icon-sources.png`. Lean: keep our category icons; add OpenMoji per-item icons matched by keywords (English + Hindi names), with a credit line in the app.
+**Icons — decided.** Keep our 12 hand-drawn category icons; per-item icons come from OpenMoji (CC BY-SA 4.0), 90 foods matched by English + Hindi keywords (`src/domain/foodMatch.ts`), outline recoloured to the theme's ink. Credit line in Cats → About and `CREDITS.md`; our recoloured copies are shared under the same licence.
+
+**Animation — decided.** Cats are drawn as layers (tail, body, paws, neck, head, face, doodles) with pivots, so behaviours move parts, not the whole picture: look around, slow blink, groom (raised toe-bean paw + licks), knead (alternating paws + weight shift), yawn + head shake, ear flick, tail flick/quiver, head tilt, startle, sigh, dream, mlem. Petting leans the head in, purrs and lifts the tail. Tab icons and the add button animate their parts too (ears, eyes, lens, box, toe beans). Reduce-motion is honoured.
 
 **Shelf-life data.** USDA FSIS FoodKeeper (CC0, ~400+ items with pantry / fridge / freezer and after-opening times) could seed better defaults; it's US-centric, so Indian staples (paneer, batters, chutneys) stay hand-curated.
 

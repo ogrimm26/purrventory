@@ -19,7 +19,7 @@ import { useDbQuery } from '@/db/bus';
 import { CATEGORIES, categoryById, LEVELS, type Level } from '@/domain/categories';
 import { addDays, addMonths, describeDaysLeft, diffDays, effectiveExpiry, formatDate, freshnessOf, moodFor, parseUserDate, today, type Kind } from '@/domain/expiry';
 import { describeLife, LIFE_STOPS, nearestStop, PRESETS, type Preset } from '@/domain/presets';
-import { Appear, Button, Card, CatFace, Chip, ChipRow, Field, Icon, Screen, Squish, T } from '@/ui/components';
+import { Appear, Button, Card, CatFace, Chip, ChipRow, Field, ItemIcon, Screen, Squish, T } from '@/ui/components';
 import { PawSlider, Segmented, Stepper, Toggle } from '@/ui/controls';
 import { fx } from '@/ui/feedback';
 import { toast } from '@/ui/overlay';
@@ -202,7 +202,7 @@ export default function AddScreen() {
                   scaleTo={0.88}
                   style={{ width: 74, alignItems: 'center', paddingVertical: 6, borderRadius: 14, backgroundColor: C.bg, borderWidth: 2, borderColor: C.line }}
                 >
-                  <Icon name={p.category as IconName} size={36} />
+                  <ItemIcon name={p.name} category={p.category} size={38} />
                   <T size={12} numberOfLines={1}>
                     {p.name}
                   </T>
@@ -225,6 +225,11 @@ export default function AddScreen() {
         </Appear>
       ) : null}
 
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
+        <View style={{ marginBottom: 14 }}>
+          <ItemIcon name={f.name} category={f.category} size={46} />
+        </View>
+        <View style={{ flex: 1 }}>
       <Field
         label="What is it?"
         placeholder={f.kind === 'prepped' ? 'e.g. Rajma, chopped onions' : 'e.g. Amul butter 500 g'}
@@ -232,12 +237,14 @@ export default function AddScreen() {
         onChangeText={(name) => set({ name })}
         onFocus={() => setNameFocused(true)}
       />
+        </View>
+      </View>
       {showSuggestions ? (
         <Card style={{ marginTop: -8, paddingVertical: 4 }}>
           {suggestions.map((s) => (
             <Squish key={s.name} onPress={() => applySuggestion(s)} sfx="select" scaleTo={0.97}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
-                <Icon name={s.category as IconName} size={26} />
+                <ItemIcon name={s.name} category={s.category} size={28} />
                 <T>{s.name}</T>
               </View>
             </Squish>

@@ -4,9 +4,9 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { act, getStock, listEvents, listLocations, type EventView, type Location, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
-import { categoryById, LEVELS } from '@/domain/categories';
+import { LEVELS } from '@/domain/categories';
 import { addDays, describeAgo, describeDaysLeft, formatDate, moodFor, today } from '@/domain/expiry';
-import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, Screen, SectionTitle, T } from '@/ui/components';
+import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, T } from '@/ui/components';
 import { AnimatedCat } from '@/ui/AnimatedCat';
 import { UseFlow } from '@/ui/UseFlow';
 import { fx } from '@/ui/feedback';
@@ -44,7 +44,6 @@ export default function ItemScreen() {
   if (!item) return <Screen>{loading ? null : <T>This item ran away.</T>}</Screen>;
 
   const t = today();
-  const cat = categoryById(item.category);
   const active = item.status === 'active';
   const coat = me?.coat ?? 'ginger';
   const pathOf = (locId: string | null) => locs.find((l) => l.id === locId)?.path;
@@ -56,7 +55,7 @@ export default function ItemScreen() {
         <AnimatedCat coat={coat} mood={active ? moodFor(item.freshness) : item.status === 'finished' ? 'happy' : 'sad'} size={96} />
         <View style={{ flex: 1, gap: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Icon name={cat.id as IconName} size={34} />
+            <ItemIcon name={item.name} category={item.category} size={40} />
             <T weight="bold" size={21} style={{ flexShrink: 1 }}>
               {item.name}
             </T>

@@ -1,41 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Animated, Platform } from 'react-native';
 import { Redirect, Tabs } from 'expo-router';
 import { useMe } from '@/ui/useMe';
 import { C, F } from '@/ui/theme';
 import { useTheme } from '@/ui/settings';
 import { fx } from '@/ui/feedback';
-import { Icon } from '@/ui/components';
-import type { IconName } from '@/ui/icons';
+import { TabIcon } from '@/ui/animatedIcons';
 
-const NATIVE = Platform.OS !== 'web';
 
-function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
-  const [v] = useState(() => new Animated.Value(focused ? 1 : 0));
-  useEffect(() => {
-    if (focused) {
-      v.setValue(0);
-      Animated.spring(v, { toValue: 1, friction: 3, tension: 200, useNativeDriver: NATIVE }).start();
-    } else {
-      Animated.timing(v, { toValue: 0, duration: 120, useNativeDriver: NATIVE }).start();
-    }
-  }, [focused, v]);
-  return (
-    <Animated.View
-      style={{
-        transform: [
-          { scale: v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.25, 1.12] }) },
-          { translateY: v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, -5, -2] }) },
-          { rotate: v.interpolate({ inputRange: [0, 0.5, 1], outputRange: ['0deg', '-8deg', '0deg'] }) },
-        ],
-      }}
-    >
-      <Icon name={name} size={30} muted={!focused} />
-    </Animated.View>
-  );
-}
-
-const icon = (name: IconName) =>
+const icon = (name: 'home' | 'search' | 'places' | 'cats') =>
   function TabBarIcon({ focused }: { focused: boolean }) {
     return <TabIcon name={name} focused={focused} />;
   };

@@ -319,9 +319,37 @@ export interface CatOptions {
   coatId?: string;
   /** Outline colour (defaults to dark ink; cream on dark backgrounds). */
   line?: string;
+  /** Expression frames used by the behaviour animations. */
+  yawn?: boolean;
+  blep?: boolean;
+}
+
+/** A cat split into stacked layers so parts can move independently. */
+export interface CatLayers {
+  viewBox: string;
+  tail: string;
+  tailFront: boolean;
+  body: string;
+  paws: string[];
+  /** A raised paw (mitten with toe beans) beside the mouth, for grooming. */
+  groomPaw: string;
+  neck: string;
+  head: string;
+  face: string;
+  fx: string;
+  /** Pivot points in viewBox units (0–100). */
+  pivot: { neck: [number, number]; tail: [number, number]; paws: [number, number][]; face: [number, number]; groomPaw: [number, number] };
 }
 
 export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): string {
+  const L = catLayers(lookOrCoat, opts);
+  const strip = (x: string) => x.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+  const order = [L.tailFront ? '' : L.tail, L.body, ...L.paws, L.tailFront ? L.tail : '', L.neck, L.head, L.face, L.fx];
+  const bg = opts.bg ? `<circle cx="50" cy="50" r="50" fill="${opts.bg}"/>` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${L.viewBox}">${bg}${order.filter(Boolean).map(strip).join('')}</svg>`;
+}
+
+export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): CatLayers {
   const coatId = typeof lookOrCoat === 'string' ? lookOrCoat : opts.coatId ?? 'custom';
   const look = typeof lookOrCoat === 'string' ? lookOf(lookOrCoat) : lookOrCoat;
   const mood = opts.mood ?? 'neutral';
@@ -370,8 +398,10 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
   const eR = earD(1);
 
   const r = prng(seed('marks'));
-  const parts: string[] = [];
-  const push = (s: string) => parts.push(s);
+  const LY = { tail: [] as string[], body: [] as string[], neck: [] as string[], head: [] as string[], face: [] as string[], fx: [] as string[] };
+  const pawLayers: string[][] = [];
+  let cur: string[] = LY.body;
+  const push = (s: string) => cur.push(s);
   const fill = (d: string, colour: string, extra = '') => `<path d="${d}" fill="${colour}" transform="${OFF}"${extra}/>`;
   const ink = (d: string, w = inkW) => `<path d="${d}" ${inkA(w)}/>`;
   const clipped = (id: string, d: string, inner: string) =>
@@ -386,6 +416,8 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
 
   // --- tail (behind)
   const drawTail = () => {
+    const prev = cur;
+    cur = LY.tail;
     push(fill(tailD, tailFill));
     if (look.pattern === 'tabby') {
       // rings across the tail
@@ -403,8 +435,9 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
       push(`<path d="${rings.join('')}" ${furA(1.6)}/>`);
     }
     push(ink(tailD));
+    cur = prev;
   };
-  if (!P.tailFront) drawTail();
+  drawTail();
 
   // --- body
   push(fill(bodyD, look.fur));
@@ -427,13 +460,15 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
   // paws: little humps
   for (const [px, py] of P.paws) {
     const pw = 5.2;
+    cur = [];
+    pawLayers.push(cur);
     const pawFill = look.pattern === 'tuxedo' ? look.accent! : look.pattern === 'siamese' ? look.accent! : look.fur;
     push(`<path d="M${f1(px - pw)} ${f1(py)}C${f1(px - pw)} ${f1(py - 7)} ${f1(px + pw)} ${f1(py - 7)} ${f1(px + pw)} ${f1(py)}Z" fill="${pawFill}" transform="${OFF}"/>`);
     push(`<path d="M${f1(px - pw)} ${f1(py)}C${f1(px - pw)} ${f1(py - 7)} ${f1(px + pw)} ${f1(py - 7)} ${f1(px + pw)} ${f1(py)}" ${inkA(1.9)}/>`);
   }
-  if (P.tailFront) drawTail();
 
   // --- neck accessories (sit under the chin)
+  cur = LY.neck;
   const chin: Pt = rotPt([h.cx, h.cy + h.ry * 0.98], h.rot, [h.cx, h.cy]);
   if (look.accessory === 'bell' || look.accessory === 'scarf') {
     const col = look.accessory === 'bell' ? '#E8566F' : '#7FB7A4';
@@ -475,6 +510,7 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
   }
 
   // face
+  const faceStart = g.length;
   const ex = h.rx * 0.4;
   const ey = hy + h.ry * 0.12;
   const L = hx - ex;
@@ -489,7 +525,10 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
           (big ? `<circle cx="${x + 1.2 * k}" cy="${ey + 1.4 * k}" r="${0.6 * k}" fill="#fff"/>` : '');
   };
   const blinkNow = opts.blink && !['happy', 'sleepy', 'love'].includes(mood);
-  if (blinkNow) {
+  if (opts.yawn) {
+    // squeezed-shut eyes
+    gp(fs(`M${L - 3.8} ${ey - 0.6}L${L + 3.2} ${ey + 0.8}L${L - 3.2} ${ey + 2.2}`, 2) + fs(`M${R + 3.8} ${ey - 0.6}L${R - 3.2} ${ey + 0.8}L${R + 3.2} ${ey + 2.2}`, 2));
+  } else if (blinkNow) {
     gp(fs(`M${L - 3.6} ${ey + 0.5}Q${L} ${ey + 2.6} ${L + 3.6} ${ey + 0.5}`) + fs(`M${R - 3.6} ${ey + 0.5}Q${R} ${ey + 2.6} ${R + 3.6} ${ey + 0.5}`));
   } else {
     switch (mood) {
@@ -540,7 +579,10 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
   const ny = hy + h.ry * 0.36;
   const mouthLine = look.pattern === 'tuxedo' ? INK : feat;
   gp(`<path d="M${hx - 1.9} ${ny - 1}H${hx + 1.9}L${hx} ${ny + 1.2}Z" fill="${PINK}" stroke="${PINK}" stroke-width="1.3" stroke-linejoin="round"/>`);
-  switch (mood) {
+  switch (opts.yawn ? 'yawn' : mood) {
+    case 'yawn':
+      gp(`<ellipse cx="${hx}" cy="${ny + 6.4}" rx="4.4" ry="5.6" fill="${INK}"/><ellipse cx="${hx}" cy="${ny + 9.6}" rx="2.8" ry="2" fill="${BLUSH}"/>`);
+      break;
     case 'happy':
     case 'love':
       gp(`<path d="M${hx - 3.6} ${ny + 2.4}Q${hx} ${ny + 8.6} ${hx + 3.6} ${ny + 2.4}Z" fill="${INK}" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><ellipse cx="${hx}" cy="${ny + 5.2}" rx="1.7" ry="1.1" fill="${BLUSH}"/>`);
@@ -557,6 +599,7 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
     default:
       gp(fs(`M${hx - 3.6} ${ny + 2.6}Q${hx - 1.8} ${ny + 4.8} ${hx} ${ny + 2.6}Q${hx + 1.8} ${ny + 4.8} ${hx + 3.6} ${ny + 2.6}`, 1.8, mouthLine));
   }
+  if (opts.blep && !opts.yawn) gp(`<path d="M${hx - 1.8} ${ny + 4}Q${hx - 1.8} ${ny + 7.6} ${hx} ${ny + 7.6}Q${hx + 1.8} ${ny + 7.6} ${hx + 1.8} ${ny + 4}Z" fill="${BLUSH}" stroke="${INK}" stroke-width="0.9"/>`);
   // blush: little hatch marks
   if (mood !== 'shocked') {
     const by = hy + h.ry * 0.38;
@@ -578,6 +621,7 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
   gp(
     `<path d="M${f1(hx - h.rx * 0.92)} ${f1(wy)}l-7 -1.6M${f1(hx - h.rx * 0.9)} ${f1(wy + 3)}l-6.4 1.4M${f1(hx + h.rx * 0.92)} ${f1(wy - 0.4)}l7.4 -2M${f1(hx + h.rx * 0.9)} ${f1(wy + 2.6)}l6.6 1" stroke="${wc}" stroke-width="1.3" stroke-linecap="round" opacity="0.8"/>`,
   );
+  const faceEnd = g.length;
   // head accessories
   if (look.accessory === 'bow') {
     const bx = hx + h.rx * 0.58;
@@ -597,9 +641,12 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
       `<g transform="translate(${f1(hx)} ${f1(hy + h.ry * 1.02)})" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"><path d="M0 0L-7 -4L-7 4Z" fill="#E8566F"/><path d="M0 0L7 -4L7 4Z" fill="#E8566F"/><circle r="1.9" fill="#C63E57"/></g>`,
     );
   }
-  push(`<g transform="rotate(${h.rot} ${h.cx} ${h.cy})">${g.join('')}</g>`);
+  const rot = (x: string[]) => `<g transform="rotate(${h.rot} ${h.cx} ${h.cy})">${x.join('')}</g>`;
+  LY.head.push(rot([...g.slice(0, faceStart), ...g.slice(faceEnd)]));
+  LY.face.push(rot(g.slice(faceStart, faceEnd)));
 
   // --- mood doodles around the cat
+  cur = LY.fx;
   const top = h.cy - h.ry * 1.4;
   switch (mood) {
     case 'happy':
@@ -637,13 +684,40 @@ export function catSvg(lookOrCoat: CatLook | string, opts: CatOptions = {}): str
       break;
   }
 
-  const bg = opts.bg ? `<circle cx="50" cy="50" r="50" fill="${opts.bg}"/>` : '';
   let vb = '0 0 100 100';
   if (opts.crop === 'head') {
-    const s = h.rx * 2.5;
-    vb = `${f1(h.cx - s / 2)} ${f1(h.cy - s * 0.56)} ${f1(s)} ${f1(s)}`;
+    const sz = h.rx * 2.5;
+    vb = `${f1(h.cx - sz / 2)} ${f1(h.cy - sz * 0.56)} ${f1(sz)} ${f1(sz)}`;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${bg}${parts.join('')}</svg>`;
+  const wrap = (x: string[]) => (x.length ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${x.join('')}</svg>` : '');
+  // raised grooming paw: a little mitten with toe beans, beside the mouth
+  const gp0 = rotPt([h.cx + h.rx * 0.32, h.cy + h.ry * 0.62], h.rot, [h.cx, h.cy]);
+  const pawCol = look.pattern === 'tuxedo' || look.pattern === 'siamese' ? look.accent! : look.fur;
+  const mitten = smooth(wobble(ellipse(gp0[0], gp0[1], 5.4, 6.4, 24), 0.35, seed('gpaw')));
+  const groomPaw = P.paws.length
+    ? wrap([
+        `<g transform="rotate(-18 ${f1(gp0[0])} ${f1(gp0[1])})">` +
+          `<path d="${mitten}" fill="${pawCol}" transform="${OFF}"/>` +
+          `<path d="${mitten}" ${inkA(1.9)}/>` +
+          `<ellipse cx="${f1(gp0[0])}" cy="${f1(gp0[1] + 1.4)}" rx="2.3" ry="1.9" fill="${PINK}"/>` +
+          [-2.6, 0, 2.6].map((dx) => `<circle cx="${f1(gp0[0] + dx)}" cy="${f1(gp0[1] - 2.6 - (dx === 0 ? 0.8 : 0))}" r="1.05" fill="${PINK}"/>`).join('') +
+          `</g>`,
+      ])
+    : '';
+  const neck = rotPt([h.cx, h.cy + h.ry * 0.85], h.rot, [h.cx, h.cy]);
+  return {
+    viewBox: vb,
+    tail: wrap(LY.tail),
+    tailFront: P.tailFront,
+    body: wrap(LY.body),
+    paws: pawLayers.map(wrap),
+    groomPaw,
+    neck: wrap(LY.neck),
+    head: wrap(LY.head),
+    face: wrap(LY.face),
+    fx: wrap(LY.fx),
+    pivot: { neck: [neck[0], neck[1]], tail: [P.tail[0][0], P.tail[0][1]], paws: P.paws.map(([x, y]) => [x, y - 3] as [number, number]), face: [h.cx, h.cy + h.ry * 0.12], groomPaw: [gp0[0], gp0[1]] },
+  };
 }
 
 /** Paper colour used behind the cats (exported for previews). */

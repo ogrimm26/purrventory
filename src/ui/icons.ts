@@ -166,3 +166,86 @@ export function fabSvg(fill: string, line: string): string {
     `</svg>`
   );
 }
+
+// ------------------------------------------------------------------ layered (animated) icons
+// Each returns separate SVGs on the same viewBox so parts can move on their own.
+
+const svg48 = (body: string, muted = false) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">${muted ? `<g opacity="0.45">${body}</g>` : body}</svg>`;
+
+export interface LayeredIcon {
+  layers: Record<string, string>;
+  /** pivots in viewBox-percent (0–100) */
+  pivots: Record<string, [number, number]>;
+}
+
+export function tabIconLayers(name: 'home' | 'search' | 'places' | 'cats', line: string, muted: boolean, blink = false): LayeredIcon {
+  const k = make(line);
+  const eye = (x: number, y: number) => (blink ? `<path d="M${x - 1.6} ${y}h3.2" stroke="${FACE_INK}" stroke-width="1.6" stroke-linecap="round"/>` : `<circle cx="${x}" cy="${y}" r="1.4" fill="${FACE_INK}"/>`);
+  switch (name) {
+    case 'home':
+      return {
+        layers: {
+          earL: svg48(k.shape('M12 22l-2-12 9 6z', '#FFD8C2'), muted),
+          earR: svg48(k.shape('M36 22l2-12-9 6z', '#FFD8C2'), muted),
+          base: svg48(k.shape('M10 41V23l14-9 14 9v18z', '#FFD8C2') + k.st('M20 41v-7a4 4 0 0 1 8 0v7'), muted),
+          eyes: svg48(eye(19.5, 26) + eye(28.5, 26), muted),
+        },
+        pivots: { earL: [30, 40], earR: [70, 40] },
+      };
+    case 'search':
+      return {
+        layers: {
+          base: svg48(k.st('M31 30l9 9', line, 4) + k.shape('M12 13l-1-8 6 4h8l6-4-1 8c2 2 3 5 3 8 0 7-6 12-13 12S7 28 7 21c0-3 2-6 5-8z', '#E4D7F0'), muted),
+          face: svg48(k.face(20, 21, 0.85).replace(/<circle[^>]*\/><circle[^>]*\/>/, blink ? `<path d="M14.9 21h3M21.1 21h3" stroke="${FACE_INK}" stroke-width="1.5" stroke-linecap="round"/>` : '$&'), muted),
+        },
+        pivots: { base: [42, 44] },
+      };
+    case 'places':
+      return {
+        layers: {
+          cat: svg48(k.shape('M13 25c0-7 4-11 11-11s11 4 11 11', '#B9BBCB') + k.shape('M15 19l-1-7 6 4M33 19l1-7-6 4', '#B9BBCB') + eye(20, 21) + eye(28, 21), muted),
+          box: svg48(k.shape('M8 25h32v17H8z', '#EFC07A') + k.shape('M8 25l-4-6h12zM40 25l4-6H32z', '#E2AC63'), muted),
+        },
+        pivots: {},
+      };
+    case 'cats': {
+      const f = '#FFB7C5';
+      return {
+        layers: {
+          pad: svg48(k.shape('M24 23c6 0 11 6 11 11 0 4-4 7-11 7s-11-3-11-7c0-5 5-11 11-11z', f), muted),
+          t1: svg48(k.shape('M11 17a4 5 0 1 1 0 10a4 5 0 1 1 0-10z', f), muted),
+          t2: svg48(k.shape('M18 7a4 5 0 1 1 0 10a4 5 0 1 1 0-10z', f), muted),
+          t3: svg48(k.shape('M30 7a4 5 0 1 1 0 10a4 5 0 1 1 0-10z', f), muted),
+          t4: svg48(k.shape('M37 17a4 5 0 1 1 0 10a4 5 0 1 1 0-10z', f), muted),
+        },
+        pivots: { pad: [50, 80], t1: [23, 46], t2: [37, 25], t3: [63, 25], t4: [77, 46] },
+      };
+    }
+  }
+}
+
+/** The add button as layers: ears (behind), head with plus nose, eyes. viewBox 0 0 64 64. */
+export function fabLayers(fill: string, line: string, blink = false): LayeredIcon {
+  const o = 'translate(1.6 1.6)';
+  const sh = (d: string, f: string, w = 3) => `<path d="${d}" fill="${f}" transform="${o}"/><path d="${d}" fill="none" stroke="${line}" stroke-width="${w}" stroke-linejoin="round"/>`;
+  const s64 = (b: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${b}</svg>`;
+  const head = 'M32 18c15 0 25 10 25 24 0 12-11 19-25 19S7 54 7 42c0-14 10-24 25-24z';
+  const eyes = blink
+    ? `<path d="M20 35.5h5M39 35.5h5" stroke="${FACE_INK}" stroke-width="2.6" stroke-linecap="round"/>`
+    : `<ellipse cx="22.5" cy="35" rx="2.4" ry="2.8" fill="${FACE_INK}"/><ellipse cx="41.5" cy="35" rx="2.4" ry="2.8" fill="${FACE_INK}"/><circle cx="21.7" cy="34" r="0.9" fill="#fff"/><circle cx="40.7" cy="34" r="0.9" fill="#fff"/>`;
+  return {
+    layers: {
+      earL: s64(sh('M9 32L8 8l17 12z', fill) + `<path d="M13 24l-1-9 7 5z" fill="#F59AB0"/>`),
+      earR: s64(sh('M55 32l1-24-17 12z', fill) + `<path d="M51 24l1-9-7 5z" fill="#F59AB0"/>`),
+      head: s64(
+        sh(head, fill) +
+          `<path d="M32 40v13M25.5 46.5h13" stroke="${FACE_INK}" stroke-width="4.2" stroke-linecap="round"/>` +
+          `<path d="M12 46l-8-2M12 50l-7 2M52 46l8-2M52 50l7 2" stroke="${line}" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>` +
+          `<ellipse cx="15.5" cy="43" rx="3" ry="1.8" fill="#FF8FA3" opacity="0.7"/><ellipse cx="48.5" cy="43" rx="3" ry="1.8" fill="#FF8FA3" opacity="0.7"/>`,
+      ),
+      eyes: s64(eyes),
+    },
+    pivots: { earL: [25, 45], earR: [75, 45] },
+  };
+}

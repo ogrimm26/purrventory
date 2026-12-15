@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Platform, View } from 'react-native';
+import { Animated, Platform, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { SvgXml } from 'react-native-svg';
 import { listActive, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { moodFor, worst } from '@/domain/expiry';
 import { STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
-import { Card, Chip, ChipRow, Empty, Screen, SectionTitle, Squish, StockRowCard, T } from '@/ui/components';
+import { Card, Chip, ChipRow, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
 import { AnimatedCat } from '@/ui/AnimatedCat';
 import { openItemSheet } from '@/ui/overlay';
-import { fabSvg, type IconName } from '@/ui/icons';
+import type { IconName } from '@/ui/icons';
+import { CatFab } from '@/ui/animatedIcons';
 import { useMe } from '@/ui/useMe';
 import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
@@ -128,7 +128,7 @@ export default function Home() {
           </T>
         ) : null}
       </Screen>
-      <Fab onPress={() => router.push('/add')} />
+      <CatFab onPress={() => router.push('/add')} />
     </View>
   );
 }
@@ -150,40 +150,5 @@ function Stat({ n, label, color }: { n: number; label: string; color: string }) 
         {label}
       </T>
     </View>
-  );
-}
-
-/** Cat-head add button: pops in, then gives a little wiggle every so often. */
-function Fab({ onPress }: { onPress: () => void }) {
-  useTheme();
-  const [v] = useState(() => new Animated.Value(0));
-  const [w] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    Animated.spring(v, { toValue: 1, friction: 4, tension: 80, useNativeDriver: NATIVE }).start();
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(5200),
-        Animated.timing(w, { toValue: 1, duration: 90, easing: Easing.linear, useNativeDriver: NATIVE }),
-        Animated.timing(w, { toValue: -1, duration: 140, easing: Easing.linear, useNativeDriver: NATIVE }),
-        Animated.timing(w, { toValue: 0.6, duration: 120, easing: Easing.linear, useNativeDriver: NATIVE }),
-        Animated.timing(w, { toValue: 0, duration: 110, easing: Easing.linear, useNativeDriver: NATIVE }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [v, w]);
-  return (
-    <Animated.View
-      style={{
-        position: 'absolute',
-        right: 18,
-        bottom: 20,
-        transform: [{ scale: v }, { rotate: w.interpolate({ inputRange: [-1, 1], outputRange: ['-10deg', '10deg'] }) }],
-      }}
-    >
-      <Squish onPress={onPress} sfx="open" accessibilityLabel="Add item" scaleTo={0.85}>
-        <SvgXml xml={fabSvg(C.peachDeep, C.catLine)} width={78} height={78} />
-      </Squish>
-    </Animated.View>
   );
 }

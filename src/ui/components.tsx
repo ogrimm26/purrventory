@@ -24,6 +24,8 @@ import { C, F, R, freshStyle } from './theme';
 import { useTheme } from './settings';
 import { fx } from './feedback';
 import { iconSvg, type IconName } from './icons';
+import { matchFoodIcon } from '@/domain/foodMatch';
+import { FOOD_ICON_BODIES, FOOD_ICON_SIZE } from './foodIcons.generated';
 import { AnimatedCat } from './AnimatedCat';
 
 const NATIVE = Platform.OS !== 'web';
@@ -45,6 +47,23 @@ export const Icon = memo(function Icon({ name, size = 28, muted }: { name: IconN
   const scheme = useTheme();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const xml = useMemo(() => iconSvg(name, C.catLine, muted), [name, muted, scheme]);
+  return <SvgXml xml={xml} width={size} height={size} />;
+});
+
+/**
+ * The icon for a specific item: an OpenMoji food icon matched from its name
+ * (outlines recoloured to our ink), else our hand-drawn category icon.
+ */
+export const ItemIcon = memo(function ItemIcon({ name, category, size = 36, muted }: { name: string; category: string; size?: number; muted?: boolean }) {
+  const scheme = useTheme();
+  const match = matchFoodIcon(name);
+  const xml = useMemo(() => {
+    if (!match) return null;
+    const body = FOOD_ICON_BODIES[match].replace(/#000000|#000(?![0-9a-f])/gi, C.catLine);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FOOD_ICON_SIZE} ${FOOD_ICON_SIZE}"><g opacity="${muted ? 0.45 : 1}">${body}</g></svg>`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [match, muted, scheme]);
+  if (!xml) return <Icon name={categoryById(category).id as IconName} size={size} muted={muted} />;
   return <SvgXml xml={xml} width={size} height={size} />;
 });
 
@@ -330,7 +349,6 @@ export function Appear({ children, index = 0, style }: { children: ReactNode; in
 export function StockRowCard({ item, index = 0, onLongPress }: { item: StockView; index?: number; onLongPress?: (item: StockView) => void }) {
   useTheme();
   const router = useRouter();
-  const cat = categoryById(item.category);
   const level = item.level === 'full' ? null : item.level === 'out' ? 'almost gone' : item.level;
   return (
     <Appear index={index}>
@@ -340,7 +358,7 @@ export function StockRowCard({ item, index = 0, onLongPress }: { item: StockView
         style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}
       >
         <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={cat.id as IconName} size={36} />
+          <ItemIcon name={item.name} category={item.category} size={38} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <T weight="bold" size={16} numberOfLines={1}>

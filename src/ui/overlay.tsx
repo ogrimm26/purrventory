@@ -4,11 +4,10 @@ import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import type { Mood } from '@/cats/catSvg';
 import { act, type StockView } from '@/db/repo';
-import { categoryById } from '@/domain/categories';
 import { C, R } from './theme';
 import { useTheme } from './settings';
 import { fx } from './feedback';
-import { Button, CatFace, FreshBadge, Icon, T } from './components';
+import { Button, CatFace, FreshBadge, Icon, ItemIcon, T } from './components';
 import type { IconName } from './icons';
 import { useMe } from './useMe';
 
@@ -203,7 +202,6 @@ function ItemSheet() {
 
   if (!item) return null;
   const who = me?.id ?? null;
-  const cat = categoryById(item.category);
   const doIt = (fn: () => Promise<void>, after: () => void) => close(() => fn().then(after));
   const row = (icon: IconName, label: string, on: () => void, tint?: string) => (
     <Button key={label} label={label} icon={icon} onPress={on} variant="ghost" color={tint} style={{ justifyContent: 'flex-start' }} sfx="none" />
@@ -233,7 +231,7 @@ function ItemSheet() {
       >
         <View style={{ alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: C.line, marginBottom: 4 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-          <Icon name={cat.id as IconName} size={40} />
+          <ItemIcon name={item.name} category={item.category} size={42} />
           <View style={{ flex: 1 }}>
             <T weight="bold" size={18} numberOfLines={1}>
               {item.name}

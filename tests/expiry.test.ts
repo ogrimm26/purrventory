@@ -166,3 +166,44 @@ test('reminder planning: long lists are summarised', () => {
 test('hourLabel', () => {
   assert.deepEqual([7, 12, 0, 19, 22].map(hourLabel), ['7 am', '12 pm', '12 am', '7 pm', '10 pm']);
 });
+
+import { matchFoodIcon, FOOD_KEYWORDS } from '../src/domain/foodMatch.ts';
+
+test('food icon matching: English, Hindi, longest keyword wins', () => {
+  const cases: [string, string | null][] = [
+    ['Amul butter 500 g', 'butter'],
+    ['Paneer', 'cheese-wedge'],
+    ['Pyaaz', 'onion'],
+    ['Red onions', 'onion'],
+    ['Mango pickle', 'pickle'],
+    ['Coconut milk', 'coconut'],
+    ['Butter chicken', 'poultry-leg'],
+    ['Peanut butter', 'peanuts'],
+    ['Dosa batter', 'bowl-with-spoon'],
+    ['Dosa', 'flatbread'],
+    ['Toor dal', 'beans'],
+    ['Dal chawal', 'curry-rice'],
+    ['Basmati rice', 'cooked-rice'],
+    ['Green chillies', 'hot-pepper'],
+    ['Shimla mirch', 'bell-pepper'],
+    ['Dhaniya', 'leafy-green'],
+    ['Eggs', 'egg'],
+    ['Leftovers', 'pot-of-food'],
+    ['Ice cream', 'ice-cream'],
+    ['Masala chai', 'hot-beverage'],
+    ['Garam masala', null], // a spice: falls back to the category icon
+    ['Chana masala', 'pot-of-food'],
+    ['Something odd', null],
+    ['', null],
+  ];
+  for (const [name, want] of cases) assert.equal(matchFoodIcon(name), want, name);
+});
+
+test('food keywords are unique across icons', () => {
+  const seen = new Map<string, string>();
+  for (const [icon, kws] of Object.entries(FOOD_KEYWORDS))
+    for (const k of new Set(kws)) {
+      assert.ok(!seen.has(k) || seen.get(k) === icon, `"${k}" maps to both ${seen.get(k)} and ${icon}`);
+      seen.set(k, icon);
+    }
+});

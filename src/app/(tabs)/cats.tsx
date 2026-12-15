@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { setSetting, upsertMember, type Member } from '@/db/repo';
 import { COATS } from '@/cats/catSvg';
@@ -175,6 +175,25 @@ export default function Cats() {
             />
           </>
         ) : null}
+      </Card>
+
+      <SectionTitle icon="paw">About</SectionTitle>
+      <Card style={{ gap: 6 }}>
+        <T size={14}>Purrventory: made with love for one kitchen and two cats.</T>
+        <T size={13} color={C.inkSoft}>
+          Cat art, category icons and sounds are original to this app.
+        </T>
+        <T size={13} color={C.inkSoft}>
+          Food icons by{' '}
+          <T size={13} color={C.peachDeep} weight="medium" onPress={() => Linking.openURL('https://openmoji.org')}>
+            OpenMoji
+          </T>
+          , the open-source emoji and icon project. License:{' '}
+          <T size={13} color={C.peachDeep} weight="medium" onPress={() => Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/')}>
+            CC BY-SA 4.0
+          </T>
+          . Outline colours adapted.
+        </T>
       </Card>
 
       <SectionTitle icon="clock">Coming soon</SectionTitle>
