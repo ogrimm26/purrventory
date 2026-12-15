@@ -3,9 +3,10 @@ import { Redirect, Tabs } from 'expo-router';
 import { useMe } from '@/ui/useMe';
 import { C, F } from '@/ui/theme';
 
-const icon = (emoji: string) => ({ focused }: { focused: boolean }) => (
-  <Text style={{ fontSize: focused ? 24 : 21, opacity: focused ? 1 : 0.6 }}>{emoji}</Text>
-);
+const icon = (emoji: string) =>
+  function TabIcon({ focused }: { focused: boolean }) {
+    return <Text style={{ fontSize: focused ? 24 : 21, opacity: focused ? 1 : 0.6 }}>{emoji}</Text>;
+  };
 
 export default function TabsLayout() {
   const { data: me, loading } = useMe();

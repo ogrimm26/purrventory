@@ -68,7 +68,7 @@ export default function AddScreen() {
   const { data: me } = useMe();
   const { data: locs } = useDbQuery(listLocations, [], [] as Location[]);
   const [f, setF] = useState<Form>(blank(params.name ?? ''));
-  const [touched, setTouched] = useState({ location: false, openLife: false });
+  const [touched, setTouched] = useState({ openLife: false });
   const [nameFocused, setNameFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editingId = params.id;
@@ -93,17 +93,13 @@ export default function AddScreen() {
         openLife: s.open_life_days != null ? String(s.open_life_days) : '',
         note: s.note ?? '',
       });
-      setTouched({ location: true, openLife: true });
+      setTouched({ openLife: true });
     });
   }, [db, editingId]);
 
-  // Default location: first spot matching the category's storage.
-  useEffect(() => {
-    if (touched.location || locs.length === 0) return;
-    const want = categoryById(f.category).storage;
-    const match = locs.find((l) => l.storage === want) ?? locs[0];
-    setF((x) => ({ ...x, locationId: match.id }));
-  }, [f.category, locs, touched.location]);
+  // Until a spot is picked, default to the first one matching the category's storage.
+  const want = categoryById(f.category).storage;
+  const locationId = f.locationId ?? (locs.find((l) => l.storage === want) ?? locs[0])?.id ?? null;
 
   const { data: suggestions } = useDbQuery((d) => suggestNames(d, f.name), [f.name], [] as NameSuggestion[]);
   const { data: dupes } = useDbQuery((d) => findSameName(d, f.name, editingId), [f.name, editingId], [] as StockView[]);
@@ -125,7 +121,7 @@ export default function AddScreen() {
       locationId: s.location_id ?? f.locationId,
       openLife: s.open_life_days != null ? String(s.open_life_days) : f.openLife,
     });
-    setTouched({ location: !!s.location_id, openLife: s.open_life_days != null });
+    setTouched({ openLife: s.open_life_days != null });
     setNameFocused(false);
   };
 
@@ -157,7 +153,7 @@ export default function AddScreen() {
       expires_on: expires,
       opened_on: openedOn,
       open_life_days: openLife,
-      location_id: f.locationId,
+      location_id: locationId,
       note: f.note.trim() || null,
       added_by: me?.id ?? null,
     };
@@ -224,12 +220,9 @@ export default function AddScreen() {
           <Chip
             key={l.id}
             label={l.parent_id ? l.path : l.name}
-            selected={f.locationId === l.id}
+            selected={locationId === l.id}
             color={C.lavender}
-            onPress={() => {
-              set({ locationId: l.id });
-              setTouched((x) => ({ ...x, location: true }));
-            }}
+            onPress={() => set({ locationId: l.id })}
           />
         ))}
       </ChipRow>
@@ -290,7 +283,7 @@ export default function AddScreen() {
         value={f.openLife}
         onChangeText={(openLife) => {
           set({ openLife });
-          setTouched((x) => ({ ...x, openLife: true }));
+          setTouched({ openLife: true });
         }}
         hint="A rough default is filled in from the category — check the pack and adjust."
         style={{ width: 120, marginTop: 6 }}

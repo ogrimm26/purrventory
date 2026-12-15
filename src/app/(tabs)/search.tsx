@@ -45,7 +45,7 @@ export default function Search() {
         <Card style={{ backgroundColor: C.butter, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <CatFace coat="calico" mood="smug" size={48} />
           <T weight="bold" style={{ flex: 1 }}>
-            We already have {active.length === 1 ? 'one' : active.length}! Maybe don't buy more.
+            We already have {active.length === 1 ? 'one' : active.length}! Maybe don’t buy more.
           </T>
         </Card>
       ) : null}

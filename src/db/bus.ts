@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 
 /**
@@ -27,17 +27,18 @@ export function useDbQuery<T>(fn: (db: SQLiteDatabase) => Promise<T>, deps: unkn
   const v = useDbVersion();
   const [data, setData] = useState<T>(initial);
   const [loading, setLoading] = useState(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const run = useCallback(fn, deps);
+  // Re-run when the db changes, any write happens, or the caller's deps change.
+  const key = JSON.stringify(deps);
   useEffect(() => {
     let alive = true;
-    run(db)
+    fn(db)
       .then((r) => alive && setData(r))
       .catch((e) => console.warn('[db]', e))
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
-  }, [db, run, v]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, v, key]);
   return { data, loading };
 }

@@ -1,7 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
-import type { Kind, IsoDate } from '@/domain/expiry';
-import { daysLeft, freshnessOf, today, type Freshness } from '@/domain/expiry';
+import { daysLeft, freshnessOf, today, type Freshness, type IsoDate, type Kind } from '@/domain/expiry';
 import type { Level, Storage } from '@/domain/categories';
 import { bump } from './bus';
 
