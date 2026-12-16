@@ -17,11 +17,11 @@ export type IconName =
 
 const FACE_INK = '#3B2A2C';
 const BLUSH = '#FF8FA3';
-const OFF = 'translate(1.4 1.2)';
+const OFF = 'translate(0 0)'; // clean flat style: colour sits exactly inside the line
 
 function make(line: string) {
   const shape = (d: string, fill: string) =>
-    `<path d="${d}" fill="${fill}" transform="${OFF}"/><path d="${d}" fill="none" stroke="${line}" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>`;
+    `<path d="${d}" fill="${fill}" transform="${OFF}"/><path d="${d}" fill="none" stroke="${line}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`;
   const fillOnly = (d: string, fill: string) => `<path d="${d}" fill="${fill}" transform="${OFF}"/>`;
   // Inner details sit on light fills, so they default to dark ink in both themes;
   // lines drawn over the background pass `line` explicitly.
@@ -172,15 +172,15 @@ export const ICON_NAMES = Object.keys(BODIES) as IconName[];
 
 /** The add button: a cat head with a plus nose. viewBox 0 0 64 64. */
 export function fabSvg(fill: string, line: string): string {
-  const o = 'translate(1.6 1.6)';
+  const o = 'translate(0 0)';
   const head = 'M10 30l-2-20 14 9c3-1 7-2 10-2s7 1 10 2l14-9-2 20c2 4 3 8 3 12 0 12-11 19-25 19S7 54 7 42c0-4 1-8 3-12z';
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">` +
     `<path d="${head}" fill="${fill}" transform="${o}"/>` +
-    `<path d="${head}" fill="none" stroke="${line}" stroke-width="3" stroke-linejoin="round"/>` +
+    `<path d="${head}" fill="none" stroke="${line}" stroke-width="2" stroke-linejoin="round"/>` +
     `<path d="M14 18l-1-5 6 4M50 18l1-5-6 4" fill="#F59AB0"/>` +
     `<path d="M32 33v16M24 41h16" stroke="${FACE_INK}" stroke-width="4.4" stroke-linecap="round"/>` +
-    `<path d="M14 45l-9-2M14 49l-8 2M50 45l9-2M50 49l8 2" stroke="${line}" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>` +
+    `<path d="M14 45l-9-2M14 49l-8 2M50 45l9-2M50 49l8 2" stroke="${line}" stroke-width="0.9" stroke-linecap="round" opacity="0.6"/>` +
     `</svg>`
   );
 }
@@ -245,8 +245,8 @@ export function tabIconLayers(name: 'home' | 'search' | 'places' | 'cats', line:
 
 /** The add button as layers: ears (behind), head with plus nose, eyes. viewBox 0 0 64 64. */
 export function fabLayers(fill: string, line: string, blink = false): LayeredIcon {
-  const o = 'translate(1.6 1.6)';
-  const sh = (d: string, f: string, w = 3) => `<path d="${d}" fill="${f}" transform="${o}"/><path d="${d}" fill="none" stroke="${line}" stroke-width="${w}" stroke-linejoin="round"/>`;
+  const o = 'translate(0 0)';
+  const sh = (d: string, f: string, w = 2) => `<path d="${d}" fill="${f}" transform="${o}"/><path d="${d}" fill="none" stroke="${line}" stroke-width="${w}" stroke-linejoin="round"/>`;
   const s64 = (b: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${b}</svg>`;
   const head = 'M32 18c15 0 25 10 25 24 0 12-11 19-25 19S7 54 7 42c0-14 10-24 25-24z';
   const eyes = blink
@@ -259,7 +259,7 @@ export function fabLayers(fill: string, line: string, blink = false): LayeredIco
       head: s64(
         sh(head, fill) +
           `<path d="M32 40v13M25.5 46.5h13" stroke="${FACE_INK}" stroke-width="4.2" stroke-linecap="round"/>` +
-          `<path d="M12 46l-8-2M12 50l-7 2M52 46l8-2M52 50l7 2" stroke="${line}" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>` +
+          `<path d="M12 46l-8-2M12 50l-7 2M52 46l8-2M52 50l7 2" stroke="${line}" stroke-width="0.9" stroke-linecap="round" opacity="0.6"/>` +
           `<ellipse cx="15.5" cy="43" rx="3" ry="1.8" fill="#FF8FA3" opacity="0.7"/><ellipse cx="48.5" cy="43" rx="3" ry="1.8" fill="#FF8FA3" opacity="0.7"/>`,
       ),
       eyes: s64(eyes),
