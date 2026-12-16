@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, View } from 'react-native';
+import { AccessibilityInfo, Animated, Dimensions, Easing, Image, Platform, Pressable, View } from 'react-native';
 import type { Mood } from '@/cats/catSvg';
 import { SPRITES, SPRITE_SRC, type CoatId, type SpriteName } from '@/cats/sprites';
 import { fx } from './feedback';
@@ -56,6 +56,7 @@ export function Sprite({
   flip,
   playing = true,
   speed = 1,
+  frame: fixed,
   onEnd,
 }: {
   name: SpriteName;
@@ -64,6 +65,8 @@ export function Sprite({
   flip?: boolean;
   playing?: boolean;
   speed?: number;
+  /** Hold this frame (no playback). */
+  frame?: number;
   onEnd?: () => void;
 }) {
   const s = SPRITES[name];
@@ -74,12 +77,12 @@ export function Sprite({
   useEffect(() => {
     end.current = onEnd;
   });
-  const still = reduce || !playing;
+  const still = reduce || !playing || fixed !== undefined;
 
   useEffect(() => {
     if (s.frames < 2) return;
     if (still) {
-      if (!s.loop) end.current?.();
+      if (!s.loop && fixed === undefined) end.current?.();
       return;
     }
     let f = 0;
@@ -94,10 +97,10 @@ export function Sprite({
     };
     step();
     return () => clearTimeout(t);
-  }, [name, s, still, speed]);
+  }, [name, s, still, speed, fixed]);
 
   // still: a loop rests on its first frame, a one-off on its last
-  const frame = still ? (s.loop ? 0 : s.frames - 1) : at.name === name ? at.f : 0;
+  const frame = fixed !== undefined ? fixed : still ? (s.loop ? 0 : s.frames - 1) : at.name === name ? at.f : 0;
   // `height` is the drawing's box; the frame's soft margin spills outside it
   const k = height / (s.h - 2 * s.pad);
   const w = s.w * k;
@@ -185,6 +188,11 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
   const [rigOn, setRigOn] = useState<'rig' | 'rig_sleep' | null>(isRig(r0) ? r0 : null);
   const [mix] = useState(() => new Animated.Value(isRig(r0) ? 0 : 1)); // 0 = rig, 1 = sprite
   const busy = useRef(false);
+  const box = useRef<{ measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
+  const [leapF, setLeapF] = useState<number | null>(null); // a frame of the jump strip while leaping
+  const [leapMix] = useState(() => new Animated.Value(0)); // 1 = the leap's frames are showing
+  const jumpH = (height * boxH('jump')) / TALLEST;
+  const notLeap = leapMix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const lastPet = useRef(0);
   const ended = useRef<(() => void) | null>(null);
   // whole-body motion for hops and leaps (from the feet: scale and turn about the bottom centre)
@@ -200,7 +208,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
 
   useEffect(() => {
     const rest = REST[mood];
-    warm(c, [...(isRig(rest) ? [] : [rest]), ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : [])]);
+    warm(c, ['jump', ...(isRig(rest) ? [] : [rest]), ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : [])]);
   }, [c, mood]);
 
   const show = (p: Rest) =>
@@ -238,40 +246,99 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     await run(springBack());
     await swap;
   };
-  /** Tapped: crouch, leap off to one side in an arc and out of sight, then leap back in from the other side and land. */
+  /**
+   * Tapped: the cat leaps away like a cat, drawn frame by frame from the jump
+   * strip (0 sitting, 1 take-off with legs tucked, 2 stretched out in the air,
+   * 3 landing crouch with eyes shut, 4 crouch, 5 sitting). It turns to face
+   * where it's going, wiggles its bottom, springs off the screen in an arc with
+   * its nose following the arc, then leaps back in from the left and lands.
+   */
   const leapAway = async () => {
     if (reduce) return;
     const h = height;
-    const dir = Math.random() < 0.5 ? 1 : -1;
-    const D = 2.2 * h;
+    const sw = Dimensions.get('window').width;
+    // where the cat is on screen, so it leaves and enters exactly at the edges
+    const at = await new Promise<{ x: number; w: number }>((r) => {
+      const v = box.current;
+      if (!v) return r({ x: sw / 2 - h / 2, w: h });
+      v.measureInWindow((x, _y, w) => r({ x, w }));
+    });
+    const jw = (jumpH * boxW('jump')) / boxH('jump');
+    const dir = Math.random() < 0.5 ? 1 : -1; // which way it leaves
+    const out = dir > 0 ? sw - at.x + jw * 0.3 : -(at.x + at.w + jw * 0.3);
+    const enter = -(at.x + at.w + jw * 0.3); // always comes back from the left, facing the way it sits
+    const rotDeg = (d: number) => dir * d; // nose up is negative when facing right
     fx.mrrp();
-    await run(squash(1.1, 0.84, 160));
+    // 1. crouch (and, to go left, turn round as it crouches)
+    setLeapF(4);
     await run(
       Animated.parallel([
-        tw(mo.x, dir * D, 520, Easing.in(Easing.sin)),
-        Animated.sequence([tw(mo.y, -0.6 * h, 260, Easing.out(Easing.quad)), tw(mo.y, -0.1 * h, 260, Easing.in(Easing.quad))]),
-        tw(mo.rot, dir * 16, 520),
-        squash(0.9, 1.12, 200),
-        Animated.sequence([Animated.delay(300), tw(mo.op, 0, 220, Easing.in(Easing.quad))]),
+        tw(leapMix, 1, 110),
+        squash(1.05, 0.92, 200),
+        ...(dir < 0 ? [tw(mo.spin, 0.5, 240, Easing.inOut(Easing.cubic))] : []),
       ]),
     );
-    // out of sight for a moment, then back from the other side
-    await new Promise((r) => setTimeout(r, 420));
-    mo.x.setValue(-dir * D);
-    mo.y.setValue(-0.45 * h);
-    mo.rot.setValue(dir * 14);
+    // 2. the bottom wiggle before a pounce
+    await run(
+      Animated.sequence([
+        tw(mo.x, dir * -0.025 * h, 70),
+        tw(mo.x, dir * 0.02 * h, 80),
+        tw(mo.x, dir * -0.02 * h, 80),
+        tw(mo.x, 0, 70),
+      ]),
+    );
+    await run(squash(1.1, 0.84, 110));
+    // 3. take-off: legs tucked, rising
+    setLeapF(1);
     await run(
       Animated.parallel([
-        tw(mo.x, 0, 560, Easing.out(Easing.sin)),
-        Animated.sequence([tw(mo.y, -0.65 * h, 200, Easing.out(Easing.quad)), tw(mo.y, 0, 360, Easing.in(Easing.quad))]),
-        tw(mo.rot, 0, 560),
-        tw(mo.op, 1, 220, Easing.out(Easing.quad)),
-        squash(1, 1, 300),
+        tw(mo.y, -0.3 * h, 130, Easing.out(Easing.quad)),
+        tw(mo.x, dir * 0.15 * h, 130, Easing.linear),
+        squash(0.95, 1.08, 130),
+        tw(mo.rot, rotDeg(-10), 130),
       ]),
     );
+    // 4. stretched out, along an arc and off the screen; the nose follows the arc
+    setLeapF(2);
+    const T = 460;
+    await run(
+      Animated.parallel([
+        tw(mo.x, out, T, Easing.linear),
+        Animated.sequence([tw(mo.y, -0.55 * h, T * 0.4, Easing.out(Easing.quad)), tw(mo.y, -0.05 * h, T * 0.6, Easing.in(Easing.quad))]),
+        Animated.sequence([tw(mo.rot, rotDeg(-4), T * 0.4), tw(mo.rot, rotDeg(14), T * 0.6)]),
+        squash(1, 1, 160),
+      ]),
+    );
+    // gone for a moment
+    mo.op.setValue(0);
+    await new Promise((r) => setTimeout(r, 350));
+    // 5. back in from the left, already in the air
+    mo.spin.setValue(0);
+    mo.x.setValue(enter);
+    mo.y.setValue(-0.35 * h);
+    mo.rot.setValue(-8);
+    mo.op.setValue(1);
+    const U = 520;
+    await run(
+      Animated.parallel([
+        tw(mo.x, 0, U, Easing.out(Easing.quad)),
+        Animated.sequence([tw(mo.y, -0.6 * h, U * 0.4, Easing.out(Easing.quad)), tw(mo.y, 0, U * 0.6, Easing.in(Easing.quad))]),
+        Animated.sequence([tw(mo.rot, -2, U * 0.4), tw(mo.rot, 10, U * 0.6)]),
+      ]),
+    );
+    // 6. landing: absorb in a crouch (eyes shut), settle, sit up
     fx.pet('bonk');
+    setLeapF(3);
+    mo.rot.setValue(0);
     await run(squash(1.12, 0.84, 90));
-    await run(springBack());
+    await run(Animated.parallel([squash(1.03, 0.95, 160)]));
+    setLeapF(4);
+    await new Promise((r) => setTimeout(r, 140));
+    setLeapF(5);
+    // sitting up: a small rebound, then hand over to the living cat
+    await run(Animated.sequence([squash(0.97, 1.04, 120), squash(1, 1, 140)]));
+    await run(tw(leapMix, 0, 150));
+    setLeapF(null);
   };
 
   /** Play a one-off animation to its end (or hold a single pose for `ms`). */
@@ -355,6 +422,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
   return (
     <Pressable onPress={pet} disabled={noPet} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? 'The cat' : 'Pet the cat'}>
       <Animated.View
+        ref={box as never}
         style={{
           height,
           minWidth: height,
@@ -374,7 +442,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
         }}
       >
         {rigOn ? (
-          <Animated.View style={{ position: 'absolute', bottom: 0, opacity: mix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
+          <Animated.View style={{ position: 'absolute', bottom: 0, opacity: Animated.multiply(mix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), notLeap) }}>
             <RigCat
               key={rigOn}
               rig={RIG_OF[rigOn].rig}
@@ -387,8 +455,13 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
           </Animated.View>
         ) : null}
         {shown ? (
-          <Animated.View style={{ opacity: mix }}>
+          <Animated.View style={{ opacity: Animated.multiply(mix, notLeap) }}>
             <Sprite name={shown} coat={c} height={spriteH} onEnd={() => ended.current?.()} />
+          </Animated.View>
+        ) : null}
+        {leapF !== null ? (
+          <Animated.View pointerEvents="none" style={{ position: 'absolute', bottom: 0, opacity: leapMix }}>
+            <Sprite name="jump" coat={c} height={jumpH} frame={leapF} />
           </Animated.View>
         ) : null}
       </Animated.View>
