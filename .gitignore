@@ -45,7 +45,8 @@ yarn-error.*
 /android
 
 # local tool settings
-.claude/
+.claude/*
+!.claude/agents/
 __pycache__/
 
 dist-preview/
