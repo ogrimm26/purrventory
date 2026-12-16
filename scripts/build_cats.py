@@ -31,6 +31,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CUT, UP = os.path.join(ROOT, 'art/cut'), os.path.join(ROOT, 'art/up')
 OUT, INDEX = os.path.join(ROOT, 'assets/cats'), os.path.join(ROOT, 'src/cats/sprites.ts')
 K = 3  # art/up is 3x art/cut
+UPPAD = 18  # art/up's margin around each cut sprite (upscale_cats.py)
 SCALE = 0.8  # final size, relative to art/up: a sitting cat ends up about 250 px tall
 
 # name: frames (sheet sprite indices), per-frame milliseconds, loop?, anchor
@@ -96,7 +97,7 @@ def main():
         key = (i, coat)
         if key not in up:
             src = cv2.imread(os.path.join(UP, f'{i:02d}.png'), cv2.IMREAD_UNCHANGED)
-            up[key] = recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i))
+            up[key] = recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i), UPPAD)
         return up[key]
 
     meta = {}
@@ -104,7 +105,7 @@ def main():
         os.makedirs(os.path.join(OUT, coat), exist_ok=True)
         for name, a in A.items():
             offs, W, H = layout(a['frames'], a['anchor'])
-            fw, fh = int(np.ceil(W * K)), int(np.ceil(H * K))
+            fw, fh = int(np.ceil(W * K)) + 2 * UPPAD, int(np.ceil(H * K)) + 2 * UPPAD
             strip = np.zeros((fh, fw * len(a['frames']), 4), np.uint8)
             for j, (i, (ox, oy)) in enumerate(zip(a['frames'], offs)):
                 f = frame(i, coat)
@@ -125,7 +126,7 @@ def main():
             al = np.clip(pm[..., 3:4], 1e-3, 255)
             small = np.dstack([np.clip(pm[..., :3] * 255 / al, 0, 255), pm[..., 3]]).astype(np.uint8)
             quantised_png(small, os.path.join(OUT, coat, f'{name}.png'))
-            meta[name] = dict(frames=len(a['frames']), w=ow, h=oh, ms=a['ms'], loop=a['loop'])
+            meta[name] = dict(frames=len(a['frames']), w=ow, h=oh, pad=round(UPPAD * SCALE), ms=a['ms'], loop=a['loop'])
         print(coat, flush=True)
         up.clear()
 
@@ -135,11 +136,12 @@ def main():
              f"export type SpriteName = {' | '.join(repr(n) for n in names)};",
              f"export type CoatId = {' | '.join(repr(c) for c in COATS)};",
              '/** One animation: `frames` frames of w×h px side by side; `ms` per frame; `loop` or play once. */',
-             'export interface SpriteInfo { frames: number; w: number; h: number; ms: number[]; loop: boolean }',
+             '/** `pad`: transparent margin (px) around each frame, for soft edges; layout uses the box inside it. */',
+             'export interface SpriteInfo { frames: number; w: number; h: number; pad: number; ms: number[]; loop: boolean }',
              'export const SPRITES: Record<SpriteName, SpriteInfo> = {']
     for n in names:
         m = meta[n]
-        lines.append(f"  {n}: {{ frames: {m['frames']}, w: {m['w']}, h: {m['h']}, ms: {json.dumps(m['ms'])}, loop: {str(m['loop']).lower()} }},")
+        lines.append(f"  {n}: {{ frames: {m['frames']}, w: {m['w']}, h: {m['h']}, pad: {m['pad']}, ms: {json.dumps(m['ms'])}, loop: {str(m['loop']).lower()} }},")
     lines += ['};',
               'export const SPRITE_SRC: Record<CoatId, Record<SpriteName, number>> = {']
     for c in COATS:

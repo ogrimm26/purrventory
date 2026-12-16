@@ -1,0 +1,129 @@
+import { useEffect, useMemo } from 'react';
+import { Canvas, Group, ImageShader, Path, Skia, useImage, Vertices, type SkPoint } from '@shopify/react-native-skia';
+import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
+import { boneMatrices, skin } from '@/cats/rig';
+import { createCat, stepCat, stepWalk, type CatState, type Temper } from '@/cats/behaviour';
+import { RIG_LID, RIG_SRC, RIGS, type RigName } from '@/cats/rigs';
+
+/**
+ * A cat drawn as a bendable mesh at the display's frame rate: the drawing is
+ * the texture, the bones move it (behaviour.ts), and eyelids are painted over
+ * the eyes in the head's frame so blinks close smoothly. Lays out as the
+ * drawing's own box (without the texture's transparent margin), `height` tall.
+ */
+export default function RigCatImpl({
+  rig: name = 'sit',
+  coat = 'ginger',
+  height,
+  temper = 'calm',
+  seed = 1,
+}: {
+  rig?: RigName;
+  coat?: string;
+  /** the drawing's height (without the texture's margin) */
+  height: number;
+  temper?: Temper;
+  seed?: number;
+}) {
+  const walking = name === 'walk';
+  const rig = RIGS[name];
+  const image = useImage((RIG_SRC[coat] ?? RIG_SRC.ginger)[name]);
+  const skinImg = useImage((RIG_LID[coat] ?? RIG_LID.ginger)[name]);
+  const k = height / (rig.h - 2 * rig.pad);
+  const W = rig.w * k;
+  const H = rig.h * k;
+
+  const textures = useMemo(() => {
+    const t: SkPoint[] = [];
+    for (let i = 0; i < rig.pos.length; i += 2) t.push({ x: rig.pos[i], y: rig.pos[i + 1] });
+    return t;
+  }, [rig]);
+  const rest = useMemo(() => textures.map((p) => ({ x: p.x * k, y: p.y * k })), [textures, k]);
+
+  const temperSv = useSharedValue<Temper>(temper);
+  useEffect(() => {
+    temperSv.set(temper);
+  }, [temper, temperSv]);
+  const state = useSharedValue<CatState | null>(null);
+  const verts = useSharedValue<SkPoint[]>(rest);
+  const lid = useSharedValue(0);
+  const head = useSharedValue<number[]>([1, 0, 0, 1, 0, 0]);
+
+  useFrameCallback((f) => {
+    'worklet';
+    let s = state.value;
+    if (!s) {
+      s = createCat(rig, seed);
+      state.value = s;
+    }
+    const dt = (f.timeSincePreviousFrame ?? 16) / 1000;
+    if (walking) stepWalk(s, dt);
+    else stepCat(s, dt, temperSv.value);
+    const m = boneMatrices(rig.bones, s.pose);
+    const flat: number[] = new Array(rig.pos.length);
+    skin(rig, m, k, flat);
+    const pts: SkPoint[] = new Array(flat.length / 2);
+    for (let i = 0; i < pts.length; i++) pts[i] = { x: flat[i * 2], y: flat[i * 2 + 1] };
+    verts.value = pts;
+    lid.value = s.lid;
+    const q = s.idx[3] * 6;
+    head.value = [m[q], m[q + 1], m[q + 2], m[q + 3], m[q + 4], m[q + 5]];
+  });
+
+  // eyelids: the closed-eye skin (same mesh, eyes painted over in fur) shows through each lid's shape — the
+  // part of the eye above the lid's edge — so lids match the face's colour and shading exactly
+  const lids = useDerivedValue(() => {
+    const L = lid.value;
+    const hm = head.value;
+    const mat = [hm[0] * k, hm[2] * k, hm[4] * k, hm[1] * k, hm[3] * k, hm[5] * k, 0, 0, 1];
+    const shape = Skia.PathBuilder.Make();
+    const lash = Skia.PathBuilder.Make();
+    if (L >= 0.02) {
+      for (const e of rig.eyes) {
+        const ye = e.y + e.h * Math.min(1.08, L * 1.08);
+        const bow = e.h * 0.16 * Math.min(1, L * 1.5);
+        const inset = e.w * 0.08;
+        // lid = eye oval ∩ above the edge curve; built as the oval's top arc down to the edge curve
+        const cx = e.x + e.w / 2;
+        const top = Skia.PathBuilder.Make()
+          .moveTo(e.x - 3, e.y - 3)
+          .lineTo(e.x + e.w + 3, e.y - 3)
+          .lineTo(e.x + e.w + 3, ye - bow)
+          .quadTo(cx, ye + bow, e.x - 3, ye - bow)
+          .close()
+          .build();
+        const oval = Skia.PathBuilder.Make().addOval({ x: e.x - 4, y: e.y - 4, width: e.w + 8, height: e.h + 8 }).build();
+        const both = Skia.Path.MakeFromOp(top, oval, 1 /* intersect */);
+        if (both) shape.addPath(both);
+        lash.moveTo(e.x + e.w - inset, ye - bow * 0.9).quadTo(cx, ye + bow, e.x + inset, ye - bow * 0.9);
+      }
+    }
+    return { shape: shape.transform(mat).build(), lash: lash.transform(mat).build(), a: Math.max(0, Math.min(1, (L - 0.18) / 0.3)) };
+  });
+  const lidShape = useDerivedValue(() => lids.value.shape);
+  const lashPath = useDerivedValue(() => lids.value.lash);
+  const lashA = useDerivedValue(() => lids.value.a);
+  const lashW = Math.max(1.2, 3.2 * k);
+
+  if (!image) return <Canvas style={{ width: W, height: H, margin: -rig.pad * k }} />;
+  return (
+    <Canvas style={{ width: W, height: H, margin: -rig.pad * k }}>
+      {rig.under.length ? (
+        <Vertices vertices={verts} textures={textures} indices={rig.under}>
+          <ImageShader image={image} tx="decal" ty="decal" />
+        </Vertices>
+      ) : null}
+      <Vertices vertices={verts} textures={textures} indices={rig.tri}>
+        <ImageShader image={image} tx="decal" ty="decal" />
+      </Vertices>
+      {skinImg ? (
+        <Group clip={lidShape}>
+          <Vertices vertices={verts} textures={textures} indices={rig.tri}>
+            <ImageShader image={skinImg} tx="decal" ty="decal" />
+          </Vertices>
+        </Group>
+      ) : null}
+      <Path path={lashPath} style="stroke" strokeWidth={lashW} strokeCap="round" color="#2b1a12" opacity={lashA} />
+    </Canvas>
+  );
+}

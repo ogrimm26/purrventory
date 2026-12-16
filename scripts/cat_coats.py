@@ -26,7 +26,7 @@ COATS={
 }
 def _L(rgb): return cv2.cvtColor(np.array(rgb,np.float32).reshape(-1,1,3)/255,cv2.COLOR_RGB2Lab)[:,0,0]
 G_L=_L([hexc(h) for h in GINGER])
-def recolour(rgba, coat, window=None, scale=1.0, pale_below=None):
+def recolour(rgba, coat, window=None, scale=1.0, pale_below=None, margin=0):
     """rgba: uint8 BGRA. Fur (orange family) is remapped by lightness onto the coat's ramp; pale yellow fur
     (inner ears, muzzle) joins the ramp's top, but irises (pale yellow beside a black pupil) are kept.
     The purple scarf and props are hue-rotated per coat. Flower, eyes, mouth and other props stay."""
@@ -42,7 +42,8 @@ def recolour(rgba, coat, window=None, scale=1.0, pale_below=None):
         vis=vis&main
     vis_all=a>0
     if window is not None:  # fractions (x0,y0,x1,y1): fur only inside, e.g. the face in a box's opening
-        h,w=a.shape; x0,y0,x1,y1=window; win=np.zeros_like(vis); win[int(y0*h):int(y1*h),int(x0*w):int(x1*w)]=True
+        h,w=a.shape; h-=2*margin; w-=2*margin; x0,y0,x1,y1=window; win=np.zeros_like(vis)
+        win[margin+int(y0*h):margin+int(y1*h),margin+int(x0*w):margin+int(x1*w)]=True
     else: win=np.ones_like(vis)
     fur=vis&win&(H>=5)&(H<=21)&(S>=135)&(V>=170)
     pale=vis&win&(H>=21)&(H<=31)&(S>=100)&(V>=215)
@@ -77,7 +78,7 @@ def recolour(rgba, coat, window=None, scale=1.0, pale_below=None):
             iris|=comp&(dpup<=4.5*scale)
         elif ring.sum() and white[ring].mean()>0.6: iris|=comp     # the flower's centre: ringed by petals
     pale=pale&~iris
-    if pale_below is not None: pale[int(pale_below*pale.shape[0]):]=False
+    if pale_below is not None: pale[margin+int(pale_below*(pale.shape[0]-2*margin)):]=False
     # pale fur must touch orange fur; the flower's centre (ringed by white petals) and the lightbulb do not
     n2,lab2=cv2.connectedComponents(pale.astype(np.uint8),connectivity=8)
     if n2>1:
@@ -86,7 +87,7 @@ def recolour(rgba, coat, window=None, scale=1.0, pale_below=None):
     # edge and blended pixels next to fur: orange-ish hue, weaker saturation (anti-aliasing, soft alpha)
     near_fur=cv2.dilate((fur|pale).astype(np.uint8),np.ones((5,5),np.uint8))>0
     ext=vis&win&near_fur&~iris&(H>=2)&(H<=24)&(S>=45)&~(V<70)
-    if pale_below is not None: ext[int(pale_below*ext.shape[0]):]=False
+    if pale_below is not None: ext[margin+int(pale_below*(ext.shape[0]-2*margin)):]=False
     fur=fur|ext
     out=bgr.astype(np.float32).copy()
     m=(fur|pale)&~(flower>0)  # nothing inside the flower changes (a faint centre can read as fur)
@@ -101,7 +102,64 @@ def recolour(rgba, coat, window=None, scale=1.0, pale_below=None):
         h2=hsv.copy(); h2[...,0]=np.where(sc,(c['scarf']+(H-163))%180,H)
         rot=cv2.cvtColor(h2.astype(np.uint8),cv2.COLOR_HSV2BGR).astype(np.float32)
         out[sc]=rot[sc]
+    cls=np.zeros(a.shape,np.uint8); cls[m]=1; cls[sc&(c['scarf'] is not None)]=2
+    out=_soften(bgr.astype(np.float32),out,cls,a,scale)
     return np.dstack([np.clip(out,0,255).astype(np.uint8),a])
+
+
+def _nearest(mask):
+    """Distance to, and coordinates of, the nearest True pixel of mask."""
+    d,lab=cv2.distanceTransformWithLabels((~mask).astype(np.uint8),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL)
+    ys,xs=np.nonzero(mask)
+    ly=np.zeros(lab.max()+1,np.int32); lx=np.zeros(lab.max()+1,np.int32)
+    ly[1:len(ys)+1]=ys; lx[1:len(xs)+1]=xs
+    return d,ly[lab],lx[lab]
+
+
+def _soften(orig,hard,cls,a,scale):
+    """Blend at class borders instead of switching per pixel. A border pixel is a mix of two neighbouring
+    pure colours (say orange fur and the purple scarf, or fur and the dark outline); find the mix and rebuild
+    it from the same two colours after recolouring. Edge pixels against transparency take their nearest
+    pure colour, so no orange fringe is left around a recoloured cat."""
+    if not (cls>0).any(): return hard
+    vis=a>0
+    k=np.ones((3,3),np.uint8)
+    pure=[]
+    for c in range(3):
+        pc=(cls==c)&(a>200)
+        pc=cv2.erode(pc.astype(np.uint8),k)>0
+        pure.append(pc)
+    anyp=pure[0]|pure[1]|pure[2]
+    border=vis&~anyp
+    if not border.any(): return hard
+    R=4.0*scale+1
+    cand=[]
+    for c in range(3):
+        if not pure[c].any(): cand.append(None); continue
+        d,ny,nx=_nearest(pure[c]); cand.append((d,ny,nx))
+    by,bx=np.nonzero(border)
+    P=orig[by,bx]
+    best_err=np.full(len(by),1e18,np.float32); best=hard[by,bx].copy()
+    opts=[c for c in range(3) if cand[c] is not None]
+    # pairs (and singles) of nearby classes
+    for i,c1 in enumerate(opts):
+        d1,y1,x1=cand[c1]; ok1=d1[by,bx]<=R
+        O1=orig[y1[by,bx],x1[by,bx]]; R1=hard[y1[by,bx],x1[by,bx]]
+        # single: only for pixels against transparency
+        e=np.where(ok1&(a[by,bx]<230),((P-O1)**2).sum(1)*0.25,1e18)
+        upd=e<best_err; best_err[upd]=e[upd]; best[upd]=R1[upd]+0*(P-O1)[upd]
+        for c2 in opts[i+1:]:
+            d2,y2,x2=cand[c2]; ok=ok1&(d2[by,bx]<=R)
+            O2=orig[y2[by,bx],x2[by,bx]]; R2=hard[y2[by,bx],x2[by,bx]]
+            v=O1-O2; vv=np.maximum((v*v).sum(1),1.0)
+            al=np.clip(((P-O2)*v).sum(1)/vv,0,1)[:,None]
+            res=P-(al*O1+(1-al)*O2)
+            e=np.where(ok,(res**2).sum(1),1e18)
+            upd=e<best_err; best_err[upd]=e[upd]
+            best[upd]=(al*R1+(1-al)*R2)[upd]+0.5*res[upd]
+    # pixels with no nearby pure colours keep the hard result
+    out=hard.copy(); out[by,bx]=best
+    return out
 
 # fur windows for sprites where a prop shares the fur's colours (sheet sprite index → fractions)
 WINDOWS={70:(8/101,14/74,78/101,38/74), 71:(0,0,80/97,74/97)}

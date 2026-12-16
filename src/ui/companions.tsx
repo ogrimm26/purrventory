@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CatHead, Sprite } from './SpriteCat';
-import { SPRITES } from '@/cats/sprites';
+import { boxH, CatHead, Sprite } from './SpriteCat';
+import { RigCat } from './RigCat';
 import { Animated, Easing, Platform, Pressable, View, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { pawSvg } from '@/cats/pawSvg';
@@ -44,14 +44,17 @@ export function useCompanions(): boolean {
 export function Napper({ coat, children, side = 'right', size = 72, style, on: here = true }: { coat: string; children: ReactNode; side?: 'left' | 'right'; size?: number; style?: ViewStyle; on?: boolean }) {
   useTheme();
   const on = useCompanions() && here;
-  const [pose, setPose] = useState<'sleep' | 'yawn' | 'stretch'>('sleep');
+  const [awake, setAwake] = useState<'yawn' | 'stretch' | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-  // drawn so a sleeping cat is `size` wide-ish; waking poses keep the same scale
-  const k = (size * 0.8) / SPRITES.sleep.h;
-  const h = SPRITES[pose].h * k;
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  // a sleeping cat about `size` wide; waking poses keep the same scale
+  const k = (size * 0.8) / boxH('sleep');
+  const h = boxH(awake ?? 'sleep') * k;
   return (
     <View style={[{ position: 'relative' }, on ? style : undefined]}>
       {children}
@@ -60,17 +63,23 @@ export function Napper({ coat, children, side = 'right', size = 72, style, on: h
           <Pressable
             accessibilityLabel="Sleeping cat"
             onPress={() => {
-              if (pose !== 'sleep') return;
+              if (awake) return;
               fx.pet('purr');
-              setPose('yawn');
+              setAwake('yawn');
               if (timer.current) clearTimeout(timer.current);
               timer.current = setTimeout(() => {
-                setPose('stretch');
-                timer.current = setTimeout(() => setPose('sleep'), 1500);
+                setAwake('stretch');
+                timer.current = setTimeout(() => setAwake(null), 1500);
               }, 1300);
             }}
           >
-            <Sprite name={pose} coat={coat} height={h} flip={side === 'left'} />
+            {awake ? (
+              <Sprite name={awake} coat={coat} height={h} flip={side === 'left'} />
+            ) : (
+              <View style={{ transform: side === 'left' ? [{ scaleX: -1 }] : undefined }}>
+                <RigCat rig="sleep" coat={coat} height={h} temper="sleepy" seed={coat.length * 13 + 5} fallback={<Sprite name="sleep" coat={coat} height={h} playing={false} />} />
+              </View>
+            )}
           </Pressable>
         </View>
       ) : null}

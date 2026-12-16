@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
@@ -13,7 +14,14 @@ import { useReminderSync } from '@/ui/reminders';
 
 function Loading() {
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg }}>
+    <View
+      style={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: C.bg,
+      }}
+    >
       <CatFace coat="ginger" mood="sleepy" size={120} />
     </View>
   );
@@ -46,15 +54,21 @@ function Shell() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({ Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold });
+  const [fontsLoaded] = useFonts({
+    Fredoka_400Regular,
+    Fredoka_500Medium,
+    Fredoka_600SemiBold,
+  });
   if (!fontsLoaded) return <Loading />;
   return (
-    <Suspense fallback={<Loading />}>
-      <SQLiteProvider databaseName="purrventory.db" onInit={migrate} useSuspense>
-        <SettingsProvider>
-          <Shell />
-        </SettingsProvider>
-      </SQLiteProvider>
-    </Suspense>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Suspense fallback={<Loading />}>
+        <SQLiteProvider databaseName="purrventory.db" onInit={migrate} useSuspense>
+          <SettingsProvider>
+            <Shell />
+          </SettingsProvider>
+        </SQLiteProvider>
+      </Suspense>
+    </GestureHandlerRootView>
   );
 }

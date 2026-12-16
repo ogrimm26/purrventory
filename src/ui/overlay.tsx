@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sprite } from './SpriteCat';
-import { SPRITES } from '@/cats/sprites';
+import { RigCat } from './RigCat';
+import { RIGS } from '@/cats/rigs';
+import { WALK_SPEED } from '@/cats/behaviour';
 import { Animated, Dimensions, Easing, Modal, Platform, Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -22,6 +24,7 @@ interface ToastMsg {
   text: string;
   mood?: Mood;
   icon?: IconName;
+  action?: { label: string; onPress: () => void };
 }
 type Listener = {
   walk?: () => void;
@@ -33,7 +36,7 @@ const L: Listener = {};
 let seq = 0;
 
 /** A little cat pops up from the bottom with a message. */
-export function toast(text: string, opts: { mood?: Mood; icon?: IconName } = {}) {
+export function toast(text: string, opts: { mood?: Mood; icon?: IconName; action?: { label: string; onPress: () => void } } = {}) {
   L.toast?.({ id: ++seq, text, ...opts });
 }
 /** Paw-print confetti. */
@@ -77,7 +80,7 @@ function Toast() {
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => {
         Animated.timing(y, { toValue: 0, duration: 220, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }).start(() => setMsg(null));
-      }, 2300);
+      }, t.action ? 4500 : 2300);
     };
     return () => {
       L.toast = undefined;
@@ -88,7 +91,7 @@ function Toast() {
   if (!msg) return null;
   return (
     <Animated.View
-      pointerEvents="none"
+      pointerEvents={msg.action ? 'box-none' : 'none'}
       style={{
         position: 'absolute',
         left: 16,
@@ -123,6 +126,23 @@ function Toast() {
         <T weight="medium" style={{ flexShrink: 1 }}>
           {msg.text}
         </T>
+        {msg.action ? (
+          <Pressable
+            onPress={() => {
+              const a = msg.action!;
+              fx.tap();
+              setMsg(null);
+              a.onPress();
+            }}
+            accessibilityRole="button"
+            hitSlop={10}
+            style={{ marginLeft: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: R.pill, backgroundColor: C.butter, borderWidth: 1.5, borderColor: C.ink }}
+          >
+            <T weight="bold" size={14}>
+              {msg.action.label}
+            </T>
+          </Pressable>
+        ) : null}
       </View>
     </Animated.View>
   );
@@ -170,16 +190,21 @@ function Confetti() {
   );
 }
 
-/** One of the household's cats walks across the screen just above the tab bar, then is gone. */
+/** My cat walks across the screen just above the tab bar, at its own pace (feet planted, no sliding), then is gone. */
+const WALK_H = 78;
+const walkK = WALK_H / (RIGS.walk.h - 2 * RIGS.walk.pad);
+const walkW = (RIGS.walk.w - 2 * RIGS.walk.pad) * walkK;
 function CatWalk() {
   const { data: me } = useMe();
   const [run, setRun] = useState(0);
   const [x] = useState(() => new Animated.Value(0));
   useEffect(() => {
     L.walk = () => {
+      const { width: w } = Dimensions.get('window');
       setRun((r) => r + 1);
-      x.setValue(0);
-      Animated.timing(x, { toValue: 1, duration: 5200, easing: Easing.linear, useNativeDriver: NATIVE }).start(({ finished }) => finished && setRun(0));
+      x.setValue(-walkW);
+      const ms = ((w + walkW + 10) / (WALK_SPEED * walkK)) * 1000;
+      Animated.timing(x, { toValue: w + 10, duration: ms, easing: Easing.linear, useNativeDriver: NATIVE }).start(({ finished }) => finished && setRun(0));
     };
     return () => {
       L.walk = undefined;
@@ -187,22 +212,20 @@ function CatWalk() {
   }, [x]);
   if (!run) return null;
   const { width: w, height: h } = Dimensions.get('window');
-  const size = 74;
-  const width = (SPRITES.walk.w * size) / SPRITES.walk.h;
   return (
     <Animated.View
       pointerEvents="none"
       style={{
         position: 'absolute',
-        top: h - 215,
+        top: h - 205,
         left: 0,
-        opacity: x.interpolate({ inputRange: [0, 0.04, 0.94, 1], outputRange: [0, 1, 1, 0] }),
-        transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-width, w + 10] }) }],
+        opacity: x.interpolate({ inputRange: [-walkW, -walkW + 30, w - 20, w + 10], outputRange: [0, 1, 1, 0] }),
+        transform: [{ translateX: x }],
       }}
     >
       {/* a soft shadow under its feet */}
-      <View style={{ position: 'absolute', left: width * 0.18, right: width * 0.12, bottom: -3, height: 8, borderRadius: 8, backgroundColor: 'rgba(60,40,30,0.13)' }} />
-      <Sprite name="walk" coat={me?.coat ?? 'ginger'} height={size} />
+      <View style={{ position: 'absolute', left: walkW * 0.2, right: walkW * 0.18, bottom: -2, height: 7, borderRadius: 7, backgroundColor: 'rgba(60,40,30,0.12)' }} />
+      <RigCat key={run} rig="walk" coat={me?.coat ?? 'ginger'} height={WALK_H} seed={run * 17 + 1} fallback={<Sprite name="walk" coat={me?.coat ?? 'ginger'} height={WALK_H} />} />
     </Animated.View>
   );
 }

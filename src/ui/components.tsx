@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CatHead, Mascot } from './SpriteCat';
+import { useSwipeGuard } from './SwipeAway';
 import { LottieCat } from './LottieCat';
 import type { Scene } from './lottieScenes';
 import { formatSize } from '@/domain/amounts';
@@ -349,11 +350,12 @@ export function StockRowCard({ item, index = 0, onLongPress }: { item: StockView
   const router = useRouter();
   const level = item.level === 'full' || item.level === 'na' ? null : item.level === 'out' ? 'almost gone' : item.level;
   const size = formatSize(item.size_qty, item.size_unit);
+  const swiped = useSwipeGuard();
   return (
     <Appear index={index}>
       <Card
-        onPress={() => router.push(`/item/${item.id}`)}
-        onLongPress={onLongPress ? () => onLongPress(item) : undefined}
+        onPress={() => !swiped() && router.push(`/item/${item.id}`)}
+        onLongPress={onLongPress ? () => !swiped() && onLongPress(item) : undefined}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}
       >
         <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>

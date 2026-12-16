@@ -4,6 +4,8 @@ import type { Mood } from '@/cats/catSvg';
 import { SPRITES, SPRITE_SRC, type CoatId, type SpriteName } from '@/cats/sprites';
 import { fx } from './feedback';
 import { useMe } from './useMe';
+import { RigCat } from './RigCat';
+import type { Temper } from '@/cats/behaviour';
 
 /**
  * The cats, drawn from the sprite sheet (scripts/build_cats.py): every coat has
@@ -96,14 +98,23 @@ export function Sprite({
 
   // still: a loop rests on its first frame, a one-off on its last
   const frame = still ? (s.loop ? 0 : s.frames - 1) : at.name === name ? at.f : 0;
-  const k = height / s.h;
+  // `height` is the drawing's box; the frame's soft margin spills outside it
+  const k = height / (s.h - 2 * s.pad);
   const w = s.w * k;
+  const fh = s.h * k;
+  const m = s.pad * k;
   return (
-    <View style={{ width: w, height, overflow: 'hidden', transform: flip ? [{ scaleX: -1 }] : undefined }}>
-      <Image source={SPRITE_SRC[coatId(coat)][name]} style={{ position: 'absolute', left: -(frame % s.frames) * w, top: 0, width: w * s.frames, height }} resizeMode="stretch" />
+    <View style={{ width: w - 2 * m, height, transform: flip ? [{ scaleX: -1 }] : undefined }}>
+      <View pointerEvents="none" style={{ position: 'absolute', left: -m, top: -m, width: w, height: fh, overflow: 'hidden' }}>
+        <Image source={SPRITE_SRC[coatId(coat)][name]} style={{ position: 'absolute', left: -(frame % s.frames) * w, top: 0, width: w * s.frames, height: fh }} resizeMode="stretch" />
+      </View>
     </View>
   );
 }
+
+/** A sprite's drawing box (without its soft margin), px. */
+export const boxW = (n: SpriteName) => SPRITES[n].w - 2 * SPRITES[n].pad;
+export const boxH = (n: SpriteName) => SPRITES[n].h - 2 * SPRITES[n].pad;
 
 /** A face (head and scarf) for avatars, by mood. */
 const FACE: Record<Mood, SpriteName> = {
@@ -117,9 +128,8 @@ const FACE: Record<Mood, SpriteName> = {
 };
 export function CatHead({ coat, mood = 'neutral', size, face }: { coat: string; mood?: Mood; size: number; face?: SpriteName }) {
   const name = face ?? FACE[mood];
-  const s = SPRITES[name];
   // fit inside a size × size square, centred
-  const h = s.w > s.h ? (size * s.h) / s.w : size;
+  const h = boxW(name) > boxH(name) ? (size * boxH(name)) / boxW(name) : size;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Sprite name={name} coat={coat} height={h} />
@@ -127,60 +137,74 @@ export function CatHead({ coat, mood = 'neutral', size, face }: { coat: string; 
   );
 }
 
-/** What the mascot does for each mood: a pose to rest in, how it gets there, and what it does now and then. */
-const REST: Record<Mood, SpriteName> = {
-  neutral: 'idle', // all well: sits, looks around, blinks
-  happy: 'catch', // hugging its yarn ball
-  love: 'catch',
-  smug: 'look_back', // something to use soon: keeping an eye on it
+/**
+ * What the mascot does for each mood. 'rig' is the bendable sitting cat (RigCat):
+ * it breathes, blinks, flicks an ear, tilts its head and swishes its tail all
+ * the time, more calmly or more twitchily by mood. Drawn poses (sprites) are
+ * for moments: a fidget, a reaction to petting, or a mood with its own pose.
+ */
+type Rest = SpriteName | 'rig' | 'rig_sleep';
+const REST: Record<Mood, Rest> = {
+  neutral: 'rig',
+  happy: 'rig',
+  love: 'rig',
+  smug: 'rig',
   shocked: 'pounce', // something goes off today: crouched and staring
   sad: 'hide_box', // something has gone off: hiding in a box
-  sleepy: 'sleep', // nothing in the stash: curled up asleep
+  sleepy: 'rig_sleep', // nothing in the stash: curled up asleep, breathing
 };
-const INTO: Partial<Record<Mood, SpriteName>> = { sleepy: 'lie_down', neutral: 'sit_up' };
+const isRig = (r: Rest): r is 'rig' | 'rig_sleep' => r === 'rig' || r === 'rig_sleep';
+/** Which rig, and the sprite whose box gives its size. */
+const RIG_OF = { rig: { rig: 'sit', box: 'idle' }, rig_sleep: { rig: 'sleep', box: 'sleep' } } as const;
+const TEMPER: Record<Mood, Temper> = { neutral: 'calm', happy: 'content', love: 'content', smug: 'alert', shocked: 'alert', sad: 'annoyed', sleepy: 'sleepy' };
+const INTO: Partial<Record<Mood, SpriteName>> = { sleepy: 'lie_down' };
+/** Now and then (rarely: the rig is never still, so poses are for real moments). */
 const FIDGET: Partial<Record<Mood, SpriteName[]>> = {
-  neutral: ['groom', 'stretch', 'yawn', 'look_back', 'meow', 'sit_back'],
-  happy: ['swat', 'carry', 'meow', 'cushion'],
-  love: ['swat', 'carry', 'meow'],
-  smug: ['groom', 'shake', 'peek'],
-  shocked: ['meow', 'chase'],
-  sad: ['box_out', 'hood'],
+  neutral: ['groom', 'stretch', 'yawn', 'look_back'],
+  happy: ['groom', 'swat', 'carry'],
+  love: ['groom', 'swat'],
+  smug: ['groom', 'look_back'],
+  shocked: ['meow'],
+  sad: ['box_out'],
 };
-/** Tapping it: one of these, then back to its pose. */
+/** Tapping it: one of these, then back. */
 const PETTED: SpriteName[] = ['meow', 'groom', 'stretch', 'swat'];
 /** Height of the tallest full-body pose (faces left out), so every pose keeps its true size. */
-const TALLEST = Math.max(...(Object.keys(SPRITES) as SpriteName[]).filter((n) => !n.startsWith('face_')).map((n) => SPRITES[n].h));
+const TALLEST = Math.max(...(Object.keys(SPRITES) as SpriteName[]).filter((n) => !n.startsWith('face_')).map(boxH));
+const FADE = 220;
 
 /**
- * The mascot: rests in the pose for the household's mood (the idle loop when all
- * is well), does something cat-like now and then, and reacts when tapped. Changes
- * of pose cross-fade; animations that lead into a pose (lying down before
- * sleeping) play first. `coat` defaults to mine.
+ * The mascot: the bendable cat for most moods, drawn poses for moments. Changes
+ * between them cross-fade with both visible (no dip). Tapping gets a reaction.
+ * `coat` defaults to mine.
  */
 export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: { mood?: Mood; coat?: string; height?: number; noPet?: boolean; onPet?: () => void }) {
   const { data: me } = useMe();
   const c = coatId(coat ?? me?.coat);
   const reduce = useReduceMotion();
-  const [pose, setPose] = useState<SpriteName>(REST[mood]);
-  const [fade] = useState(() => new Animated.Value(1));
+  const r0 = REST[mood];
+  const [shown, setShown] = useState<SpriteName | null>(isRig(r0) ? null : r0);
+  const [rigOn, setRigOn] = useState<'rig' | 'rig_sleep' | null>(isRig(r0) ? r0 : null);
+  const [mix] = useState(() => new Animated.Value(isRig(r0) ? 0 : 1)); // 0 = rig, 1 = sprite
   const busy = useRef(false);
   const lastPet = useRef<SpriteName | null>(null);
   const ended = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    warm(c, [REST[mood], ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : []), ...PETTED]);
+    const rest = REST[mood];
+    warm(c, [...(isRig(rest) ? [] : [rest]), ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : []), ...PETTED]);
   }, [c, mood]);
 
-  const show = (p: SpriteName) =>
+  const show = (p: Rest) =>
     new Promise<void>((done) => {
+      if (isRig(p)) setRigOn(p);
+      else setShown(p);
+      const to = isRig(p) ? 0 : 1;
       if (reduce) {
-        setPose(p);
+        mix.setValue(to);
         return done();
       }
-      Animated.timing(fade, { toValue: 0.2, duration: 120, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start(() => {
-        setPose(p);
-        Animated.timing(fade, { toValue: 1, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start(() => done());
-      });
+      Animated.timing(mix, { toValue: to, duration: FADE, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE }).start(() => done());
     });
   /** Play a one-off animation to its end (or hold a single pose for `ms`). */
   const play = async (p: SpriteName, ms = 1700) => {
@@ -197,11 +221,20 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     await show(REST[m]);
   };
 
-  // mood changes → its pose
+  // mood changes → its pose (if busy, whatever is running settles into the latest mood when it ends)
+  const moodNow = useRef(mood);
+  const settle = async () => {
+    let m: Mood;
+    do {
+      m = moodNow.current;
+      await rest(m);
+    } while (m !== moodNow.current);
+  };
   useEffect(() => {
+    moodNow.current = mood;
     if (busy.current) return;
     busy.current = true;
-    rest(mood).finally(() => (busy.current = false));
+    settle().finally(() => (busy.current = false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mood]);
 
@@ -212,11 +245,11 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     let alive = true;
     (async () => {
       while (alive) {
-        await new Promise((r) => setTimeout(r, 9000 + Math.random() * 9000));
+        await new Promise((r) => setTimeout(r, 22000 + Math.random() * 20000));
         if (!alive || busy.current) continue;
         busy.current = true;
-        await play(options[Math.floor(Math.random() * options.length)]);
-        if (alive) await show(REST[mood]);
+        await play(options[Math.floor(Math.random() * options.length)], 2200);
+        if (alive) await settle();
         busy.current = false;
       }
     })();
@@ -237,17 +270,33 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     else fx.pet(p === 'swat' ? 'bonk' : p === 'stretch' ? 'lean' : 'purr');
     busy.current = true;
     await play(p, 1600);
-    await show(REST[mood]);
+    await settle();
     busy.current = false;
   };
 
-  const h = (height * SPRITES[pose].h) / TALLEST;
+  const spriteH = shown ? (height * boxH(shown)) / TALLEST : 0;
+  const rigH = rigOn ? (height * boxH(RIG_OF[rigOn].box)) / TALLEST : 0;
   return (
     <Pressable onPress={pet} disabled={noPet} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? 'The cat' : 'Pet the cat'}>
       <View style={{ height, minWidth: height, alignItems: 'center', justifyContent: 'flex-end' }}>
-        <Animated.View style={{ opacity: fade }}>
-          <Sprite name={pose} coat={c} height={h} onEnd={() => ended.current?.()} />
-        </Animated.View>
+        {rigOn ? (
+          <Animated.View style={{ position: 'absolute', bottom: 0, opacity: mix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
+            <RigCat
+              key={rigOn}
+              rig={RIG_OF[rigOn].rig}
+              coat={c}
+              height={rigH}
+              temper={TEMPER[mood]}
+              seed={c.length * 7 + 3}
+              fallback={<Sprite name={RIG_OF[rigOn].box} coat={c} height={rigH} playing={false} />}
+            />
+          </Animated.View>
+        ) : null}
+        {shown ? (
+          <Animated.View style={{ opacity: mix }}>
+            <Sprite name={shown} coat={c} height={spriteH} onEnd={() => ended.current?.()} />
+          </Animated.View>
+        ) : null}
       </View>
     </Pressable>
   );

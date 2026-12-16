@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react';
 import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Easing, Platform, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { listActive, type StockView } from '@/db/repo';
+import { act, listActive, type StockView } from '@/db/repo';
+import { useSQLiteContext } from 'expo-sqlite';
+import { SwipeAway } from '@/ui/SwipeAway';
+import { fx } from '@/ui/feedback';
 import { useDbQuery } from '@/db/bus';
 import { moodFor, worst } from '@/domain/expiry';
 import { isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
-import { Card, Chip, ChipRow, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
-import { openItemSheet } from '@/ui/overlay';
+import { Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
+import { openItemSheet, toast } from '@/ui/overlay';
 import type { IconName } from '@/ui/icons';
 import { CatFab } from '@/ui/animatedIcons';
 import { BatPaw, Napper, useHouseholdCoats } from '@/ui/companions';
@@ -45,6 +48,7 @@ export default function Home() {
   useTheme();
   const router = useRouter();
   const { data: me } = useMe();
+  const db = useSQLiteContext();
   const { data: all, loading } = useDbQuery(listActive, [], [] as StockView[]);
   const [petLine, setPetLine] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
@@ -65,6 +69,22 @@ export default function Home() {
   const firstId = (urgent[0] ?? opened[0] ?? low[0] ?? rest[0])?.id;
 
   const storages = (Object.keys(STORAGE_INFO) as Storage[]).filter((s) => all.some((i) => i.storage === s));
+  /** Throw out (with undo). */
+  const throwOut = async (list: StockView[]) => {
+    for (const i of list) await act(db, i.id, { type: 'discarded' }, me?.id ?? null);
+    toast(list.length === 1 ? `${list[0].name} is out. Bye!` : `${list.length} gone-off things are out.`, {
+      mood: 'sad',
+      action: {
+        label: 'Undo',
+        onPress: async () => {
+          for (const i of list) await act(db, i.id, { type: 'restored' }, me?.id ?? null);
+          fx.saved();
+        },
+      },
+    });
+  };
+  const goneOff = items.filter((i) => i.freshness === 'expired');
+
   let n = 0; // stagger index across sections
   const section = (title: string, list: StockView[], icon: IconName | null, catMood?: Mood) =>
     list.length ? (
@@ -72,22 +92,33 @@ export default function Home() {
         <SectionTitle icon={icon ?? undefined} coat={icon ? undefined : coat} mood={catMood}>
           {title}
         </SectionTitle>
-        {list.map((i) =>
-          i.id === firstId ? (
-            <BatPaw key={i.id} coat={coats[1]}>
-              <StockRowCard item={i} index={n++} onLongPress={openItemSheet} />
-            </BatPaw>
+        {list.map((i) => {
+          const row = <StockRowCard item={i} index={n++} onLongPress={openItemSheet} />;
+          const body = i.id === firstId ? <BatPaw coat={coats[1]}>{row}</BatPaw> : row;
+          // gone-off things can be swiped away
+          return i.freshness === 'expired' ? (
+            <SwipeAway key={i.id} onSwipe={() => throwOut([i])}>
+              {body}
+            </SwipeAway>
           ) : (
-            <StockRowCard key={i.id} item={i} index={n++} onLongPress={openItemSheet} />
-          ),
-        )}
+            <View key={i.id}>{body}</View>
+          );
+        })}
       </View>
     ) : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Screen>
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.peach, borderColor: C.ink }}>
+        <Card
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            backgroundColor: C.peach,
+            borderColor: C.ink,
+          }}
+        >
           <Mascot
             mood={mood}
             height={112}
@@ -128,6 +159,14 @@ export default function Home() {
         ) : null}
 
         {section('Eat me first', urgent, null, 'shocked')}
+        {goneOff.length ? (
+          <View style={{ alignItems: 'center', gap: 6, marginTop: -4 }}>
+            <T size={13} color={C.inkSoft}>
+              Swipe a gone-off item left to throw it out.
+            </T>
+            {goneOff.length > 1 ? <Button label={`Throw out all ${goneOff.length} gone-off`} icon="trash" onPress={() => throwOut(goneOff)} small /> : null}
+          </View>
+        ) : null}
         {section('Opened', opened, 'open')}
         {section('Running low', low, 'cart')}
         {section(urgent.length + opened.length + low.length ? 'Everything else' : 'In the stash', rest, 'shelf')}
@@ -147,10 +186,25 @@ function Stat({ n, label, color }: { n: number; label: string; color: string }) 
   const [v] = useState(() => new Animated.Value(1));
   useEffect(() => {
     v.setValue(0.4);
-    Animated.timing(v, { toValue: 1, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
+    Animated.timing(v, {
+      toValue: 1,
+      duration: 450,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: NATIVE,
+    }).start();
   }, [n, v]);
   return (
-    <View style={{ flex: 1, borderRadius: 16, paddingVertical: 10, alignItems: 'center', borderWidth: 2, borderColor: C.line, backgroundColor: color }}>
+    <View
+      style={{
+        flex: 1,
+        borderRadius: 16,
+        paddingVertical: 10,
+        alignItems: 'center',
+        borderWidth: 2,
+        borderColor: C.line,
+        backgroundColor: color,
+      }}
+    >
       <Animated.View style={{ opacity: v }}>
         <T weight="bold" size={22}>
           {n}
