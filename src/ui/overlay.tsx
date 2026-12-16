@@ -41,7 +41,7 @@ export function toast(text: string, opts: { mood?: Mood; icon?: IconName; action
 export function celebrate() {
   L.celebrate?.();
 }
-/** The cat dashes across the bottom of the screen (after adding something). */
+/** The cat leaps across the screen (after adding something). */
 export function catWalk() {
   L.walk?.();
 }
@@ -56,7 +56,7 @@ export function OverlayHost() {
   return (
     <>
       <Confetti />
-      <CatDash />
+      <CatLeap />
       <Toast />
       <ItemSheet />
     </>
@@ -189,76 +189,61 @@ function Confetti() {
 }
 
 /**
- * After adding something, my cat dashes across the screen along the top of the
- * tab bar (a floor that stays put when the page scrolls): a fast run from the
- * drawn run cycle, a bounding leap over the middle, and off the other side.
+ * After adding something, my cat makes one big leap across the screen, from
+ * off one edge to off the other, over the bottom bar: legs tucked as it rises,
+ * stretched out at the top, nose following the arc. No running or walking (a
+ * drawn walk cycle sliding over a page never looks right).
  */
-const RUN_H = 50;
-function CatDash() {
+const LEAP_H = 84;
+function CatLeap() {
   const { data: me } = useMe();
   const insets = useSafeAreaInsets();
   const [run, setRun] = useState(0);
-  const [leap, setLeap] = useState(false);
+  const [f, setF] = useState(1);
   const [x] = useState(() => new Animated.Value(0));
   const [y] = useState(() => new Animated.Value(0));
   const [rot] = useState(() => new Animated.Value(0));
-  const runW = (RUN_H * boxW('run')) / boxH('run');
-  const jumpH = (RUN_H * boxH('jump')) / boxH('run'); // same drawing scale as the run, so the cat stays one size
+  const leapW = (LEAP_H * boxW('jump')) / boxH('jump');
   useEffect(() => {
     L.walk = () => {
       if (!me) return;
-      const { width: w } = Dimensions.get('window');
-      const start = -runW * 1.2;
-      const end = w + runW * 0.4;
-      const total = 1150; // ms, edge to edge: a dash, not a stroll
-      const a = 0.38, b = 0.66; // the leap, as fractions of the way across
-      setLeap(false);
+      const { width: w, height: sh } = Dimensions.get('window');
+      const T = 900; // ms, edge to edge
+      const peak = -Math.min(300, sh * 0.34);
+      setF(1);
       setRun((r) => r + 1);
-      x.setValue(start);
-      y.setValue(0);
-      rot.setValue(0);
-      const seg = (f0: number, f1: number) => Animated.timing(x, { toValue: start + (end - start) * f1, duration: total * (f1 - f0), easing: Easing.linear, useNativeDriver: NATIVE });
-      Animated.sequence([
-        seg(0, a),
-        Animated.parallel([
-          seg(a, b),
-          Animated.sequence([
-            Animated.timing(y, { toValue: -RUN_H * 0.7, duration: total * (b - a) * 0.5, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }),
-            Animated.timing(y, { toValue: 0, duration: total * (b - a) * 0.5, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }),
-          ]),
-          Animated.sequence([
-            Animated.timing(rot, { toValue: -10, duration: total * (b - a) * 0.4, easing: Easing.linear, useNativeDriver: NATIVE }),
-            Animated.timing(rot, { toValue: 12, duration: total * (b - a) * 0.6, easing: Easing.linear, useNativeDriver: NATIVE }),
-          ]),
+      x.setValue(-leapW * 1.1);
+      y.setValue(LEAP_H * 0.2);
+      rot.setValue(-24);
+      const lin = (v: Animated.Value, to: number, ms: number) => Animated.timing(v, { toValue: to, duration: ms, easing: Easing.linear, useNativeDriver: NATIVE });
+      Animated.parallel([
+        lin(x, w + leapW * 0.2, T),
+        Animated.sequence([
+          Animated.timing(y, { toValue: peak, duration: T / 2, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }),
+          Animated.timing(y, { toValue: LEAP_H * 0.2, duration: T / 2, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }),
         ]),
-        Animated.timing(rot, { toValue: 0, duration: 60, useNativeDriver: NATIVE }),
-        seg(b, 1),
+        lin(rot, 26, T), // the body turns with the arc: nose up on the way up, down on the way down
       ]).start(({ finished }) => finished && setRun(0));
-      // swap to the stretched-out jump drawing for the leap, back to the run cycle on landing
-      setTimeout(() => setLeap(true), total * a);
-      setTimeout(() => setLeap(false), total * b);
+      // legs tucked as it springs up, stretched out through the top, tucked again coming down
+      setTimeout(() => setF(2), T * 0.22);
+      setTimeout(() => setF(1), T * 0.8);
     };
     return () => {
       L.walk = undefined;
     };
-  }, [x, y, rot, me, runW]);
+  }, [x, y, rot, me, leapW]);
   if (!run || !me) return null;
   return (
     <Animated.View
       pointerEvents="none"
       style={{
         position: 'absolute',
-        bottom: 68 + insets.bottom - 3, // paws on the tab bar's top edge
+        bottom: 68 + insets.bottom,
         left: 0,
-        height: jumpH,
-        width: runW,
-        justifyContent: 'flex-end',
-        alignItems: 'center',
-        transformOrigin: '50% 100%',
         transform: [{ translateX: x }, { translateY: y }, { rotate: rot.interpolate({ inputRange: [-90, 90], outputRange: ['-90deg', '90deg'] }) }],
       }}
     >
-      {leap ? <Sprite name="jump" coat={me.coat} height={jumpH} frame={2} /> : <Sprite key={run} name="run" coat={me.coat} height={RUN_H} speed={1.25} />}
+      <Sprite name="jump" coat={me.coat} height={LEAP_H} frame={f} />
     </Animated.View>
   );
 }
