@@ -24,7 +24,7 @@ import { describeLife, LIFE_STOPS, nearestStop, PRESETS, type Preset } from '@/d
 import { Appear, Button, Card, CatFace, Chip, ChipRow, Field, ItemIcon, Screen, Squish, T } from '@/ui/components';
 import { PawSlider, Segmented, Stepper, Toggle } from '@/ui/controls';
 import { fx } from '@/ui/feedback';
-import { catWalk, toast } from '@/ui/overlay';
+import { toast } from '@/ui/overlay';
 import { useTheme } from '@/ui/settings';
 import { useMe } from '@/ui/useMe';
 import type { IconName } from '@/ui/icons';
@@ -181,7 +181,6 @@ export default function AddScreen() {
     } else {
       const id = await addStock(db, input, me?.id ?? null);
       fx.added();
-      catWalk();
       toast(`${f.name.trim()} is in the stash!`, { icon: categoryById(f.category).id as IconName });
       router.replace(`/item/${id}`);
     }

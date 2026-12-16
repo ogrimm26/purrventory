@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { boxH, boxW, Sprite } from './SpriteCat';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Animated, Dimensions, Easing, Modal, Platform, Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -25,7 +23,6 @@ interface ToastMsg {
   action?: { label: string; onPress: () => void };
 }
 type Listener = {
-  walk?: () => void;
   toast?: (t: ToastMsg) => void;
   celebrate?: () => void;
   sheet?: (item: StockView) => void;
@@ -41,10 +38,6 @@ export function toast(text: string, opts: { mood?: Mood; icon?: IconName; action
 export function celebrate() {
   L.celebrate?.();
 }
-/** The cat leaps across the screen (after adding something). */
-export function catWalk() {
-  L.walk?.();
-}
 /** Long-press quick actions for an item. */
 export function openItemSheet(item: StockView) {
   L.sheet?.(item);
@@ -56,7 +49,6 @@ export function OverlayHost() {
   return (
     <>
       <Confetti />
-      <CatLeap />
       <Toast />
       <ItemSheet />
     </>
@@ -185,66 +177,6 @@ function Confetti() {
         </Animated.View>
       ))}
     </View>
-  );
-}
-
-/**
- * After adding something, my cat makes one big leap across the screen, from
- * off one edge to off the other, over the bottom bar: legs tucked as it rises,
- * stretched out at the top, nose following the arc. No running or walking (a
- * drawn walk cycle sliding over a page never looks right).
- */
-const LEAP_H = 84;
-function CatLeap() {
-  const { data: me } = useMe();
-  const insets = useSafeAreaInsets();
-  const [run, setRun] = useState(0);
-  const [f, setF] = useState(1);
-  const [x] = useState(() => new Animated.Value(0));
-  const [y] = useState(() => new Animated.Value(0));
-  const [rot] = useState(() => new Animated.Value(0));
-  const leapW = (LEAP_H * boxW('jump')) / boxH('jump');
-  useEffect(() => {
-    L.walk = () => {
-      if (!me) return;
-      const { width: w, height: sh } = Dimensions.get('window');
-      const T = 900; // ms, edge to edge
-      const peak = -Math.min(300, sh * 0.34);
-      setF(1);
-      setRun((r) => r + 1);
-      x.setValue(-leapW * 1.1);
-      y.setValue(LEAP_H * 0.2);
-      rot.setValue(-24);
-      const lin = (v: Animated.Value, to: number, ms: number) => Animated.timing(v, { toValue: to, duration: ms, easing: Easing.linear, useNativeDriver: NATIVE });
-      Animated.parallel([
-        lin(x, w + leapW * 0.2, T),
-        Animated.sequence([
-          Animated.timing(y, { toValue: peak, duration: T / 2, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }),
-          Animated.timing(y, { toValue: LEAP_H * 0.2, duration: T / 2, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }),
-        ]),
-        lin(rot, 26, T), // the body turns with the arc: nose up on the way up, down on the way down
-      ]).start(({ finished }) => finished && setRun(0));
-      // legs tucked as it springs up, stretched out through the top, tucked again coming down
-      setTimeout(() => setF(2), T * 0.22);
-      setTimeout(() => setF(1), T * 0.8);
-    };
-    return () => {
-      L.walk = undefined;
-    };
-  }, [x, y, rot, me, leapW]);
-  if (!run || !me) return null;
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={{
-        position: 'absolute',
-        bottom: 68 + insets.bottom,
-        left: 0,
-        transform: [{ translateX: x }, { translateY: y }, { rotate: rot.interpolate({ inputRange: [-90, 90], outputRange: ['-90deg', '90deg'] }) }],
-      }}
-    >
-      <Sprite name="jump" coat={me.coat} height={LEAP_H} frame={f} />
-    </Animated.View>
   );
 }
 
