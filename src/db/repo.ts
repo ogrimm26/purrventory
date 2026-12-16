@@ -213,14 +213,29 @@ export async function searchStock(db: SQLiteDatabase, q: string, includeGone = f
   const term = q.trim();
   if (!term) return [];
   const status = includeGone ? '' : `AND s.status = 'active'`;
-  // the term and its other names (milk / doodh / दूध), each matched against name, note and category
+  // What you typed matches at the start of any word ("pan" → Paneer, "milk" → "Amul Taaza milk", but "tea" not
+  // "steak"); its other names (milk / doodh / दूध) must match a whole word (so "gur" isn't found in "yogurt").
   const terms = searchTerms(term);
-  const one = `(s.name LIKE ? ESCAPE '\\' OR s.note LIKE ? ESCAPE '\\' OR s.category LIKE ? ESCAPE '\\')`;
+  const clauses: string[] = [];
+  const args: string[] = [];
+  const esc = (t: string) => t.replace(/[\\%_]/g, (c) => `\\${c}`);
+  for (const col of ['s.name', 's.note']) {
+    clauses.push(`${col} LIKE ? ESCAPE '\\'`, `${col} LIKE ? ESCAPE '\\'`);
+    args.push(`${esc(term)}%`, `% ${esc(term)}%`);
+    for (const w of terms.slice(1)) {
+      for (const v of [w, `${w}s`, `${w}es`]) {
+        clauses.push(`${col} LIKE ? ESCAPE '\\'`, `${col} LIKE ? ESCAPE '\\'`, `${col} LIKE ? ESCAPE '\\'`, `${col} LIKE ? ESCAPE '\\'`);
+        args.push(esc(v), `${esc(v)} %`, `% ${esc(v)}`, `% ${esc(v)} %`);
+      }
+    }
+  }
+  clauses.push(`s.category LIKE ? ESCAPE '\\'`);
+  args.push(`${esc(term)}%`);
   const rows = await db.getAllAsync<any>(
     `${STOCK_SELECT} WHERE s.deleted = 0 ${status}
-       AND (${terms.map(() => one).join(' OR ')})
+       AND (${clauses.join(' OR ')})
      ORDER BY s.status = 'active' DESC, s.updated_at DESC LIMIT 100`,
-    ...terms.flatMap((t) => [likeArg(t), likeArg(t), likeArg(t)]),
+    ...args,
   );
   return decorate(db, rows);
 }

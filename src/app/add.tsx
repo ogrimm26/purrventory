@@ -22,7 +22,7 @@ import type { SizeUnit } from '@/domain/amounts';
 import { AmountPicker, SizePicker } from '@/ui/AmountPicker';
 import { addDays, addMonths, describeDaysLeft, diffDays, effectiveExpiry, formatDate, freshnessOf, moodFor, parseUserDate, today, type Kind } from '@/domain/expiry';
 import { describeLife, LIFE_STOPS, nearestStop, PRESETS, type Preset } from '@/domain/presets';
-import { Appear, Button, Card, CatFace, Chip, ChipRow, Field, ItemIcon, Screen, Squish, T } from '@/ui/components';
+import { Appear, Button, Card, CatFace, Chip, ChipRow, Field, ItemIcon, Screen, shieldTaps, Squish, T } from '@/ui/components';
 import { PawSlider, Segmented, Stepper, Toggle } from '@/ui/controls';
 import { fx } from '@/ui/feedback';
 import { toast } from '@/ui/overlay';
@@ -186,10 +186,12 @@ export default function AddScreen() {
       note: f.note.trim() || null,
       added_by: me?.id ?? null,
     };
+    shieldTaps(); // the next screen's buttons appear under the finger
     try {
       await persist(input);
-    } finally {
-      saving.current = false;
+    } catch (e) {
+      saving.current = false; // only a failed save may be retried; after success this screen is leaving
+      throw e;
     }
   };
   const persist = async (input: StockInput) => {
@@ -411,7 +413,11 @@ export default function AddScreen() {
       <Card style={{ backgroundColor: C.peach, borderColor: C.ink, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <CatFace coat={me?.coat ?? 'ginger'} mood={previewDays == null ? 'neutral' : moodFor(freshnessOf(previewDays))} size={56} />
         <T weight="bold" style={{ flex: 1 }}>
-          {preview ? `Eat by ${formatDate(preview)} (${describeDaysLeft(previewDays)})` : 'No eat-by date yet. That’s fine for staples.'}
+          {f.expiresOn.trim() && !expires
+            ? 'Fix the date above and I’ll work out the eat-by.'
+            : preview
+              ? `Eat by ${formatDate(preview)} (${describeDaysLeft(previewDays)})`
+              : 'No eat-by date yet. That’s fine for staples.'}
         </T>
       </Card>
 

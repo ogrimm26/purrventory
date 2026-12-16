@@ -111,6 +111,12 @@ type FxName = 'tap' | 'select' | 'tick' | 'open' | 'none';
  * Every pressable thing: springs down on touch, back up with a little overshoot,
  * and fires a haptic + sound (switchable in settings).
  */
+let tapsBlockedUntil = 0;
+/** Ignore taps for a moment (after a save that navigates, a sheet that closes, or a destructive action). */
+export function shieldTaps(ms = 450) {
+  tapsBlockedUntil = Date.now() + ms;
+}
+
 export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 'tap', scaleTo = 0.94, accessibilityLabel, accessibilityRole = 'button' }: {
   children: ReactNode;
   onPress?: () => void;
@@ -141,6 +147,7 @@ export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 
       onPressIn={() => to(scaleTo)}
       onPressOut={() => to(1, true)}
       onPress={() => {
+        if (Date.now() < tapsBlockedUntil) return;
         if (sfx !== 'none') fx[sfx]();
         onPress?.();
       }}

@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 import { act, type Location, type StockView } from '@/db/repo';
 import { amountLabel, levelFromPct, STORAGE_INFO, type Storage } from '@/domain/categories';
-import { Button, Chip, ChipRow, Icon, T } from './components';
+import { Button, Chip, ChipRow, Icon, shieldTaps, T } from './components';
 import { fx } from './feedback';
 import { toast } from './overlay';
 import { useTheme } from './settings';
@@ -45,10 +45,13 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
     busy.current = true;
     try {
       const level = p == null ? item.level : levelFromPct(p);
-      await act(db, item.id, { type: 'used', level, pct: p ?? item.pct, locationId: to }, who);
+      // only moved (no amount picked): log a move, not a use
+      if (p == null && tracked && locationId) await act(db, item.id, { type: 'moved', locationId: to }, who);
+      else await act(db, item.id, { type: 'used', level, pct: p ?? item.pct, locationId: to }, who);
       const where = locs.find((x) => x.id === to)?.path ?? 'its spot';
       fx.saved();
       const moved = locationId && locationId !== item.location_id;
+      shieldTaps(); // the sheet closes: the second tap of a double tap must not land on the page behind
       toast(`Noted${p != null ? `: ${amountLabel(level, p).toLowerCase()}` : ''}, ${moved ? 'now in' : 'back in'} ${where}.`, { mood: 'happy' });
       setStep(0);
     } finally {
@@ -91,7 +94,7 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
         ? sheet(
             <>
               <T weight="bold" size={18}>
-                {tracked ? `How much ${item.name} is left?` : `Used some ${item.name}`}
+                {tracked ? `How much is left? (${item.name})` : `Used some ${item.name}`}
               </T>
               <T size={13} color={C.inkSoft}>
                 {tracked ? 'Tap one and you’re done' : 'Put it back and you’re done'}
@@ -122,7 +125,7 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
               {tracked ? (
                 <ChipRow>
                   {LEFT.map(([label, p]) => (
-                    <Chip key={label} label={label} selected={pct === p} onPress={() => setPct(p)} />
+                    <Chip key={label} label={label} selected={pct === p} onPress={() => setPct(pct === p ? null : p)} />
                   ))}
                 </ChipRow>
               ) : null}

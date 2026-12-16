@@ -12,7 +12,7 @@ Every critic reads this file first and follows it.
 - Measure when you can (crop and compare with Python/OpenCV; screens are 390×844 pt at 2×).
 - No generic advice ("improve hierarchy"). Every problem gets a concrete fix with numbers or exact copy.
 
-**Previous findings.** If a previous review is given, start with a table: each earlier finding → Fixed / Partly / Not fixed / Regressed, with evidence.
+**Previous findings.** Your own earlier reports are in `docs/reviews/round<N>/<your-role>.md` (household-user, ux, animation, qa, visual); read the latest one. If a previous review is given, start with a table: each earlier finding → Fixed / Partly / Not fixed / Regressed, with evidence.
 
 **Scorecard (1–5, with one line of evidence each).** End with these scores so rounds can be compared:
 - Core jobs (find, eat first, used some + put back, throw out)

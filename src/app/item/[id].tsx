@@ -8,7 +8,7 @@ import { useDbQuery } from '@/db/bus';
 import { amountFill, amountLabel, type Level } from '@/domain/categories';
 import { formatSize } from '@/domain/amounts';
 import { addDays, describeAgo, describeDaysLeft, formatDate, moodFor, today } from '@/domain/expiry';
-import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, T } from '@/ui/components';
+import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, shieldTaps, T } from '@/ui/components';
 import { UseFlow } from '@/ui/UseFlow';
 import { fx } from '@/ui/feedback';
 import { celebrate, toast } from '@/ui/overlay';
@@ -165,6 +165,7 @@ export default function ItemScreen() {
               textColor={C.ink}
               sfx="none"
               onPress={async () => {
+                shieldTaps(); // a burst of taps logs it once
                 await act(db, id, { type: 'finished' }, who);
                 fx.finished();
                 celebrate();
@@ -179,6 +180,7 @@ export default function ItemScreen() {
               textColor={C.ink}
               sfx="none"
               onPress={async () => {
+                shieldTaps();
                 await act(db, id, { type: 'discarded' }, who);
                 fx.discarded();
                 toast('Oh no. Next time!', { mood: 'sad' });
