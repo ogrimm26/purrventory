@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Easing, Platform, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { act, listActive, type StockView } from '@/db/repo';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SwipeAway } from '@/ui/SwipeAway';
@@ -25,11 +25,16 @@ const LINES: Record<Mood, string> = {
   happy: 'All purr-fect. Nothing is about to go off.',
   smug: 'A few things need eating soon. I am watching.',
   shocked: 'Meow-ttention! Something expires today!',
-  sad: 'Something has gone off. I am disappointed.',
+  sad: 'Oh no, something has expired!',
   neutral: 'Add expiry dates so I can keep watch.',
   sleepy: 'The stash is empty. Tap the cat button to add something.',
   love: 'Prrrrrr…',
 };
+
+/** After the expiry notice has been seen once (per app opening): calm, and a hint instead of a fuss. */
+const EXPIRED_CALM = 'Gone-off things are at the top. Swipe one away to toss it.';
+/** Once this app opening has shown 'something has expired', the cat stops fussing about it. */
+let expiredNoticeSeen = false;
 
 const PET_LINES = [
   'Prrrrrr…',
@@ -63,7 +68,27 @@ export default function Home() {
   const rest = items.filter((i) => !shown.has(i.id));
 
   const dated = all.filter((i) => i.freshness !== 'unknown');
-  const mood: Mood = all.length === 0 ? 'sleepy' : dated.length === 0 ? 'neutral' : moodFor(worst(dated.map((i) => i.freshness)));
+  const rawMood: Mood = all.length === 0 ? 'sleepy' : dated.length === 0 ? 'neutral' : moodFor(worst(dated.map((i) => i.freshness)));
+  // something gone off: the cat stays neutral; it says so once per app opening, then just points the way
+  const [noticeSeen, setNoticeSeen] = useState(expiredNoticeSeen);
+  const expired = rawMood === 'sad';
+  const mood: Mood = expired ? 'neutral' : rawMood;
+  const line = expired ? (noticeSeen ? EXPIRED_CALM : LINES.sad) : LINES[mood];
+  useEffect(() => {
+    if (!expired || noticeSeen) return;
+    const t = setTimeout(() => {
+      expiredNoticeSeen = true;
+      setNoticeSeen(true);
+    }, 6000); // long enough to read; leaving the screen sooner also counts as read (below)
+    return () => clearTimeout(t);
+  }, [expired, noticeSeen]);
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        if (expired) expiredNoticeSeen = true;
+      };
+    }, [expired]),
+  );
   const coat = me?.coat ?? 'ginger';
   const coats = useHouseholdCoats();
   const firstId = (urgent[0] ?? opened[0] ?? low[0] ?? rest[0])?.id;
@@ -132,7 +157,7 @@ export default function Home() {
               {me ? `Hi ${me.name}!` : 'Hello!'}
             </T>
             <T size={15} color={C.inkSoft}>
-              {petLine ?? LINES[mood]}
+              {petLine ?? line}
             </T>
           </View>
         </Card>

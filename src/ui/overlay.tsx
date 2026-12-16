@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Sprite } from './SpriteCat';
-import { RigCat } from './RigCat';
-import { RIGS } from '@/cats/rigs';
-import { WALK_SPEED } from '@/cats/behaviour';
+import { boxH, boxW, Sprite } from './SpriteCat';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Animated, Dimensions, Easing, Modal, Platform, Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -43,7 +41,7 @@ export function toast(text: string, opts: { mood?: Mood; icon?: IconName; action
 export function celebrate() {
   L.celebrate?.();
 }
-/** The cat strolls across the bottom of the screen (after adding something). */
+/** The cat dashes across the bottom of the screen (after adding something). */
 export function catWalk() {
   L.walk?.();
 }
@@ -58,7 +56,7 @@ export function OverlayHost() {
   return (
     <>
       <Confetti />
-      <CatWalk />
+      <CatDash />
       <Toast />
       <ItemSheet />
     </>
@@ -190,41 +188,77 @@ function Confetti() {
   );
 }
 
-/** My cat walks across the screen just above the tab bar, at its own pace (feet planted, no sliding), then is gone. */
-const WALK_H = 78;
-const walkK = (WALK_H * RIGS.walk.fit) / (RIGS.walk.h - 2 * RIGS.walk.pad); // the same scale the rig draws at, so its feet keep pace
-const walkW = (RIGS.walk.w - 2 * RIGS.walk.pad) * walkK;
-function CatWalk() {
+/**
+ * After adding something, my cat dashes across the screen along the top of the
+ * tab bar (a floor that stays put when the page scrolls): a fast run from the
+ * drawn run cycle, a bounding leap over the middle, and off the other side.
+ */
+const RUN_H = 50;
+function CatDash() {
   const { data: me } = useMe();
+  const insets = useSafeAreaInsets();
   const [run, setRun] = useState(0);
+  const [leap, setLeap] = useState(false);
   const [x] = useState(() => new Animated.Value(0));
+  const [y] = useState(() => new Animated.Value(0));
+  const [rot] = useState(() => new Animated.Value(0));
+  const runW = (RUN_H * boxW('run')) / boxH('run');
+  const jumpH = (RUN_H * boxH('jump')) / boxH('run'); // same drawing scale as the run, so the cat stays one size
   useEffect(() => {
     L.walk = () => {
+      if (!me) return;
       const { width: w } = Dimensions.get('window');
+      const start = -runW * 1.2;
+      const end = w + runW * 0.4;
+      const total = 1150; // ms, edge to edge: a dash, not a stroll
+      const a = 0.38, b = 0.66; // the leap, as fractions of the way across
+      setLeap(false);
       setRun((r) => r + 1);
-      x.setValue(-walkW * 1.2);
-      const ms = ((w + 2 * walkW) / (WALK_SPEED * walkK)) * 1000;
-      Animated.timing(x, { toValue: w + walkW, duration: ms, easing: Easing.linear, useNativeDriver: NATIVE }).start(({ finished }) => finished && setRun(0));
+      x.setValue(start);
+      y.setValue(0);
+      rot.setValue(0);
+      const seg = (f0: number, f1: number) => Animated.timing(x, { toValue: start + (end - start) * f1, duration: total * (f1 - f0), easing: Easing.linear, useNativeDriver: NATIVE });
+      Animated.sequence([
+        seg(0, a),
+        Animated.parallel([
+          seg(a, b),
+          Animated.sequence([
+            Animated.timing(y, { toValue: -RUN_H * 0.7, duration: total * (b - a) * 0.5, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }),
+            Animated.timing(y, { toValue: 0, duration: total * (b - a) * 0.5, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }),
+          ]),
+          Animated.sequence([
+            Animated.timing(rot, { toValue: -10, duration: total * (b - a) * 0.4, easing: Easing.linear, useNativeDriver: NATIVE }),
+            Animated.timing(rot, { toValue: 12, duration: total * (b - a) * 0.6, easing: Easing.linear, useNativeDriver: NATIVE }),
+          ]),
+        ]),
+        Animated.timing(rot, { toValue: 0, duration: 60, useNativeDriver: NATIVE }),
+        seg(b, 1),
+      ]).start(({ finished }) => finished && setRun(0));
+      // swap to the stretched-out jump drawing for the leap, back to the run cycle on landing
+      setTimeout(() => setLeap(true), total * a);
+      setTimeout(() => setLeap(false), total * b);
     };
     return () => {
       L.walk = undefined;
     };
-  }, [x]);
-  if (!run) return null;
-  const { height: h } = Dimensions.get('window');
+  }, [x, y, rot, me, runW]);
+  if (!run || !me) return null;
   return (
     <Animated.View
       pointerEvents="none"
       style={{
         position: 'absolute',
-        top: h - 205,
+        bottom: 68 + insets.bottom - 3, // paws on the tab bar's top edge
         left: 0,
-        transform: [{ translateX: x }],
+        height: jumpH,
+        width: runW,
+        justifyContent: 'flex-end',
+        alignItems: 'center',
+        transformOrigin: '50% 100%',
+        transform: [{ translateX: x }, { translateY: y }, { rotate: rot.interpolate({ inputRange: [-90, 90], outputRange: ['-90deg', '90deg'] }) }],
       }}
     >
-      {/* a soft shadow under its feet */}
-      <View style={{ position: 'absolute', left: walkW * 0.2, right: walkW * 0.18, bottom: -2, height: 7, borderRadius: 7, backgroundColor: 'rgba(60,40,30,0.12)' }} />
-      <RigCat key={`${run}${me?.coat}`} rig="walk" coat={me?.coat ?? 'ginger'} height={WALK_H} seed={run * 17 + 1} fallback={<Sprite name="walk" coat={me?.coat ?? 'ginger'} height={WALK_H} />} />
+      {leap ? <Sprite name="jump" coat={me.coat} height={jumpH} frame={2} /> : <Sprite key={run} name="run" coat={me.coat} height={RUN_H} speed={1.25} />}
     </Animated.View>
   );
 }
