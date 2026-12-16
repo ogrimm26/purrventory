@@ -33,11 +33,12 @@ export interface CatLook {
   fluffy?: boolean; // tufty cheeks and chest
 }
 
-export const INK = '#080B3C'; // deep navy, as in the clean flat style
-const LIGHT = '#FFF3D6';
-const PINK = '#FFB8B4'; // inner ears, nose
+export const INK = '#1C1C22'; // near-black: pupils and fine marks
+const PINK = '#FFB8B4'; // noses on light coats, toe beans
+const EAR_IN = '#F7CF7A'; // butter-yellow inner ears
+const EYE = '#F6C462'; // big amber eyes
+const WHISKER = '#C8C8D0';
 const BLUSH = '#FF8FA3'; // tongue, open mouth
-const CHEEK = '#FFCCC9'; // soft round cheeks
 const TEAR = '#8FD0F0';
 const PAPER = '#FFF8EE';
 
@@ -45,10 +46,10 @@ const PAPER = '#FFF8EE';
 export const COATS: Record<string, CatLook & { label: string }> = {
   ginger: { label: 'Ginger', fur: '#FFB25E', pattern: 'tabby', accent: '#F08A3C', ears: 'pointy', accessory: 'none' },
   grey: { label: 'Fold', fur: '#B6B8DD', pattern: 'tabby', accent: '#959CCE', ears: 'fold', accessory: 'scarf' },
-  tuxedo: { label: 'Tuxedo', fur: '#1A1E52', pattern: 'tuxedo', accent: '#FFFFFF', ears: 'pointy', accessory: 'bowtie', dark: true },
-  calico: { label: 'Calico', fur: '#FFFFFF', pattern: 'calico', accent: '#FFBC5E', accent2: '#080B3C', ears: 'round', accessory: 'flower' },
+  tuxedo: { label: 'Tuxedo', fur: '#34343B', pattern: 'tuxedo', accent: '#FFFFFF', ears: 'pointy', accessory: 'bowtie', dark: true },
+  calico: { label: 'Calico', fur: '#FFFFFF', pattern: 'calico', accent: '#FFBC5E', accent2: '#34343B', ears: 'round', accessory: 'flower' },
   siamese: { label: 'Siamese', fur: '#FFF4E6', pattern: 'siamese', accent: '#6E5A6E', ears: 'pointy', accessory: 'none' },
-  midnight: { label: 'Midnight', fur: '#2A2E66', pattern: 'plain', ears: 'pointy', accessory: 'bell', dark: true },
+  midnight: { label: 'Midnight', fur: '#2F2F35', pattern: 'plain', ears: 'pointy', accessory: 'none', dark: true },
   cream: { label: 'Fluffball', fur: '#FFE6C4', pattern: 'plain', ears: 'round', accessory: 'bow', fluffy: true },
   lilac: { label: 'Lilac', fur: '#C9B8FF', pattern: 'plain', ears: 'round', accessory: 'lashes' },
   peach: { label: 'Peaches', fur: '#FFCCC0', pattern: 'plain', ears: 'pointy', accessory: 'freckles', accent: '#E58E78' },
@@ -84,6 +85,12 @@ function prng(seed: number) {
 }
 
 /** Mix a #rrggbb colour towards black by k (0..1). */
+/** Mix a #rrggbb colour towards white by k (0..1). */
+function tint(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
 function shade(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16);
   const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * (1 - k)));
@@ -458,16 +465,17 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   const inkW = 0.9;
   // On dark backgrounds (night theme passes a light line) the edge is a soft light line instead.
   const night = isLight(opts.line ?? INK);
-  const LINE = night ? (opts.line as string) : shade(look.fur, look.dark ? 0.35 : 0.2);
-  const inkA = (w: number = inkW) => `fill="none" stroke="${LINE}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"${night ? ' stroke-opacity="0.6"' : ''}`;
+  // the edge barely differs from the fur: it only separates overlapping parts (legs, head), never reads as an outline
+  const LINE = night ? (opts.line as string) : look.dark ? tint(look.fur, 0.07) : shade(look.fur, 0.07);
+  const inkA = (w: number = inkW) => `fill="none" stroke="${LINE}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"${night ? ' stroke-opacity="0.22"' : ''}`;
   const furA = (w: number) => `fill="none" stroke="${look.accent ?? shade(look.fur, 0.2)}" stroke-width="${w * 1.5}" stroke-linejoin="round" stroke-linecap="round"`;
-  const feat = look.dark ? LIGHT : INK;
+  const feat = look.dark ? '#BDBDC6' : INK;
   const h = P.head;
 
   // --- outlines
   const headPts = wobble(ellipse(h.cx, h.cy, h.rx, h.ry, 40), amp, seed('head'), look.fluffy ? 0.4 : P.spiky * 0.4);
   const bodyPts = wobble(P.body, amp * 1.1, seed('body'), look.fluffy ? 0.3 : P.spiky * 0.6);
-  const tailPts = wobble(tube(P.tail, P.tailW), amp * 0.5, seed('tail'), P.spiky * 0.5);
+  const tailPts = wobble(tube(P.tail, P.tailW * 0.72), amp * 0.5, seed('tail'), P.spiky * 0.5);
   const headD = smooth(headPts);
   const bodyD = smooth(bodyPts);
   const tailD = smooth(tailPts);
@@ -540,7 +548,7 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   };
   drawTail();
   // jointed copy of the same tail, for animation
-  const segs = tailSegments(P.tail, P.tailW, 3);
+  const segs = tailSegments(P.tail, P.tailW * 0.72, 3);
   // colour and ink are separate passes so a piece's colour never covers its neighbour's outline
   const tailSegs = segs.map((sg) => `<circle cx="${f1(sg.joint[0])}" cy="${f1(sg.joint[1])}" r="${f1(sg.r)}" fill="${tailFill}" transform="${OFF}"/><path d="${sg.fillD}" fill="${tailFill}" transform="${OFF}"/>`);
   const tailInks = segs.map((sg) => `<path d="${sg.inkD}" ${inkA()}/>`);
@@ -593,7 +601,7 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   const earSvg: string[] = [];
   for (const [e, side] of [[eL, -1], [eR, 1]] as const) {
     const one =
-      fill(e.outer, earFill(side)) + (look.ears !== 'fold' ? `<path d="${e.inner}" fill="${PINK}" opacity="0.95" transform="${OFF}"/>` : '') + ink(e.outer);
+      fill(e.outer, earFill(side)) + (look.ears !== 'fold' ? `<path d="${e.inner}" fill="${EAR_IN}" transform="${OFF}"/>` : '') + ink(e.outer);
     earSvg.push(one);
     gp(one);
   }
@@ -625,16 +633,27 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   const R = hx + ex;
   const fs = (d: string, w = 1.3, col = feat) =>
     `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  // small, simple dot eyes (a touch bigger and glossy when sad)
-  const dotEye = (x: number, big = false) => {
-    const k = big ? 1.35 : 1;
-    const dot = look.dark ? '#FFE08A' : INK;
+  // big amber eyes with a small dark pupil and a tiny highlight
+  const eyeR = h.rx * 0.2;
+  const amberEye = (x: number, k = 1, lid = 0, slant = 0) => {
+    const rx = eyeR * k;
+    const ry = eyeR * 1.08 * k;
+    const id = `e${x < hx ? 'l' : 'r'}${Math.round(lid * 10)}${Math.round(slant * 10)}-${uid}`;
+    // a lid: the top of the eye cut flat (grumpy) and/or slanted (sad)
+    const sx = x < hx ? 1 : -1;
+    const cut = lid || slant
+      ? `<defs><clipPath id="${id}"><path d="M${f1(x - rx - 1)} ${f1(ey - ry + 2 * ry * lid + slant * sx * 2.4)}L${f1(x + rx + 1)} ${f1(ey - ry + 2 * ry * lid - slant * sx * 2.4)}L${f1(x + rx + 1)} ${f1(ey + ry + 1)}L${f1(x - rx - 1)} ${f1(ey + ry + 1)}Z"/></clipPath></defs>`
+      : '';
+    const clip = cut ? ` clip-path="url(#${id})"` : '';
     return (
-      `<ellipse cx="${x}" cy="${ey}" rx="${2.3 * k}" ry="${2.6 * k}" fill="${dot}"/>` +
-      (look.dark ? `<ellipse cx="${x}" cy="${ey}" rx="${1 * k}" ry="${2 * k}" fill="${INK}"/>` : '') +
-      (big ? `<circle cx="${x - 0.8 * k}" cy="${ey - 0.9 * k}" r="${0.75 * k}" fill="#fff"/>` : '')
+      cut +
+      `<g${clip}><ellipse cx="${f1(x)}" cy="${f1(ey)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="${EYE}"/>` +
+      `<ellipse cx="${f1(x + 0.3 * k)}" cy="${f1(ey + 0.3)}" rx="${f1(rx * 0.36)}" ry="${f1(ry * 0.62)}" fill="${INK}"/>` +
+      `<circle cx="${f1(x - rx * 0.28)}" cy="${f1(ey - ry * 0.34)}" r="${f1(rx * 0.2)}" fill="#fff"/></g>` +
+      (lid ? `<path d="M${f1(x - rx)} ${f1(ey - ry + 2 * ry * lid + slant * sx * 2.4)}L${f1(x + rx)} ${f1(ey - ry + 2 * ry * lid - slant * sx * 2.4)}" stroke="${look.dark ? tint(look.fur, 0.25) : shade(look.fur, 0.3)}" stroke-width="0.9" stroke-linecap="round"/>` : '')
     );
   };
+  const dotEye = (x: number, big = false) => amberEye(x, big ? 1.12 : 1);
   const eyesSquint = fs(`M${L - 3.2} ${ey - 0.6}L${L + 2.6} ${ey + 0.8}L${L - 2.6} ${ey + 2.2}`) + fs(`M${R + 3.2} ${ey - 0.6}L${R - 2.6} ${ey + 0.8}L${R + 2.6} ${ey + 2.2}`);
   const eyesClosed = fs(`M${L - 3.6} ${ey + 0.5}Q${L} ${ey + 2.6} ${L + 3.6} ${ey + 0.5}`) + fs(`M${R - 3.6} ${ey + 0.5}Q${R} ${ey + 2.6} ${R + 3.6} ${ey + 0.5}`);
   const eyesFor = (m: Mood): string => {
@@ -649,26 +668,12 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
         return ht(L) + ht(R);
       }
       case 'smug':
-        // flat-lidded side-eye
-        return (
-          `<path d="M${L - 3.4} ${ey - 0.6}H${L + 3.4}Q${L + 3.4} ${ey + 3.6} ${L} ${ey + 3.6}Q${L - 3.4} ${ey + 3.6} ${L - 3.4} ${ey - 0.6}Z" fill="${look.dark ? '#FFE08A' : INK}"/>` +
-          `<path d="M${R - 3.4} ${ey - 0.6}H${R + 3.4}Q${R + 3.4} ${ey + 3.6} ${R} ${ey + 3.6}Q${R - 3.4} ${ey + 3.6} ${R - 3.4} ${ey - 0.6}Z" fill="${look.dark ? '#FFE08A' : INK}"/>` +
-          (look.dark ? `<circle cx="${L + 1.4}" cy="${ey + 1.6}" r="1.6" fill="${INK}"/><circle cx="${R + 1.4}" cy="${ey + 1.6}" r="1.6" fill="${INK}"/>` : '') +
-          fs(`M${L - 4.4} ${ey - 0.8}H${L + 4}`, 1.2) +
-          fs(`M${R - 4} ${ey - 0.8}H${R + 4.4}`, 1.2)
-        );
-      case 'shocked': {
-        const big = (x: number) => `<circle cx="${x}" cy="${ey - 0.5}" r="4.6" fill="#fff" stroke="${INK}" stroke-width="0.9"/><circle cx="${x}" cy="${ey - 0.5}" r="1.6" fill="${INK}"/>`;
-        return big(L - 0.5) + big(R + 0.5);
-      }
+        // flat-lidded, unimpressed
+        return amberEye(L, 1, 0.42) + amberEye(R, 1, 0.42);
+      case 'shocked':
+        return amberEye(L - 0.5, 1.25) + amberEye(R + 0.5, 1.25);
       case 'sad':
-        return (
-          dotEye(L, true) +
-          dotEye(R, true) +
-          fs(`M${L - 5} ${ey - 7}L${L + 2} ${ey - 9}`, 1.1) +
-          fs(`M${R + 5} ${ey - 7}L${R - 2} ${ey - 9}`, 1.1) +
-          `<path d="M${L - 3} ${ey + 5}Q${L - 5.6} ${ey + 9.4} ${L - 3} ${ey + 10.6}Q${L - 0.4} ${ey + 9.4} ${L - 3} ${ey + 5}Z" fill="${TEAR}"/>`
-        );
+        return amberEye(L, 1.08, 0.12, 0.9) + amberEye(R, 1.08, 0.12, 0.9) + `<path d="M${L - 2.6} ${ey + eyeR + 1.6}Q${L - 4.6} ${ey + eyeR + 5} ${L - 2.6} ${ey + eyeR + 6}Q${L - 0.6} ${ey + eyeR + 5} ${L - 2.6} ${ey + eyeR + 1.6}Z" fill="${TEAR}"/>`;
       default:
         return dotEye(L) + dotEye(R);
     }
@@ -683,7 +688,8 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   // nose + mouth
   const ny = hy + h.ry * 0.36;
   const mouthLine = look.pattern === 'tuxedo' ? INK : feat;
-  const nose = `<path d="M${hx - 1.7} ${ny - 1}H${hx + 1.7}L${hx} ${ny + 1}Z" fill="${PINK}" stroke="${PINK}" stroke-width="1" stroke-linejoin="round"/>`;
+  const noseCol = look.dark ? '#1A1A1F' : PINK;
+  const nose = `<path d="M${hx - 1.4} ${ny - 0.8}H${hx + 1.4}L${hx} ${ny + 0.8}Z" fill="${noseCol}" stroke="${noseCol}" stroke-width="0.8" stroke-linejoin="round"/>`;
   const mouthYawn = `<ellipse cx="${hx}" cy="${ny + 6.4}" rx="4.4" ry="5.6" fill="${INK}"/><ellipse cx="${hx}" cy="${ny + 9.6}" rx="2.8" ry="2" fill="${BLUSH}"/>`;
   const mouthFor = (m: Mood): string => {
     switch (m) {
@@ -703,12 +709,7 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   const tongue = `<path d="M${hx - 1.8} ${ny + 4}Q${hx - 1.8} ${ny + 7.6} ${hx} ${ny + 7.6}Q${hx + 1.8} ${ny + 7.6} ${hx + 1.8} ${ny + 4}Z" fill="${BLUSH}" stroke="${INK}" stroke-width="0.9"/>`;
   // blush hatch marks, freckles, whiskers
   let cheeks = '';
-  if (mood !== 'shocked') {
-    // big soft round cheeks
-    const by = hy + h.ry * 0.36;
-    const cr = h.rx * 0.2;
-    cheeks += [hx - h.rx * 0.62, hx + h.rx * 0.62].map((cx) => `<circle cx="${f1(cx)}" cy="${f1(by)}" r="${f1(cr)}" fill="${CHEEK}" opacity="${mood === 'sad' ? 0.55 : look.dark ? 0.75 : 0.95}"/>`).join('');
-  }
+
   if (look.accessory === 'freckles') {
     const fy = hy + h.ry * 0.25;
     cheeks += [[-0.62, 0], [-0.52, 0.16], [-0.72, 0.18], [0.62, 0], [0.52, 0.16], [0.72, 0.18]]
@@ -716,9 +717,10 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
       .join('');
   }
   const wy = hy + h.ry * 0.3;
-  const wc = look.dark ? '#CFC6D8' : INK;
+  const wc = look.dark ? WHISKER : shade(WHISKER, 0.25);
   // fine whiskers fanning out from the cheeks
-  cheeks += `<path d="M${f1(hx - h.rx * 0.5)} ${f1(wy + 1)}l-${f1(h.rx * 0.75)} -2.6M${f1(hx - h.rx * 0.5)} ${f1(wy + 2.4)}l-${f1(h.rx * 0.72)} 1.6M${f1(hx + h.rx * 0.5)} ${f1(wy + 1)}l${f1(h.rx * 0.75)} -2.6M${f1(hx + h.rx * 0.5)} ${f1(wy + 2.4)}l${f1(h.rx * 0.72)} 1.6" stroke="${wc}" stroke-width="0.45" stroke-linecap="round" opacity="0.5"/>`;
+  const wsk = (sx: number) => [-3.4, -0.6, 2.2].map((dy, k) => `M${f1(hx + sx * h.rx * 0.55)} ${f1(wy + 1.4 + k * 0.9)}q${f1(sx * h.rx * 0.5)} ${f1(dy * 0.4)} ${f1(sx * h.rx * 1.05)} ${f1(dy)}`).join('');
+  cheeks += `<path d="${wsk(-1)}${wsk(1)}" fill="none" stroke="${wc}" stroke-width="0.4" stroke-linecap="round" opacity="0.9"/>`;
 
   // the static face, as before
   const faceStart = g.length;
