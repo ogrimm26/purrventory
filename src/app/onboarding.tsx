@@ -15,7 +15,7 @@ export default function Onboarding() {
   useTheme();
   const db = useSQLiteContext();
   const router = useRouter();
-  const [a, setA] = useState({ name: '', coat: 'midnight' });
+  const [a, setA] = useState({ name: '', coat: 'ginger' });
   const [b, setB] = useState({ name: '', coat: 'calico' });
   const [meIsA, setMeIsA] = useState(true);
   const ready = a.name.trim().length > 0;

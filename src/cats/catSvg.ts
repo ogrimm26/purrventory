@@ -20,7 +20,7 @@
 export type Mood = 'neutral' | 'happy' | 'smug' | 'shocked' | 'sad' | 'sleepy' | 'love';
 export type Pattern = 'plain' | 'tabby' | 'tuxedo' | 'calico' | 'siamese';
 export type EarShape = 'pointy' | 'fold' | 'round';
-export type Accessory = 'none' | 'bowtie' | 'bow' | 'flower' | 'bell' | 'lashes' | 'freckles' | 'scarf';
+export type Accessory = 'none' | 'bowtie' | 'bow' | 'flower' | 'bell' | 'lashes' | 'freckles' | 'scarf' | 'flowerScarf';
 
 export interface CatLook {
   fur: string;
@@ -33,10 +33,11 @@ export interface CatLook {
   fluffy?: boolean; // tufty cheeks and chest
 }
 
-export const INK = '#1C1C22'; // near-black: pupils and fine marks
+export const INK = '#2A1A16'; // pupils and fine marks
+const OUTLINE = '#4B2E24'; // clean warm dark-brown outline
 const PINK = '#FFB8B4'; // noses on light coats, toe beans
-const EAR_IN = '#F7CF7A'; // butter-yellow inner ears
-const EYE = '#F6C462'; // big amber eyes
+const EAR_IN = '#F7A9A6'; // pink inner ears
+const EYE = '#F4B043'; // big amber eyes
 const WHISKER = '#C8C8D0';
 const BLUSH = '#FF8FA3'; // tongue, open mouth
 const TEAR = '#8FD0F0';
@@ -44,8 +45,8 @@ const PAPER = '#FFF8EE';
 
 /** Preset coats. Keys are stable ids stored in the database. */
 export const COATS: Record<string, CatLook & { label: string }> = {
-  ginger: { label: 'Ginger', fur: '#FFB25E', pattern: 'tabby', accent: '#F08A3C', ears: 'pointy', accessory: 'none' },
-  grey: { label: 'Fold', fur: '#B6B8DD', pattern: 'tabby', accent: '#959CCE', ears: 'fold', accessory: 'scarf' },
+  ginger: { label: 'Ginger', fur: '#FFC680', pattern: 'tabby', accent: '#F4A458', ears: 'pointy', accessory: 'flowerScarf' },
+  grey: { label: 'Fold', fur: '#C4C6DE', pattern: 'tabby', accent: '#A3A8CC', ears: 'fold', accessory: 'scarf' },
   tuxedo: { label: 'Tuxedo', fur: '#34343B', pattern: 'tuxedo', accent: '#FFFFFF', ears: 'pointy', accessory: 'bowtie', dark: true },
   calico: { label: 'Calico', fur: '#FFFFFF', pattern: 'calico', accent: '#FFBC5E', accent2: '#34343B', ears: 'round', accessory: 'flower' },
   siamese: { label: 'Siamese', fur: '#FFF4E6', pattern: 'siamese', accent: '#6E5A6E', ears: 'pointy', accessory: 'none' },
@@ -462,12 +463,12 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   // head still separates from a white body) instead of a thick ink line.
   const amp = look.fluffy ? 0.35 : 0;
   const OFF = 'translate(0 0)';
-  const inkW = 0.9;
+  const inkW = 1.55;
   // On dark backgrounds (night theme passes a light line) the edge is a soft light line instead.
   const night = isLight(opts.line ?? INK);
   // the edge barely differs from the fur: it only separates overlapping parts (legs, head), never reads as an outline
-  const LINE = night ? (opts.line as string) : look.dark ? tint(look.fur, 0.07) : shade(look.fur, 0.07);
-  const inkA = (w: number = inkW) => `fill="none" stroke="${LINE}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"${night ? ' stroke-opacity="0.22"' : ''}`;
+  const LINE = night ? (opts.line as string) : look.dark ? '#151216' : OUTLINE;
+  const inkA = (w: number = inkW) => `fill="none" stroke="${LINE}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"${night ? ' stroke-opacity="0.85"' : ''}`;
   const furA = (w: number) => `fill="none" stroke="${look.accent ?? shade(look.fur, 0.2)}" stroke-width="${w * 1.5}" stroke-linejoin="round" stroke-linecap="round"`;
   const feat = look.dark ? '#BDBDC6' : INK;
   const h = P.head;
@@ -528,21 +529,6 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
     const prev = cur;
     cur = LY.tail;
     push(fill(tailD, tailFill));
-    if (look.pattern === 'tabby') {
-      // rings across the tail
-      const c = P.tail;
-      const m = Math.floor(c.length / 2);
-      const rings = [c[m], c[m + 1] ?? c[m]].map((p, i) => {
-        const q = c[Math.min(c.length - 1, m + i + 1)];
-        const pp = c[Math.max(0, m + i - 1)];
-        const tx = q[0] - pp[0];
-        const ty = q[1] - pp[1];
-        const len = Math.hypot(tx, ty) || 1;
-        const w = P.tailW * 0.42;
-        return dash([p[0] - (ty / len) * w, p[1] + (tx / len) * w], [p[0] + (ty / len) * w, p[1] - (tx / len) * w], r, 0.6);
-      });
-      push(`<path d="${rings.join('')}" ${furA(1.6)}/>`);
-    }
     push(ink(tailD));
     cur = prev;
   };
@@ -555,6 +541,11 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
 
   // --- body
   push(fill(bodyD, look.fur));
+  {
+    // soft cel shadow on the far side and underneath
+    const b0 = P.bodyBox;
+    push(clipped('bs', bodyD, `<ellipse cx="${f1(b0.cx + b0.rx * 0.75)}" cy="${f1(b0.cy + b0.ry * 0.55)}" rx="${f1(b0.rx * 0.85)}" ry="${f1(b0.ry * 0.9)}" fill="${shade(look.fur, look.dark ? 0.25 : 0.09)}"/>`));
+  }
   const bb = P.bodyBox;
   if (look.pattern === 'tuxedo') {
     push(clipped('tb', bodyD, `<ellipse cx="${bb.cx}" cy="${bb.cy + bb.ry * 0.15}" rx="${bb.rx * 0.48}" ry="${bb.ry * 0.85}" fill="${look.accent}" transform="${OFF}"/>`));
@@ -569,7 +560,8 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
       dash([bb.cx - bb.rx * 0.95, bb.cy - bb.ry * 0.1], [bb.cx - bb.rx * 0.6, bb.cy - bb.ry * 0.05], r) +
       dash([bb.cx - bb.rx * 0.97, bb.cy + bb.ry * 0.25], [bb.cx - bb.rx * 0.65, bb.cy + bb.ry * 0.3], r) +
       dash([bb.cx + bb.rx * 0.95, bb.cy - bb.ry * 0.05], [bb.cx + bb.rx * 0.62, bb.cy], r);
-    push(`<path d="${d}" ${furA(1.8)}/>`);
+    push(clipped('bt', bodyD, `<path d="${d}" ${furA(1.8)}/>`));
+    push(ink(bodyD));
   }
   // paws: little humps
   for (const [px, py] of P.paws) {
@@ -584,8 +576,18 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   // --- neck accessories (sit under the chin)
   cur = LY.neck;
   const chin: Pt = rotPt([h.cx, h.cy + h.ry * 0.98], h.rot, [h.cx, h.cy]);
-  if (look.accessory === 'bell' || look.accessory === 'scarf') {
-    const col = look.accessory === 'bell' ? '#FF8FA3' : '#A48AFF';
+  if (look.accessory === 'scarf' || look.accessory === 'flowerScarf') {
+    const col = '#7E5A9E';
+    const cw = h.rx * 0.7;
+    const band = `M${f1(chin[0] - cw)} ${f1(chin[1] - 4)}Q${f1(chin[0])} ${f1(chin[1] + 3)} ${f1(chin[0] + cw)} ${f1(chin[1] - 4)}L${f1(chin[0] + cw)} ${f1(chin[1] + 1)}Q${f1(chin[0])} ${f1(chin[1] + 8)} ${f1(chin[0] - cw)} ${f1(chin[1] + 1)}Z`;
+    const tail = `M${f1(chin[0] + cw * 0.25)} ${f1(chin[1] + 3)}L${f1(chin[0] + cw * 0.62)} ${f1(chin[1] + 16)}L${f1(chin[0] + cw * 0.15)} ${f1(chin[1] + 17)}L${f1(chin[0] - cw * 0.05)} ${f1(chin[1] + 4)}Z`;
+    const fringe = [0, 1, 2, 3].map((k) => `M${f1(chin[0] + cw * (0.18 + k * 0.13))} ${f1(chin[1] + 16.6 - k * 0.3)}l${f1(0.4)} 2.2`).join('');
+    const dots = [[-0.5, 0.5], [-0.1, 2.6], [0.35, 1.4], [0.42, 9], [0.3, 13]].map(([dx, dy]) => `<circle cx="${f1(chin[0] + cw * dx)}" cy="${f1(chin[1] + dy)}" r="0.7" fill="#C9A9E6"/>`).join('');
+    push(`<path d="${tail}" fill="${shade(col, 0.12)}" stroke="${LINE}" stroke-width="${inkW}" stroke-linejoin="round"/><path d="${fringe}" stroke="${LINE}" stroke-width="0.9" stroke-linecap="round"/>`);
+    push(`<path d="${band}" fill="${col}" stroke="${LINE}" stroke-width="${inkW}" stroke-linejoin="round"/>${dots}`);
+  }
+  if (look.accessory === 'bell') {
+    const col = '#FF8FA3';
     const cw = h.rx * 0.62;
     push(`<path d="M${f1(chin[0] - cw)} ${f1(chin[1] - 3)}Q${f1(chin[0])} ${f1(chin[1] + 5)} ${f1(chin[0] + cw)} ${f1(chin[1] - 3)}" fill="none" stroke="${col}" stroke-width="3.6" stroke-linecap="round"/>`);
     if (look.accessory === 'bell') {
@@ -601,12 +603,21 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   const earSvg: string[] = [];
   for (const [e, side] of [[eL, -1], [eR, 1]] as const) {
     const one =
-      fill(e.outer, earFill(side)) + (look.ears !== 'fold' ? `<path d="${e.inner}" fill="${EAR_IN}" transform="${OFF}"/>` : '') + ink(e.outer);
+      fill(e.outer, earFill(side)) + (look.ears !== 'fold' ? `<path d="${e.inner}" fill="${look.dark ? shade(EAR_IN, 0.25) : EAR_IN}" transform="${OFF}"/>` : '') + ink(e.outer);
     earSvg.push(one);
     gp(one);
   }
   const earsEnd = g.length;
+  // fluffy cheek tufts poking out at the sides (drawn behind the head)
+  for (const sx of [-1, 1]) {
+    const bx = h.cx + sx * h.rx * 0.93;
+    const by = h.cy + h.ry * 0.32;
+    const tuft = `M${f1(bx - sx * 2)} ${f1(by - 3.6)}L${f1(bx + sx * 2.4)} ${f1(by - 1.4)}L${f1(bx + sx * 0.4)} ${f1(by + 0.4)}L${f1(bx + sx * 2)} ${f1(by + 2.2)}L${f1(bx - sx * 2.2)} ${f1(by + 3.6)}Z`;
+    const rt = (d: string) => (h.rot ? `<g transform="rotate(${h.rot} ${h.cx} ${h.cy})">${d}</g>` : d);
+    gp(rt(`<path d="${tuft}" fill="${look.fur}" stroke="${LINE}" stroke-width="${inkW}" stroke-linejoin="round"/>`));
+  }
   gp(fill(headD, look.fur));
+
   const hx = h.cx;
   const hy = h.cy;
   if (look.pattern === 'tuxedo') {
@@ -634,7 +645,7 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   const fs = (d: string, w = 1.3, col = feat) =>
     `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
   // big amber eyes with a small dark pupil and a tiny highlight
-  const eyeR = h.rx * 0.2;
+  const eyeR = h.rx * 0.22;
   const amberEye = (x: number, k = 1, lid = 0, slant = 0) => {
     const rx = eyeR * k;
     const ry = eyeR * 1.08 * k;
@@ -648,8 +659,11 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
     return (
       cut +
       `<g${clip}><ellipse cx="${f1(x)}" cy="${f1(ey)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="${EYE}"/>` +
-      `<ellipse cx="${f1(x + 0.3 * k)}" cy="${f1(ey + 0.3)}" rx="${f1(rx * 0.36)}" ry="${f1(ry * 0.62)}" fill="${INK}"/>` +
-      `<circle cx="${f1(x - rx * 0.28)}" cy="${f1(ey - ry * 0.34)}" r="${f1(rx * 0.2)}" fill="#fff"/></g>` +
+      `<ellipse cx="${f1(x)}" cy="${f1(ey + ry * 0.45)}" rx="${f1(rx * 0.8)}" ry="${f1(ry * 0.45)}" fill="#FFD77E" opacity="0.8"/>` +
+      `<ellipse cx="${f1(x + 0.25 * k)}" cy="${f1(ey + 0.2)}" rx="${f1(rx * 0.5)}" ry="${f1(ry * 0.72)}" fill="${INK}"/>` +
+      `<circle cx="${f1(x - rx * 0.3)}" cy="${f1(ey - ry * 0.36)}" r="${f1(rx * 0.28)}" fill="#fff"/>` +
+      `<circle cx="${f1(x + rx * 0.32)}" cy="${f1(ey + ry * 0.32)}" r="${f1(rx * 0.12)}" fill="#fff"/></g>` +
+      `<ellipse cx="${f1(x)}" cy="${f1(ey)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="none" stroke="${INK}" stroke-width="0.9"${clip}/>` +
       (lid ? `<path d="M${f1(x - rx)} ${f1(ey - ry + 2 * ry * lid + slant * sx * 2.4)}L${f1(x + rx)} ${f1(ey - ry + 2 * ry * lid - slant * sx * 2.4)}" stroke="${look.dark ? tint(look.fur, 0.25) : shade(look.fur, 0.3)}" stroke-width="0.9" stroke-linecap="round"/>` : '')
     );
   };
@@ -688,7 +702,7 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
   // nose + mouth
   const ny = hy + h.ry * 0.36;
   const mouthLine = look.pattern === 'tuxedo' ? INK : feat;
-  const noseCol = look.dark ? '#1A1A1F' : PINK;
+  const noseCol = look.dark ? '#1A1A1F' : '#E8877C';
   const nose = `<path d="M${hx - 1.4} ${ny - 0.8}H${hx + 1.4}L${hx} ${ny + 0.8}Z" fill="${noseCol}" stroke="${noseCol}" stroke-width="0.8" stroke-linejoin="round"/>`;
   const mouthYawn = `<ellipse cx="${hx}" cy="${ny + 6.4}" rx="4.4" ry="5.6" fill="${INK}"/><ellipse cx="${hx}" cy="${ny + 9.6}" rx="2.8" ry="2" fill="${BLUSH}"/>`;
   const mouthFor = (m: Mood): string => {
@@ -717,10 +731,12 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
       .join('');
   }
   const wy = hy + h.ry * 0.3;
-  const wc = look.dark ? WHISKER : shade(WHISKER, 0.25);
+  const wc = look.dark ? WHISKER : OUTLINE;
   // fine whiskers fanning out from the cheeks
-  const wsk = (sx: number) => [-3.4, -0.6, 2.2].map((dy, k) => `M${f1(hx + sx * h.rx * 0.55)} ${f1(wy + 1.4 + k * 0.9)}q${f1(sx * h.rx * 0.5)} ${f1(dy * 0.4)} ${f1(sx * h.rx * 1.05)} ${f1(dy)}`).join('');
-  cheeks += `<path d="${wsk(-1)}${wsk(1)}" fill="none" stroke="${wc}" stroke-width="0.4" stroke-linecap="round" opacity="0.9"/>`;
+  // a hint of blush, and short whiskers flicking out past the cheeks
+  if (!look.dark && mood !== 'shocked') cheeks += [-1, 1].map((sx) => `<ellipse cx="${f1(hx + sx * h.rx * 0.6)}" cy="${f1(hy + h.ry * 0.4)}" rx="${f1(h.rx * 0.17)}" ry="${f1(h.rx * 0.1)}" fill="#F7A0A0" opacity="0.35"/>`).join('');
+  const wsk = (sx: number) => [-2.2, 0, 2.2].map((dy, k) => `M${f1(hx + sx * h.rx * 0.95)} ${f1(wy + 0.6 + k * 1.4)}l${f1(sx * h.rx * 0.32)} ${f1(dy * 0.7)}`).join('');
+  cheeks += `<path d="${wsk(-1)}${wsk(1)}" fill="none" stroke="${wc}" stroke-width="0.7" stroke-linecap="round"/>`;
 
   // the static face, as before
   const faceStart = g.length;
@@ -736,11 +752,11 @@ export function catLayers(lookOrCoat: CatLook | string, opts: CatOptions = {}): 
       `<g transform="translate(${f1(bx)} ${f1(by)}) rotate(16)"><path d="M0 0C-5 -6 -9.5 -1.5 -7 2.6C-5 5.2 -2 2.4 0 0ZM0 0C5 -6 9.5 -1.5 7 2.6C5 5.2 2 2.4 0 0Z" fill="#FFB3C7"/><circle r="1.9" fill="#FF8FA3"/></g>`,
     );
   }
-  if (look.accessory === 'flower') {
-    const fx = hx - h.rx * 0.62;
-    const fy = hy - h.ry * 0.78;
-    const petals = [0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-3" rx="2.1" ry="2.8" fill="#fff" stroke="${shade('#FFFFFF', 0.15)}" stroke-width="0.5" transform="rotate(${a})"/>`).join('');
-    gp(`<g transform="translate(${f1(fx)} ${f1(fy)})">${petals}<circle r="1.8" fill="#FFBC5E"/></g>`);
+  if (look.accessory === 'flower' || look.accessory === 'flowerScarf') {
+    const fx = hx - h.rx * 0.66;
+    const fy = hy - h.ry * 0.72;
+    const petals = [0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-4" rx="3" ry="3.8" fill="#fff" stroke="${LINE}" stroke-width="0.9" transform="rotate(${a})"/>`).join('');
+    gp(`<g transform="translate(${f1(fx)} ${f1(fy)})">${petals}<circle r="2.6" fill="#F7B52C" stroke="${LINE}" stroke-width="0.8"/></g>`);
   }
   if (look.accessory === 'bowtie') {
     gp(
