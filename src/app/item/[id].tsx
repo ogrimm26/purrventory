@@ -168,7 +168,7 @@ export default function ItemScreen() {
                 await act(db, id, { type: 'finished' }, who);
                 fx.finished();
                 celebrate();
-                toast('All gone! Time for the shopping list.');
+                toast('All gone! Add more when you buy it.');
               }}
             />
             <Button

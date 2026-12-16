@@ -31,7 +31,7 @@ const LINES: Record<Mood, string> = {
 };
 
 /** After the expiry notice has been seen once (per app opening): calm, and a hint instead of a fuss. */
-const EXPIRED_CALM = 'Gone-off things are at the top. Swipe one away to toss it.';
+const EXPIRED_CALM = 'Gone-off things are at the top. Swipe one left to toss it.';
 /** Once this app opening has shown 'something has expired', the cat stops fussing about it. */
 let expiredNoticeSeen = false;
 
@@ -71,7 +71,21 @@ export default function Home() {
   const [noticeSeen, setNoticeSeen] = useState(expiredNoticeSeen);
   const expired = rawMood === 'sad';
   const mood: Mood = expired ? 'neutral' : rawMood;
-  const line = expired ? (noticeSeen ? EXPIRED_CALM : LINES.sad) : LINES[mood];
+  // name the food: "Paneer expires today", not "something"
+  const named = (f: string) => {
+    const l = dated.filter((i) => i.freshness === f).map((i) => i.name);
+    return l.length === 0 ? null : l.length === 1 ? l[0] : `${l[0]} and ${l.length - 1} more`;
+  };
+  const plural = (f: string) => dated.filter((i) => i.freshness === f).length > 1;
+  const line = expired
+    ? noticeSeen
+      ? EXPIRED_CALM
+      : `Oh no, ${named('expired')} ${plural('expired') ? 'have' : 'has'} gone off!`
+    : mood === 'shocked'
+      ? `Meow-ttention! ${named('today')} ${plural('today') ? 'expire' : 'expires'} today!`
+      : mood === 'smug'
+        ? `${named('soon')} ${plural('soon') ? 'need' : 'needs'} eating soon. I am watching.`
+        : LINES[mood];
   useEffect(() => {
     if (!expired || noticeSeen) return;
     const t = setTimeout(() => {
@@ -139,12 +153,13 @@ export default function Home() {
             alignItems: 'center',
             gap: 12,
             backgroundColor: C.peach,
-            borderColor: C.ink,
+            borderColor: C.heroLine,
           }}
         >
           <Mascot
+            leaps
             mood={mood}
-            height={112}
+            height={96}
             onPet={() => {
               setPetLine(PET_LINES[Math.floor(Math.random() * PET_LINES.length)]);
               setTimeout(() => setPetLine(null), 2400);
@@ -155,15 +170,21 @@ export default function Home() {
               {me ? `Hi ${me.name}!` : 'Hello!'}
             </T>
             <T size={15} color={C.inkSoft}>
-              {petLine ?? line}
+              {line}
             </T>
+            {/* a pet gets a reply under the status line, never instead of it */}
+            {petLine ? (
+              <T size={13} color={C.inkSoft} style={{ fontStyle: 'italic' }}>
+                {petLine}
+              </T>
+            ) : null}
           </View>
         </Card>
 
         <Napper coat={coats[1]} style={{ marginTop: 40 }}>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Stat n={all.length} label="in the stash" color={C.lavender} />
-            <Stat n={all.filter((i) => ['soon', 'today', 'expired'].includes(i.freshness)).length} label="eat soon" color={C.butter} />
+            <Stat n={all.filter((i) => ['soon', 'today'].includes(i.freshness)).length} label="eat soon" color={C.butter} />
             <Stat n={all.filter((i) => i.opened_on).length} label="opened" color={C.mint} />
           </View>
         </Napper>
@@ -184,9 +205,6 @@ export default function Home() {
         {section('Eat me first', urgent, null, 'shocked')}
         {goneOff.length ? (
           <View style={{ alignItems: 'center', gap: 6, marginTop: -4 }}>
-            <T size={13} color={C.inkSoft}>
-              Swipe a gone-off item left to throw it out.
-            </T>
             {goneOff.length > 1 ? <Button label={`Throw out all ${goneOff.length} gone-off`} icon="trash" onPress={() => throwOut(goneOff)} small /> : null}
           </View>
         ) : null}

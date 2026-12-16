@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -59,7 +59,7 @@ const blank = (name = ''): Form => ({
   count: null,
   sizeQty: null,
   sizeUnit: null,
-  boughtOn: today(),
+  boughtOn: dmy(today()),
   expiresOn: '',
   opened: false,
   openedOn: null,
@@ -68,6 +68,11 @@ const blank = (name = ''): Form => ({
 });
 
 const NO_LIMIT = -1;
+
+/** Day-first, as people here type dates (the form reads ISO too). */
+const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+/** Further out than this is almost certainly a typo (01/01/2099). */
+const MAX_DAYS = 15 * 366;
 
 export default function AddScreen() {
   useTheme();
@@ -100,8 +105,8 @@ export default function AddScreen() {
         count: s.count,
         sizeQty: s.size_qty,
         sizeUnit: s.size_unit,
-        boughtOn: s.bought_on,
-        expiresOn: s.expires_on ?? '',
+        boughtOn: dmy(s.bought_on),
+        expiresOn: s.expires_on ? dmy(s.expires_on) : '',
         opened: !!s.opened_on,
         openedOn: s.opened_on,
         openLife: s.open_life_days,
@@ -135,7 +140,7 @@ export default function AddScreen() {
       category: p.category,
       kind: p.kind,
       openLife: p.openLife,
-      expiresOn: p.expiresIn != null ? addDays(t, p.expiresIn) : '',
+      expiresOn: p.expiresIn != null ? dmy(addDays(t, p.expiresIn)) : '',
       locationId: null,
     }));
     setLifeTouched(true);
@@ -154,12 +159,16 @@ export default function AddScreen() {
   const preview = bought ? effectiveExpiry({ kind: f.kind, boughtOn: bought, expiresOn: expires, openedOn, openLifeDays: f.openLife }) : null;
   const previewDays = preview ? diffDays(t, preview) : null;
 
+  const saving = useRef(false);
   const save = async () => {
     setError(null);
     const fail = (m: string) => (fx.error(), setError(m));
     if (!f.name.trim()) return fail('Give it a name, even a silly one.');
     if (!bought) return fail(`${f.kind === 'prepped' ? 'Made' : 'Bought'} date should look like 15/12/2026.`);
-    if (f.expiresOn.trim() && !expires) return fail('Expiry date should look like 15/12/2026.');
+    if (f.expiresOn.trim() && !expires) return fail('That expiry date isn’t a real date. Try DD/MM/YYYY.');
+    if (expires && diffDays(t, expires) > MAX_DAYS) return fail('That expiry date is more than 15 years away. Typo?');
+    if (saving.current) return; // a double tap must not add it twice
+    saving.current = true;
     const input: StockInput = {
       name: f.name,
       category: f.category,
@@ -177,6 +186,13 @@ export default function AddScreen() {
       note: f.note.trim() || null,
       added_by: me?.id ?? null,
     };
+    try {
+      await persist(input);
+    } finally {
+      saving.current = false;
+    }
+  };
+  const persist = async (input: StockInput) => {
     if (editingId) {
       await editStock(db, editingId, input, me?.id ?? null);
       fx.saved();
@@ -326,9 +342,9 @@ export default function AddScreen() {
 
       <Label>{f.kind === 'prepped' ? 'Made on' : 'Bought on'}</Label>
       <ChipRow>
-        <Chip label="Today" selected={bought === t} onPress={() => set({ boughtOn: t })} />
-        <Chip label="Yesterday" selected={bought === addDays(t, -1)} onPress={() => set({ boughtOn: addDays(t, -1) })} />
-        <Chip label="2 days ago" selected={bought === addDays(t, -2)} onPress={() => set({ boughtOn: addDays(t, -2) })} />
+        <Chip label="Today" selected={bought === t} onPress={() => set({ boughtOn: dmy(t) })} />
+        <Chip label="Yesterday" selected={bought === addDays(t, -1)} onPress={() => set({ boughtOn: dmy(addDays(t, -1)) })} />
+        <Chip label="2 days ago" selected={bought === addDays(t, -2)} onPress={() => set({ boughtOn: dmy(addDays(t, -2)) })} />
       </ChipRow>
       <Field label="" accessibilityLabel={f.kind === 'prepped' ? 'Made on' : 'Bought on'} value={f.boughtOn} onChangeText={(boughtOn) => set({ boughtOn })} hint={bought ? formatDate(bought) : 'DD/MM/YYYY'} />
 
@@ -345,7 +361,7 @@ export default function AddScreen() {
               ['+6 months', addMonths(t, 6)],
               ['+1 year', addMonths(t, 12)],
             ].map(([label, d]) => (
-              <Chip key={label} label={label} selected={expires === d} onPress={() => set({ expiresOn: d })} />
+              <Chip key={label} label={label} selected={expires === d} onPress={() => set({ expiresOn: dmy(d) })} />
             ))}
           </ChipRow>
           <Field
@@ -354,7 +370,17 @@ export default function AddScreen() {
             placeholder="DD/MM/YYYY, or tap above"
             value={f.expiresOn}
             onChangeText={(expiresOn) => set({ expiresOn })}
-            hint={expires ? `${formatDate(expires)} · ${describeDaysLeft(diffDays(t, expires))}` : 'Leave empty if there is no date.'}
+            hint={
+              !f.expiresOn.trim()
+                ? 'Leave empty if there is no date.'
+                : !expires
+                  ? 'That isn’t a real date. Try DD/MM/YYYY.'
+                  : diffDays(t, expires) > MAX_DAYS
+                    ? 'That’s more than 15 years away. Typo?'
+                    : diffDays(t, expires) < 0
+                      ? `${formatDate(expires)} · already past. Typo, or adding something gone off?`
+                      : `${formatDate(expires)} · ${describeDaysLeft(diffDays(t, expires))}`
+            }
           />
           <Card>
             <Toggle label="Already opened" icon="open" value={f.opened} onChange={(opened) => set({ opened })} />

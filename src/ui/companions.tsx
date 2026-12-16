@@ -78,18 +78,15 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
     await run(squash(1, 1, 120));
     // lifts its head and props itself up, staying low (sitting up tall would cover the card's text)
     await frames('lie_down', [3, 2], [160, 300]);
-    // slips down behind its tile: a little crouch, a tiny hop, then down out of sight, tail last
+    // slips down behind its tile, nose first, never upward: crouch, tip forward, sink past the tile's edge
     setPose({ n: 'jump', f: 4 });
-    await run(squash(1.06, 0.9, 120));
-    setPose({ n: 'jump', f: 1 });
-    await run(Animated.parallel([ease(m.y, -0.06 * hJ, 90, Easing.out(Easing.quad)), squash(0.96, 1.05, 90)]));
-    setPose({ n: 'jump', f: 2 });
+    await run(squash(1.06, 0.9, 130));
+    setPose({ n: 'jump', f: 3 });
+    await run(Animated.parallel([ease(m.rot, 14, 120, Easing.inOut(Easing.quad)), squash(1, 1, 120)]));
     await run(
       Animated.parallel([
-        ease(m.y, hJ * 1.25, 260, Easing.in(Easing.quad)), // straight down behind the tile's top edge
-        ease(m.x, 0.06 * size, 260, Easing.linear),
-        ease(m.rot, 34, 260, Easing.in(Easing.quad)), // nose first, so the tail goes last
-        squash(1, 1, 120),
+        ease(m.y, hJ * 1.1, 380, Easing.in(Easing.quad)), // straight down behind the tile's top edge
+        ease(m.rot, 30, 380, Easing.in(Easing.quad)), // tail goes last
       ]),
     );
     // gone; a while later the ears and eyes come up over the edge
@@ -98,14 +95,14 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
     m.rot.setValue(0);
     m.y.setValue(hJ * 1.05);
     setPose({ n: 'jump', f: 0 });
-    await run(ease(m.y, hJ * 0.62, 1300, Easing.out(Easing.quad)));
-    await sleep(900);
-    await run(ease(m.y, hJ * 0.5, 500, Easing.inOut(Easing.quad)));
-    await sleep(500);
-    // coast clear: hop back up and land
+    await run(ease(m.y, hJ * 0.7, 500, Easing.out(Easing.quad))); // ear tips
+    await sleep(400);
+    await run(ease(m.y, hJ * 0.45, 400, Easing.inOut(Easing.quad))); // eyes over the edge
+    await sleep(700);
+    // coast clear: scramble back up onto the tile and land
     await run(Animated.parallel([ease(m.y, hJ * 0.56, 120, Easing.out(Easing.quad)), squash(1.06, 0.9, 120)]));
     setPose({ n: 'jump', f: 1 });
-    await run(Animated.parallel([ease(m.y, -0.25 * hJ, 220, Easing.out(Easing.quad)), squash(0.95, 1.08, 220)]));
+    await run(Animated.parallel([ease(m.y, -0.06 * hJ, 200, Easing.out(Easing.quad)), squash(0.95, 1.08, 200)])); // a low scramble onto the ledge, clear of the card above
     setPose({ n: 'jump', f: 3 });
     await run(Animated.parallel([ease(m.y, 0, 150, Easing.in(Easing.quad)), squash(1, 1, 150)]));
     await run(squash(1.1, 0.86, 80));
@@ -123,7 +120,7 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
       {children}
       {on && coat ? (
         // the window it lives in ends at the card's top edge, so it can drop out of sight behind the card
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: -winH + 6, [side]: 8 - (winW - wCat) / 2, width: winW, height: winH, overflow: 'hidden' }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: -winH + 4, [side]: 8 - (winW - wCat) / 2, width: winW, height: winH, overflow: 'hidden' }}>
           <View pointerEvents="box-none" style={{ position: 'absolute', bottom: 0, left: (winW - wCat) / 2, width: wCat, height: winH, alignItems: 'center', justifyContent: 'flex-end', transform: side === 'left' ? [{ scaleX: -1 }] : undefined }}>
             <Animated.View
               style={{
@@ -139,7 +136,7 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
                 </Animated.View>
                 {pose ? (
                   <Animated.View pointerEvents="none" style={{ position: 'absolute', bottom: 0, opacity: mix }}>
-                    <Sprite name={pose.n} coat={coat} height={hOf(pose.n)} frame={pose.f} />
+                    <Sprite name={pose.n} coat={coat} height={hOf(pose.n)} frame={pose.f} grounded />
                   </Animated.View>
                 ) : null}
               </Pressable>
@@ -177,6 +174,7 @@ export function Peeker({
   const gen = useRef(0); // bumped by a tap: whatever the cat was doing is abandoned
   const hideUntil = useRef(0);
   const size = 46;
+  const WIN = size * 0.92; // ears, eyes and cheeks show when it's fully up
 
   useEffect(() => {
     if (!on) return;
@@ -224,10 +222,11 @@ export function Peeker({
     <View style={{ position: 'relative' }}>
       {on && coat ? (
         // the head is clipped by a window that ends at the wrapped element's top edge
-        <View pointerEvents="box-none" style={{ position: 'absolute', right, top: edge - size * 0.62, width: size, height: size * 0.62 + 2, overflow: 'hidden', zIndex: 0 }}>
-          <Animated.View style={{ transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [size * 0.62 + 8, 0] }) }] }}>
+        // a window tall enough to show the eyes, above the label (zIndex 2) so taps reach the cat, ending at the box's top edge
+        <View pointerEvents="box-none" style={{ position: 'absolute', right, top: edge - WIN, width: size, height: WIN, overflow: 'hidden', zIndex: 2 }}>
+          <Animated.View style={{ transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [WIN + 8, 0] }) }] }}>
             <Pressable accessibilityLabel="Peeking cat" onPress={duck}>
-              <View style={{ height: size * 0.62 + 2, width: size, overflow: 'hidden' }}>
+              <View style={{ height: WIN, width: size, overflow: 'hidden' }}>
                 <View style={{ position: 'absolute', top: 2, left: -size * 0.18 }}>
                   <RigCat key={coat} rig="sit" coat={coat} height={size * 2.0} temper={blink ? 'content' : 'alert'} seed={coat.length * 3 + 11} fallback={<CatHead coat={coat} size={size} face="face_curious" />} />
                 </View>

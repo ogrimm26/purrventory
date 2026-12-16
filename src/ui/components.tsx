@@ -154,7 +154,7 @@ export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 
       }
       delayLongPress={380}
     >
-      <Animated.View style={[inner, grows && { flexGrow: 1 }, { transform: [{ scale }], opacity: disabled ? 0.45 : 1 }]}>{children}</Animated.View>
+      <Animated.View style={[inner, grows && { flexGrow: 1 }, { transform: [{ scale }], opacity: disabled ? 0.6 : 1 }]}>{children}</Animated.View>
     </Pressable>
   );
 }

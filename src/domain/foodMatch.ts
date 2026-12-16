@@ -155,8 +155,53 @@ const SPICES = SPICE_WORDS.map((kw) => ({ kw, re: new RegExp(` ${kw}(?:s|es)? `)
 export function matchCategory(name: string): string | null {
   const n = norm(name);
   if (n.trim() === '') return null;
-  const food = INDEX.find((e) => e.re.test(n));
+  // a name in another script or language (दूध, palak) is matched through its English synonym
+  const food = INDEX.find((e) => e.re.test(n)) ?? searchTerms(name).map((w) => INDEX.find((e) => e.re.test(norm(w)))).find(Boolean);
   const spice = SPICES.filter((e) => e.re.test(n)).sort((a, b) => b.kw.length - a.kw.length)[0];
   if (spice && (!food || spice.kw.length >= food.kw.length)) return 'spices';
   return food ? (ICON_CATEGORY[food.icon] ?? null) : null;
+}
+
+/** English ↔ Hindi (Roman and Devanagari) names for the same food, so "doodh" or "दूध" finds Milk. */
+const SYNONYMS: string[][] = [
+  ['milk', 'doodh', 'dudh', 'दूध'],
+  ['curd', 'dahi', 'yogurt', 'yoghurt', 'दही'],
+  ['paneer', 'cottage cheese', 'पनीर'],
+  ['butter', 'makhan', 'makkhan', 'मक्खन'],
+  ['ghee', 'घी'],
+  ['egg', 'eggs', 'anda', 'ande', 'अंडा', 'अंडे'],
+  ['coriander', 'dhaniya', 'dhania', 'cilantro', 'धनिया'],
+  ['cumin', 'jeera', 'jira', 'जीरा'],
+  ['turmeric', 'haldi', 'हल्दी'],
+  ['chilli', 'chili', 'mirch', 'mirchi', 'मिर्च'],
+  ['onion', 'pyaz', 'pyaaz', 'kanda', 'प्याज'],
+  ['tomato', 'tamatar', 'टमाटर'],
+  ['potato', 'aloo', 'alu', 'आलू'],
+  ['garlic', 'lahsun', 'lehsun', 'लहसुन'],
+  ['ginger', 'adrak', 'अदरक'],
+  ['spinach', 'palak', 'पालक'],
+  ['okra', 'bhindi', 'lady finger', 'भिंडी'],
+  ['cauliflower', 'gobi', 'phool gobi', 'गोभी'],
+  ['peas', 'matar', 'मटर'],
+  ['lemon', 'nimbu', 'lime', 'नींबू'],
+  ['mint', 'pudina', 'पुदीना'],
+  ['fenugreek', 'methi', 'मेथी'],
+  ['rice', 'chawal', 'चावल'],
+  ['flour', 'atta', 'आटा'],
+  ['lentils', 'lentil', 'dal', 'daal', 'दाल'],
+  ['chickpeas', 'chana', 'chole', 'चना'],
+  ['sugar', 'cheeni', 'chini', 'शक्कर', 'चीनी'],
+  ['salt', 'namak', 'नमक'],
+  ['tea', 'chai', 'चाय'],
+  ['bread', 'pav', 'double roti', 'ब्रेड'],
+  ['jaggery', 'gur', 'gud', 'गुड़'],
+];
+
+/** The words to search for a query: the query itself, plus its other names if it's a known food. */
+export function searchTerms(q: string): string[] {
+  const t = q.trim().toLowerCase();
+  if (!t) return [];
+  const bare = t.replace(/(es|s)$/, '');
+  const g = SYNONYMS.find((group) => group.some((w) => w === t || w === bare));
+  return g ? Array.from(new Set([t, ...g])) : [t];
 }

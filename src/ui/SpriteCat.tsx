@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, View } from 'react-native';
 import type { Mood } from '@/cats/catSvg';
 import { SPRITES, SPRITE_SRC, type CoatId, type SpriteName } from '@/cats/sprites';
-import { FRAME_SCALE } from '@/cats/spriteScale';
+import { FRAME_LIFT, FRAME_SCALE } from '@/cats/spriteScale';
 import { fx } from './feedback';
 import { useMe } from './useMe';
 import { RigCat } from './RigCat';
@@ -58,6 +58,7 @@ export function Sprite({
   playing = true,
   speed = 1,
   frame: fixed,
+  grounded,
   onEnd,
 }: {
   name: SpriteName;
@@ -68,6 +69,8 @@ export function Sprite({
   speed?: number;
   /** Hold this frame (no playback). */
   frame?: number;
+  /** Drop mid-air drawings onto the box bottom, so the motion you add is the only height (see FRAME_LIFT). */
+  grounded?: boolean;
   onEnd?: () => void;
 }) {
   const s = SPRITES[name];
@@ -108,7 +111,16 @@ export function Sprite({
   const fh = s.h * k;
   const m = s.pad * k;
   return (
-    <View style={{ width: w - 2 * m, height, transform: flip ? [{ scaleX: -1 }] : undefined }}>
+    <View
+      style={{
+        width: w - 2 * m,
+        height,
+        transform: [
+          ...(grounded ? [{ translateY: (FRAME_LIFT[name]?.[frame % s.frames] ?? 0) * height * (FRAME_SCALE[name]?.[frame % s.frames] ?? 1) }] : []),
+          ...(flip ? [{ scaleX: -1 }] : []),
+        ],
+      }}
+    >
       {/* each drawn frame scaled to the sitting cat's size (the sheet draws some poses bigger), about the feet */}
       <View pointerEvents="none" style={{ position: 'absolute', left: -m, top: -m, width: w, height: fh, overflow: 'hidden', transformOrigin: `50% ${((fh - m) / fh) * 100}%`, transform: [{ scale: FRAME_SCALE[name]?.[frame % s.frames] ?? 1 }] }}>
         <Image source={SPRITE_SRC[coatId(coat)][name]} style={{ position: 'absolute', left: -(frame % s.frames) * w, top: 0, width: w * s.frames, height: fh }} resizeMode="stretch" />
@@ -154,7 +166,7 @@ const REST: Record<Mood, Rest> = {
   happy: 'rig',
   love: 'rig',
   smug: 'rig',
-  shocked: 'pounce', // something goes off today: crouched and staring
+  shocked: 'rig', // something goes off today: the living cat, alert (the drawn play-bow read as upside-down)
   sad: 'hide_box', // something has gone off: hiding in a box
   sleepy: 'rig_sleep', // nothing in the stash: curled up asleep, breathing
 };
@@ -181,7 +193,22 @@ const FADE = 60;
  * between them cross-fade with both visible (no dip). Tapping gets a reaction.
  * `coat` defaults to mine.
  */
-export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: { mood?: Mood; coat?: string; height?: number; noPet?: boolean; onPet?: () => void }) {
+export function Mascot({
+  mood = 'neutral',
+  coat,
+  height = 110,
+  noPet,
+  onPet,
+  leaps,
+}: {
+  mood?: Mood;
+  coat?: string;
+  height?: number;
+  noPet?: boolean;
+  onPet?: () => void;
+  /** may leap away when tapped (only where there's room above, e.g. the Home card); otherwise it hops on the spot */
+  leaps?: boolean;
+}) {
   const { data: me, loading: meLoading } = useMe();
   const c = coatId(coat ?? me?.coat);
   const known = coat !== undefined || !meLoading; // whose cat this is; until then, draw nothing rather than a stranger
@@ -191,9 +218,8 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
   const [rigOn, setRigOn] = useState<'rig' | 'rig_sleep' | null>(isRig(r0) ? r0 : null);
   const [mix] = useState(() => new Animated.Value(isRig(r0) ? 0 : 1)); // 0 = rig, 1 = sprite
   const busy = useRef(false);
-  const [leapF, setLeapF] = useState<number | null>(null); // a frame of the jump strip while leaping
+  const [leapF, setLeapF] = useState<{ n: SpriteName; f: number } | null>(null); // a drawn frame while leaping or hopping
   const [leapMix] = useState(() => new Animated.Value(0)); // 1 = the leap's frames are showing
-  const jumpH = (height * boxH('jump')) / TALLEST;
   const notLeap = leapMix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const lastPet = useRef(0);
   const ended = useRef<(() => void) | null>(null);
@@ -239,16 +265,18 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
   const popUp = async () => {
     if (reduce) return;
     const h = height;
-    setLeapF(4);
+    setLeapF({ n: 'jump', f: 4 });
     leapMix.setValue(1); // a hard cut: a fade would show two cats at once
     await run(Animated.parallel([tw(mo.sx, 1.08, 140, Easing.out(Easing.cubic)), tw(mo.sy, 0.86, 140, Easing.out(Easing.cubic))]));
-    setLeapF(1);
+    setLeapF({ n: 'jump', f: 1 });
     await run(Animated.parallel([tw(mo.y, -0.24 * h, 120, Easing.out(Easing.quad)), tw(mo.sx, 0.95, 90, Easing.out(Easing.quad)), tw(mo.sy, 1.08, 90, Easing.out(Easing.quad))]));
     await new Promise((r) => setTimeout(r, 50));
     await run(Animated.parallel([tw(mo.y, 0, 110, Easing.in(Easing.quad)), squash(1, 1, 110)]));
-    setLeapF(3);
+    setLeapF({ n: 'jump', f: 3 });
     await run(Animated.parallel([tw(mo.sx, 1.15, 70, Easing.out(Easing.quad)), tw(mo.sy, 0.85, 70, Easing.out(Easing.quad))]));
     await run(squash(1.03, 0.96, 90));
+    setLeapF({ n: 'sit_up', f: 2 });
+    await new Promise((r) => setTimeout(r, 90));
     leapMix.setValue(0);
     setLeapF(null);
     await run(Animated.sequence([squash(0.95, 1.05, 90), squash(1, 1, 110)]));
@@ -267,7 +295,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     const h = height;
     fx.mrrp();
     // 1. crouch: sink (120 ms), two quick hip shifts (70 ms each), deepest squat
-    setLeapF(4);
+    setLeapF({ n: 'jump', f: 4 });
     leapMix.setValue(1); // a hard cut: a fade would show two cats at once
     await run(Animated.parallel([tw(mo.sx, 1.07, 120, Easing.in(Easing.quad)), tw(mo.sy, 0.9, 120, Easing.in(Easing.quad))]));
     await run(
@@ -278,7 +306,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
       ]),
     );
     // 2. launch (~50°): legs tucked, stretching tall
-    setLeapF(1);
+    setLeapF({ n: 'jump', f: 1 });
     await run(
       Animated.parallel([
         tw(mo.y, -0.22 * h, 90, Easing.out(Easing.quad)),
@@ -289,7 +317,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
       ]),
     );
     // 3. stretched out, still climbing, up and out to the top right
-    setLeapF(2);
+    setLeapF({ n: 'jump', f: 2 });
     await run(
       Animated.parallel([
         tw(mo.y, -1.5 * h, 200, Easing.in(Easing.quad)),
@@ -299,21 +327,23 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
       ]),
     );
     mo.op.setValue(0);
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 120)); // out of sight only for a blink
     // 4. drops back down onto the same spot from above, forepaws first
     mo.x.setValue(0.06 * h);
     mo.y.setValue(-1.4 * h);
     mo.rot.setValue(8);
-    setLeapF(1);
+    setLeapF({ n: 'jump', f: 1 });
     mo.op.setValue(1);
     await run(Animated.parallel([tw(mo.y, 0, 230, Easing.in(Easing.quad)), tw(mo.x, 0, 230, Easing.out(Easing.quad)), tw(mo.rot, 0, 230), tw(mo.sx, 0.95, 230), tw(mo.sy, 1.06, 230)]));
     // 5. lands: squash (90 ms), crouch, and up into the living cat
     fx.pet('bonk');
-    setLeapF(3);
+    setLeapF({ n: 'jump', f: 3 });
     await run(Animated.parallel([tw(mo.sx, 1.14, 70, Easing.out(Easing.quad)), tw(mo.sy, 0.82, 70, Easing.out(Easing.quad))]));
     await run(squash(1.04, 0.94, 90));
-    setLeapF(4);
+    setLeapF({ n: 'jump', f: 4 });
     await run(squash(1.01, 0.98, 80));
+    setLeapF({ n: 'sit_up', f: 2 }); // a ¾ turn toward the front, so the living cat doesn't pop round
+    await new Promise((r) => setTimeout(r, 90));
     leapMix.setValue(0);
     setLeapF(null);
     await run(Animated.sequence([squash(0.98, 1.03, 90), squash(1, 1, 100)]));
@@ -385,7 +415,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     busy.current = true;
     // mostly a leap away and back; every third tap a happy hop on the spot
     lastPet.current += 1;
-    if (lastPet.current % 3 === 0) {
+    if (!leaps || lastPet.current % 3 === 0) {
       fx.pet('purr');
       await popUp();
     } else {
@@ -437,7 +467,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
         ) : null}
         {leapF !== null ? (
           <Animated.View pointerEvents="none" style={{ position: 'absolute', bottom: 0, opacity: leapMix }}>
-            <Sprite name="jump" coat={c} height={jumpH} frame={leapF} />
+            <Sprite name={leapF.n} coat={c} height={(height * boxH(leapF.n)) / TALLEST} frame={leapF.f} grounded />
           </Animated.View>
         ) : null}
       </Animated.View>

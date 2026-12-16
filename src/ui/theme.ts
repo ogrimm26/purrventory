@@ -8,7 +8,7 @@ const LIGHT = {
   raised: '#FFFDF8',
   ink: '#3D2C2E',
   inkSoft: '#7A6669',
-  line: '#F0E2D2',
+  line: '#E2CDB6', // was #F0E2D2 (1.21:1 on bg, invisible)
   peach: '#FFD8C2',
   peachDeep: '#F6A55B',
   onAccent: '#3D2C2E',
@@ -19,9 +19,10 @@ const LIGHT = {
   danger: '#D64B5C',
   ok: '#2E6B52',
   shadow: '#3D2C2E',
-  placeholder: '#B8A9A6',
+  placeholder: '#8C7B78', // was #B8A9A6 (2.3:1)
   catLine: '#3B2A2C',
   tabBar: '#FFFFFF',
+  heroLine: '#F6A55B', // the Home card: warm accent, not the loudest ink line on the screen
 };
 
 const DARK: typeof LIGHT = {
@@ -31,12 +32,12 @@ const DARK: typeof LIGHT = {
   ink: '#F6EADB',
   inkSoft: '#BBAAB2',
   line: '#3C3344',
-  peach: '#4B3330',
+  peach: '#4A2F3A', // was #4B3330 (read brown)
   peachDeep: '#F6A55B',
   onAccent: '#2A1E1A',
   mint: '#24403A',
   lavender: '#3A3152',
-  butter: '#4A3F22',
+  butter: '#4D4220',
   rose: '#4E2834',
   danger: '#FF7D8B',
   ok: '#8FD9B6',
@@ -44,6 +45,7 @@ const DARK: typeof LIGHT = {
   placeholder: '#7E7085',
   catLine: '#F3E6D3',
   tabBar: '#211B26',
+  heroLine: '#6B4A44',
 };
 
 export const PALETTES = { light: LIGHT, dark: DARK };
@@ -66,10 +68,10 @@ export const R = { sm: 10, md: 16, lg: 24, pill: 999 };
 const FRESH = {
   light: {
     fresh: { bg: '#CDEBDD', fg: '#2E6B52' },
-    soon: { bg: '#FFF0B8', fg: '#8A6A00' },
+    soon: { bg: '#FFF0B8', fg: '#7A5D00' }, // 5.4:1 (was 4.4:1)
     today: { bg: '#FFC9A8', fg: '#9A3B00' },
     expired: { bg: '#FFD3DA', fg: '#A12F44' },
-    unknown: { bg: '#EFE9E4', fg: '#7A6669' },
+    unknown: { bg: '#EFE9E4', fg: '#665457' }, // 5.9:1 (was 4.4:1)
   },
   dark: {
     fresh: { bg: '#24403A', fg: '#9BE3C1' },

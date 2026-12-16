@@ -28,6 +28,8 @@ test('category from a typed name: dairy goes to the fridge, spices beat their ve
     ['Kulfi', 'frozen'],
     ['Chai', 'drinks'],
     ['Namkeen', 'snacks'],
+    ['दूध', 'dairy'],
+    ['palak', 'produce'],
     ['Washing powder', null],
     ['', null],
   ];
@@ -38,4 +40,14 @@ test('category from a typed name: dairy goes to the fridge, spices beat their ve
     const c = matchCategory(name);
     if (c) assert.ok(ids.has(c), `${name} → ${c}`);
   }
+});
+
+import { searchTerms } from '../src/domain/foodMatch.ts';
+test('search finds other names of the same food', () => {
+  assert.ok(searchTerms('doodh').includes('milk'));
+  assert.ok(searchTerms('दूध').includes('milk'));
+  assert.ok(searchTerms('Coriander').includes('dhaniya'));
+  assert.ok(searchTerms('eggs').includes('anda'));
+  assert.deepEqual(searchTerms('olive oil'), ['olive oil']);
+  assert.deepEqual(searchTerms('  '), []);
 });

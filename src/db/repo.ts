@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { searchTerms } from '@/domain/foodMatch';
 import { randomUUID } from 'expo-crypto';
 import { daysLeft, freshnessOf, today, type Freshness, type IsoDate, type Kind } from '@/domain/expiry';
 import type { Level, Storage } from '@/domain/categories';
@@ -212,11 +213,14 @@ export async function searchStock(db: SQLiteDatabase, q: string, includeGone = f
   const term = q.trim();
   if (!term) return [];
   const status = includeGone ? '' : `AND s.status = 'active'`;
+  // the term and its other names (milk / doodh / दूध), each matched against name, note and category
+  const terms = searchTerms(term);
+  const one = `(s.name LIKE ? ESCAPE '\\' OR s.note LIKE ? ESCAPE '\\' OR s.category LIKE ? ESCAPE '\\')`;
   const rows = await db.getAllAsync<any>(
     `${STOCK_SELECT} WHERE s.deleted = 0 ${status}
-       AND (s.name LIKE ? ESCAPE '\\' OR s.note LIKE ? ESCAPE '\\' OR s.category LIKE ? ESCAPE '\\')
+       AND (${terms.map(() => one).join(' OR ')})
      ORDER BY s.status = 'active' DESC, s.updated_at DESC LIMIT 100`,
-    likeArg(term), likeArg(term), likeArg(term),
+    ...terms.flatMap((t) => [likeArg(t), likeArg(t), likeArg(t)]),
   );
   return decorate(db, rows);
 }

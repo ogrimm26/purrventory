@@ -123,7 +123,7 @@ with sync_playwright() as p:
 
     # item page, use flow
     pg.get_by_text('Curd', exact=True).first.click(); time.sleep(2); shot('09_item_page', full_page=True)
-    pg.get_by_text('I used some').first.click(); time.sleep(1.2); shot('10_used_some_amount', full_page=True)
+    pg.get_by_text('I used some').first.click(); time.sleep(1.2); shot('10_used_some_amount')
 
     # search
     pg.goto(URL + '/search'); time.sleep(2.5); shot('11_search_empty')

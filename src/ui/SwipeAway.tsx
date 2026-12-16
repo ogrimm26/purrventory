@@ -18,6 +18,7 @@ function makeGuard(setShield: (on: boolean) => void) {
       setShield(true);
     },
     off: () => {
+      if (!active) return; // a tap that never became a drag must still open the row
       active = false;
       last = Date.now();
       setTimeout(() => setShield(false), 60);
@@ -39,9 +40,9 @@ export const useSwipeGuard = () => useContext(Guard);
 export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = true }: { children: ReactNode; onSwipe: () => void; label?: string; enabled?: boolean }) {
   const { width } = useWindowDimensions();
   const x = useSharedValue(0);
-  const h = useSharedValue(-1); // measured height; folds to 0 after a swipe
+  const h = useSharedValue(-1); // -1: natural height; after a swipe it folds from `hm` to 0
+  const hm = useSharedValue(0); // last real (non-zero) height
   const armed = useSharedValue(0);
-  const [measured, setMeasured] = useState(false);
   // while dragging, a shield over the row takes the release, so letting go isn't also a tap on the row
   const [shield, setShield] = useState(false);
   const [g] = useState(() => makeGuard(setShield));
@@ -78,6 +79,7 @@ export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = tr
       const fling = e.velocityX < -900;
       if (x.value < -width * 0.33 || fling) {
         x.value = withTiming(-width * 1.1, { duration: 200 }, () => {
+          h.value = hm.value;
           h.value = withTiming(0, { duration: 220 }, () => scheduleOnRN(done));
         });
       } else {
@@ -105,10 +107,8 @@ export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = tr
     <Animated.View
       style={[{ overflow: 'hidden' }, wrap]}
       onLayout={(e) => {
-        if (!measured) {
-          setMeasured(true);
-          h.set(e.nativeEvent.layout.height);
-        }
+        const lh = e.nativeEvent.layout.height;
+        if (lh > 0) hm.set(lh);
       }}
     >
       <Animated.View

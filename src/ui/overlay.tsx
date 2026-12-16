@@ -269,7 +269,7 @@ function ItemSheet() {
             textColor={C.ink}
             style={{ flex: 1 }}
             sfx="none"
-            onPress={() => doIt(() => act(db, item.id, { type: 'finished' }, who), () => (fx.finished(), celebrate(), toast('All gone! Time for the shopping list.')))}
+            onPress={() => doIt(() => act(db, item.id, { type: 'finished' }, who), () => (fx.finished(), celebrate(), toast('All gone! Add more when you buy it.')))}
           />
           <Button
             label="Threw it out"
