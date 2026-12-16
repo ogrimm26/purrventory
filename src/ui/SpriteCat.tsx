@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Dimensions, Easing, Image, Platform, Pressable, View } from 'react-native';
 import type { Mood } from '@/cats/catSvg';
 import { SPRITES, SPRITE_SRC, type CoatId, type SpriteName } from '@/cats/sprites';
+import { FRAME_SCALE } from '@/cats/spriteScale';
 import { fx } from './feedback';
 import { useMe } from './useMe';
 import { RigCat } from './RigCat';
@@ -108,7 +109,8 @@ export function Sprite({
   const m = s.pad * k;
   return (
     <View style={{ width: w - 2 * m, height, transform: flip ? [{ scaleX: -1 }] : undefined }}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: -m, top: -m, width: w, height: fh, overflow: 'hidden' }}>
+      {/* each drawn frame scaled to the sitting cat's size (the sheet draws some poses bigger), about the feet */}
+      <View pointerEvents="none" style={{ position: 'absolute', left: -m, top: -m, width: w, height: fh, overflow: 'hidden', transformOrigin: `50% ${((fh - m) / fh) * 100}%`, transform: [{ scale: FRAME_SCALE[name]?.[frame % s.frames] ?? 1 }] }}>
         <Image source={SPRITE_SRC[coatId(coat)][name]} style={{ position: 'absolute', left: -(frame % s.frames) * w, top: 0, width: w * s.frames, height: fh }} resizeMode="stretch" />
       </View>
     </View>
@@ -172,7 +174,7 @@ const FIDGET: Partial<Record<Mood, SpriteName[]>> = {
 };
 /** Height of the tallest full-body pose (faces left out), so every pose keeps its true size. */
 const TALLEST = Math.max(...(Object.keys(SPRITES) as SpriteName[]).filter((n) => !n.startsWith('face_')).map(boxH));
-const FADE = 220;
+const FADE = 60;
 
 /**
  * The mascot: the bendable cat for most moods, drawn poses for moments. Changes
@@ -239,7 +241,8 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     if (reduce) return;
     const h = height;
     setLeapF(4);
-    await run(Animated.parallel([tw(leapMix, 1, 90), tw(mo.sx, 1.08, 200, Easing.out(Easing.cubic)), tw(mo.sy, 0.86, 200, Easing.out(Easing.cubic))]));
+    leapMix.setValue(1); // a hard cut: a fade would show two cats at once
+    await run(Animated.parallel([tw(mo.sx, 1.08, 200, Easing.out(Easing.cubic)), tw(mo.sy, 0.86, 200, Easing.out(Easing.cubic))]));
     await new Promise((r) => setTimeout(r, 60));
     setLeapF(1);
     await run(Animated.parallel([tw(mo.y, -0.5 * h, 230, Easing.out(Easing.quad)), tw(mo.sx, 0.94, 120, Easing.out(Easing.quad)), tw(mo.sy, 1.1, 120, Easing.out(Easing.quad))]));
@@ -249,7 +252,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     await run(squash(1.02, 0.97, 140));
     setLeapF(5);
     await run(Animated.sequence([squash(0.98, 1.03, 120), squash(1, 1, 140)]));
-    await run(tw(leapMix, 0, 150));
+    leapMix.setValue(0);
     setLeapF(null);
   };
   /**
@@ -278,9 +281,9 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     fx.mrrp();
     // 1. crouch (and, to go left, turn round as it crouches)
     setLeapF(4);
+    leapMix.setValue(1); // a hard cut: a fade would show two cats at once
     await run(
       Animated.parallel([
-        tw(leapMix, 1, 90),
         tw(mo.sx, 1.06, 220, Easing.out(Easing.cubic)),
         tw(mo.sy, 0.9, 220, Easing.out(Easing.cubic)),
       ]),
@@ -349,7 +352,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     setLeapF(5);
     // sitting up: a small rebound, then hand over to the living cat
     await run(Animated.sequence([squash(0.97, 1.04, 120), squash(1, 1, 140)]));
-    await run(tw(leapMix, 0, 150));
+    leapMix.setValue(0);
     setLeapF(null);
   };
 

@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { searchStock, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { describeAgo, formatDate, today } from '@/domain/expiry';
+import { isLow } from '@/domain/categories';
 import { Appear, Button, Card, Chip, ChipRow, Field, ItemIcon, Screen, StockRowCard, T } from '@/ui/components';
 import { Peeker, useHouseholdCoats } from '@/ui/companions';
 import { openItemSheet } from '@/ui/overlay';
@@ -19,6 +20,10 @@ export default function Search() {
   const { data: results } = useDbQuery((db) => searchStock(db, q, showGone), [q, showGone], [] as StockView[]);
   const active = results.filter((r) => r.status === 'active');
   const gone = results.filter((r) => r.status !== 'active');
+  // what's actually usable: in the house and not gone off
+  const usable = active.filter((r) => r.freshness !== 'expired');
+  const spoilt = active.length - usable.length;
+  const allLow = usable.length > 0 && usable.every((r) => isLow(r.level));
   const term = q.trim();
   const coats = useHouseholdCoats();
 
@@ -49,6 +54,18 @@ export default function Search() {
         </View>
       ) : null}
 
+      {term && active.length > 0 && usable.length === 0 ? (
+        <Appear>
+          <Card style={{ alignItems: 'center', gap: 8, backgroundColor: C.rose }}>
+            <Mascot mood="shocked" height={80} noPet />
+            <T weight="bold" size={17} style={{ textAlign: 'center' }}>
+              {spoilt === 1 ? 'There’s one at home, but it’s gone off.' : `There are ${spoilt} at home, but they’ve all gone off.`} Buy fresh!
+            </T>
+            <Button small icon="cart" label={`Add fresh “${term}”`} onPress={() => router.push({ pathname: '/add', params: { name: term } })} />
+          </Card>
+        </Appear>
+      ) : null}
+
       {term && active.length === 0 ? (
         <Appear>
           <Card style={{ alignItems: 'center', gap: 8, backgroundColor: C.mint }}>
@@ -61,12 +78,15 @@ export default function Search() {
         </Appear>
       ) : null}
 
-      {active.length > 0 ? (
+      {usable.length > 0 ? (
         <Appear>
           <Card style={{ backgroundColor: C.butter, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Mascot mood="smug" height={64} noPet />
             <T weight="bold" style={{ flex: 1 }}>
-              We already have {active.length === 1 ? 'one' : active.length}! Maybe don’t buy more.
+              {allLow
+                ? `We have ${usable.length === 1 ? 'one' : usable.length}, but it’s running low. Buy more if you need it.`
+                : `We already have ${usable.length === 1 ? 'one' : usable.length}! Maybe don’t buy more.`}
+              {spoilt > 0 ? ` (${spoilt} more ${spoilt === 1 ? 'has' : 'have'} gone off.)` : ''}
             </T>
           </Card>
         </Appear>

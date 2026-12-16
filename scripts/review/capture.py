@@ -64,7 +64,14 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
     pg.on('pageerror', lambda e: errs.append(str(e)))
-    shot = lambda n, **k: pg.screenshot(path=f'{OUT}/{n}.png', **k)
+    def shot(n, full_page=False):
+        """A screenshot; full_page makes the viewport tall instead (the app scrolls inside its own view)."""
+        if full_page:
+            pg.set_viewport_size({'width': 390, 'height': 2400}); time.sleep(0.8)
+            pg.screenshot(path=f'{OUT}/{n}.png')
+            pg.set_viewport_size({'width': 390, 'height': 844}); time.sleep(0.4)
+        else:
+            pg.screenshot(path=f'{OUT}/{n}.png')
 
     pg.goto(URL); pg.wait_for_selector('text=Welcome to Purrventory', timeout=30000)
     time.sleep(1.5); shot('01_onboarding')

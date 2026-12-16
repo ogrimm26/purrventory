@@ -10,6 +10,7 @@ import { fx } from './feedback';
 import { Button, CatFace, FreshBadge, Icon, ItemIcon, T } from './components';
 import type { IconName } from './icons';
 import { useMe } from './useMe';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const NATIVE = Platform.OS !== 'web';
 
@@ -56,6 +57,7 @@ export function OverlayHost() {
 }
 
 function Toast() {
+  const insets = useSafeAreaInsets();
   useTheme();
   const { data: me } = useMe();
   const [msg, setMsg] = useState<ToastMsg | null>(null);
@@ -86,10 +88,10 @@ function Toast() {
         position: 'absolute',
         left: 16,
         right: 16,
-        bottom: 92,
+        top: insets.top + 10, // at the top, so it never covers the buttons you just pressed or the tab bar
         alignItems: 'center',
         opacity: y,
-        transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [60, 0] }) }, { scale: y.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }],
+        transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [-50, 0] }) }, { scale: y.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }],
       }}
     >
       <View

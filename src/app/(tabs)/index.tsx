@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Easing, Platform, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { act, listActive, type StockView } from '@/db/repo';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SwipeAway } from '@/ui/SwipeAway';
@@ -13,7 +13,6 @@ import type { Mood } from '@/cats/catSvg';
 import { Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
 import { openItemSheet, toast } from '@/ui/overlay';
 import type { IconName } from '@/ui/icons';
-import { CatFab } from '@/ui/animatedIcons';
 import { BatPaw, Napper, useHouseholdCoats } from '@/ui/companions';
 import { useMe } from '@/ui/useMe';
 import { useTheme } from '@/ui/settings';
@@ -51,7 +50,6 @@ type Filter = 'all' | Storage;
 
 export default function Home() {
   useTheme();
-  const router = useRouter();
   const { data: me } = useMe();
   const db = useSQLiteContext();
   const { data: all, loading } = useDbQuery(listActive, [], [] as StockView[]);
@@ -202,7 +200,6 @@ export default function Home() {
           </T>
         ) : null}
       </Screen>
-      <CatFab onPress={() => router.push('/add')} />
     </View>
   );
 }

@@ -110,8 +110,12 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
   );
 }
 
-/** The add button: my cat's face in a round button with a plus; now and then it blinks, winks or tilts its head. */
-export function CatFab({ onPress, size = 78 }: { onPress: () => void; size?: number }) {
+/**
+ * The add button: my cat's face in a round button with a plus; now and then it
+ * blinks, winks or tilts its head. It sits in the middle of the tab bar, raised
+ * a little above it, so it never covers the list.
+ */
+export function CatFab({ onPress, size = 62 }: { onPress: () => void; size?: number }) {
   useTheme();
   const { data: me } = useMe();
   const [face, setFace] = useState<SpriteName>('face_neutral');
@@ -144,7 +148,7 @@ export function CatFab({ onPress, size = 78 }: { onPress: () => void; size?: num
 
   const plus = size * 0.3;
   return (
-    <Animated.View style={{ position: 'absolute', right: 18, bottom: 20, opacity: a.pop, transform: [{ scale: a.pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
+    <Animated.View style={{ alignItems: 'center', marginTop: -size * 0.42, opacity: a.pop, transform: [{ scale: a.pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
       <Squish onPress={onPress} sfx="open" accessibilityLabel="Add item" scaleTo={0.96}>
         <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.card, borderWidth: 2.5, borderColor: C.catLine, overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' }}>
           <Animated.View style={{ transformOrigin: '50% 90%', transform: [{ rotate: a.bob.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-7deg'] }) }] }}>

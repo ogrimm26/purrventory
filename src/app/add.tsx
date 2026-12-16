@@ -17,6 +17,7 @@ import {
 } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { amountLabel, CATEGORIES, categoryById, pctFromLevel, type Level } from '@/domain/categories';
+import { matchCategory } from '@/domain/foodMatch';
 import type { SizeUnit } from '@/domain/amounts';
 import { AmountPicker, SizePicker } from '@/ui/AmountPicker';
 import { addDays, addMonths, describeDaysLeft, diffDays, effectiveExpiry, formatDate, freshnessOf, moodFor, parseUserDate, today, type Kind } from '@/domain/expiry';
@@ -78,6 +79,7 @@ export default function AddScreen() {
   const { data: recent } = useDbQuery((d) => recentNames(d, 8), [], [] as NameSuggestion[]);
   const [f, setF] = useState<Form>(blank(params.name ?? ''));
   const [lifeTouched, setLifeTouched] = useState(false);
+  const [catTouched, setCatTouched] = useState(false); // once the user picks a category, typing no longer guesses it
   const [nameFocused, setNameFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -137,10 +139,12 @@ export default function AddScreen() {
       locationId: null,
     }));
     setLifeTouched(true);
+    setCatTouched(true);
   };
   const applySuggestion = (s: NameSuggestion) => {
     set({ name: s.name, category: s.category, kind: s.kind, locationId: s.location_id ?? null, openLife: s.open_life_days, sizeQty: s.size_qty, sizeUnit: s.size_unit });
     setLifeTouched(true);
+    setCatTouched(true);
     setNameFocused(false);
   };
 
@@ -249,7 +253,14 @@ export default function AddScreen() {
         label="What is it?"
         placeholder={f.kind === 'prepped' ? 'e.g. Rajma, chopped onions' : 'e.g. Amul butter 500 g'}
         value={f.name}
-        onChangeText={(name) => set({ name })}
+        onChangeText={(name) => {
+          // guess the category (and so the place: dairy → fridge) from the name, until the user picks one
+          const guess = !catTouched && !editingId && f.kind === 'bought' ? matchCategory(name) : null;
+          if (guess && guess !== f.category) {
+            const c = categoryById(guess);
+            set({ name, category: guess, ...(lifeTouched ? {} : { openLife: c.openLifeDays }) });
+          } else set({ name });
+        }}
         onFocus={() => setNameFocused(true)}
       />
         </View>
@@ -286,7 +297,16 @@ export default function AddScreen() {
       <Label>Category</Label>
       <ChipRow scroll>
         {CATEGORIES.map((c) => (
-          <Chip key={c.id} label={c.label} icon={c.id as IconName} selected={f.category === c.id} onPress={() => pickCategory(c.id)} />
+          <Chip
+            key={c.id}
+            label={c.label}
+            icon={c.id as IconName}
+            selected={f.category === c.id}
+            onPress={() => {
+              setCatTouched(true);
+              pickCategory(c.id);
+            }}
+          />
         ))}
       </ChipRow>
 

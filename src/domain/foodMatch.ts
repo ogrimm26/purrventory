@@ -124,3 +124,39 @@ export function matchFoodIcon(name: string): string | null {
 }
 
 export const FOOD_ICON_NAMES = Object.keys(FOOD_KEYWORDS);
+
+/** Category of each food icon (ids from domain/categories). */
+const ICON_CATEGORY: Record<string, string> = {
+  'glass-of-milk': 'dairy', 'cheese-wedge': 'dairy', butter: 'dairy',
+  egg: 'meat', 'poultry-leg': 'meat', 'cut-of-meat': 'meat', fish: 'meat', shrimp: 'meat', bacon: 'meat',
+  bread: 'bakery', 'baguette-bread': 'bakery', flatbread: 'bakery', croissant: 'bakery', bagel: 'bakery', shortcake: 'bakery', cupcake: 'bakery', doughnut: 'bakery', pie: 'bakery', waffle: 'bakery', pancakes: 'bakery',
+  'cooked-rice': 'grains', 'sheaf-of-rice': 'grains', beans: 'grains', spaghetti: 'grains', 'steaming-bowl': 'grains',
+  cooking: 'prep', 'bowl-with-spoon': 'prep', 'pot-of-food': 'prep', 'shallow-pan-of-food': 'prep', 'curry-rice': 'prep', pizza: 'prep', sandwich: 'prep', dumpling: 'prep', 'green-salad': 'prep', falafel: 'prep', burrito: 'prep',
+  cookie: 'snacks', popcorn: 'snacks', 'chocolate-bar': 'snacks', candy: 'snacks', peanuts: 'snacks', chestnut: 'snacks', pretzel: 'snacks',
+  salt: 'spices', 'honey-pot': 'sauces', pickle: 'sauces', jar: 'sauces', 'canned-food': 'other',
+  'hot-beverage': 'drinks', 'beverage-box': 'drinks', 'cup-with-straw': 'drinks', 'bubble-tea': 'drinks', 'beer-mug': 'drinks', 'wine-glass': 'drinks',
+  ice: 'frozen', 'ice-cream': 'frozen', 'baby-bottle': 'other',
+};
+const PRODUCE_ICONS = ['tomato', 'onion', 'garlic', 'ginger-root', 'potato', 'carrot', 'hot-pepper', 'bell-pepper', 'cucumber', 'leafy-green', 'broccoli', 'pea-pod', 'ear-of-corn', 'mushroom', 'eggplant', 'lemon', 'banana', 'mango', 'red-apple', 'grapes', 'watermelon', 'melon', 'pineapple', 'strawberry', 'tangerine', 'pear', 'peach', 'cherries', 'kiwi-fruit', 'coconut', 'avocado', 'blueberries', 'pomegranate'];
+for (const i of PRODUCE_ICONS) ICON_CATEGORY[i] = 'produce';
+
+/** Spices and masalas have no icon of their own, but they have a category (and a shelf). */
+const SPICE_WORDS = [
+  'jeera', 'cumin', 'haldi', 'turmeric', 'mirchi powder', 'chilli powder', 'chili powder', 'red chilli', 'lal mirch', 'masala', 'garam masala', 'chaat masala', 'dhaniya powder', 'coriander powder',
+  'hing', 'asafoetida', 'elaichi', 'cardamom', 'clove', 'laung', 'cinnamon', 'dalchini', 'rai', 'mustard seeds', 'methi seeds', 'kasuri methi', 'ajwain', 'saunf', 'fennel', 'tej patta', 'bay leaf',
+  'kalonji', 'nutmeg', 'jaiphal', 'star anise', 'peppercorn', 'amchur', 'kesar', 'saffron', 'spice', 'spices',
+];
+const SPICES = SPICE_WORDS.map((kw) => ({ kw, re: new RegExp(` ${kw}(?:s|es)? `) }));
+
+/**
+ * Best guess at an item's category from its name, or null. Spices are checked
+ * against the longest food keyword: "dhaniya powder" is a spice, "dhaniya" is veg.
+ */
+export function matchCategory(name: string): string | null {
+  const n = norm(name);
+  if (n.trim() === '') return null;
+  const food = INDEX.find((e) => e.re.test(n));
+  const spice = SPICES.filter((e) => e.re.test(n)).sort((a, b) => b.kw.length - a.kw.length)[0];
+  if (spice && (!food || spice.kw.length >= food.kw.length)) return 'spices';
+  return food ? (ICON_CATEGORY[food.icon] ?? null) : null;
+}

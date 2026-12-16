@@ -46,7 +46,7 @@ export function useCompanions(): boolean {
  * is clear, hops back up, turns round and lies down to sleep again. Every move
  * is the drawn cat (the lie-down and jump frames), never the picture sliding.
  */
-export function Napper({ coat, children, side = 'right', size = 72, style, on: here = true }: { coat?: string; children: ReactNode; side?: 'left' | 'right'; size?: number; style?: ViewStyle; on?: boolean }) {
+export function Napper({ coat, children, side = 'right', size = 100, style, on: here = true }: { coat?: string; children: ReactNode; side?: 'left' | 'right'; size?: number; style?: ViewStyle; on?: boolean }) {
   useTheme();
   const on = useCompanions() && here && !!coat;
   const k = (size * 0.8) / boxH('sleep'); // one scale for every pose, so the cat never changes size
@@ -73,7 +73,7 @@ export function Napper({ coat, children, side = 'right', size = 72, style, on: h
     fx.pet('purr');
     // wakes: lifts its head and sits up (the lie-down, backwards)
     setPose({ n: 'lie_down', f: 4 });
-    await run(ease(mix, 1, 160));
+    mix.setValue(1); // hard cut from the living cat to the drawn frames
     await frames('lie_down', [3, 2, 1, 0], [180, 150, 150, 260]);
     // hops down behind the card
     setPose({ n: 'jump', f: 4 });
@@ -111,7 +111,7 @@ export function Napper({ coat, children, side = 'right', size = 72, style, on: h
     await sleep(500);
     // turns round and settles back to sleep
     await frames('lie_down', [0, 1, 2, 3, 4], [220, 170, 170, 260, 300]);
-    await run(ease(mix, 0, 260));
+    mix.setValue(0);
     setPose(null);
     away.current = false;
   };

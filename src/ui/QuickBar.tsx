@@ -1,7 +1,7 @@
 import { Pressable, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { TabIcon } from './animatedIcons';
+import { CatFab, TabIcon } from './animatedIcons';
 import { T } from './components';
 import { fx } from './feedback';
 import { useTheme } from './settings';
@@ -32,7 +32,12 @@ export function QuickBar() {
       accessibilityRole="tablist"
       style={{ flexDirection: 'row', backgroundColor: C.tabBar, borderTopColor: C.line, borderTopWidth: 2, height: 68 + insets.bottom, paddingTop: 6, paddingBottom: insets.bottom }}
     >
-      {TABS.map((t) => (
+      {TABS.map((t, i) => [
+        i === 2 ? (
+          <View key="add" style={{ flex: 1, alignItems: 'center' }}>
+            <CatFab onPress={() => router.push('/add')} />
+          </View>
+        ) : null,
         <Pressable
           key={t.name}
           accessibilityRole="tab"
@@ -48,8 +53,8 @@ export function QuickBar() {
           <T size={12} weight="medium" color={C.inkSoft}>
             {t.label}
           </T>
-        </Pressable>
-      ))}
+        </Pressable>,
+      ])}
     </View>
   );
 }

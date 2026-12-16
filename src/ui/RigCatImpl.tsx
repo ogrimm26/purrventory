@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { RIG_SCALE } from '@/cats/spriteScale';
 import { Canvas, Group, ImageShader, Path, Skia, useImage, Vertices, type SkPoint } from '@shopify/react-native-skia';
 import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { boneMatrices, skin } from '@/cats/rig';
@@ -29,7 +30,8 @@ export default function RigCatImpl({
   const rig = RIGS[name];
   const image = useImage((RIG_SRC[coat] ?? RIG_SRC.ginger)[name]);
   const skinImg = useImage((RIG_LID[coat] ?? RIG_LID.ginger)[name]);
-  const k = (height * rig.fit) / (rig.h - 2 * rig.pad);
+  // fit: same box as its drawn strip; RIG_SCALE: same head size as the sitting cat (scripts/measure_sizes.py)
+  const k = (height * rig.fit * (RIG_SCALE[name] ?? 1)) / (rig.h - 2 * rig.pad);
   const W = rig.w * k;
   const H = rig.h * k;
 
