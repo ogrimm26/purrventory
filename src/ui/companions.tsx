@@ -72,21 +72,24 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
     away.current = true;
     fx.pet('purr');
     // wakes: lifts its head and sits up (the lie-down, backwards)
+    await run(squash(1.04, 0.95, 90)); // a stir…
     setPose({ n: 'lie_down', f: 4 });
-    mix.setValue(1); // hard cut from the living cat to the drawn frames
-    await frames('lie_down', [3, 2, 1, 0], [180, 150, 150, 260]);
-    // hops down behind the card
+    mix.setValue(1); // …under which the living curl hands over to the drawn loaf
+    await run(squash(1, 1, 120));
+    // lifts its head and props itself up, staying low (sitting up tall would cover the card's text)
+    await frames('lie_down', [3, 2], [160, 300]);
+    // slips down behind its tile: a little crouch, a tiny hop, then down out of sight, tail last
     setPose({ n: 'jump', f: 4 });
-    await run(squash(1.08, 0.86, 170));
+    await run(squash(1.06, 0.9, 120));
     setPose({ n: 'jump', f: 1 });
-    await run(Animated.parallel([ease(m.y, -0.22 * hJ, 110, Easing.out(Easing.quad)), ease(m.x, 0.12 * size, 110, Easing.linear), squash(0.94, 1.08, 110), ease(m.rot, -8, 110)]));
+    await run(Animated.parallel([ease(m.y, -0.06 * hJ, 90, Easing.out(Easing.quad)), squash(0.96, 1.05, 90)]));
     setPose({ n: 'jump', f: 2 });
     await run(
       Animated.parallel([
-        ease(m.x, 0.7 * size, 340, Easing.linear),
-        Animated.sequence([ease(m.y, -0.3 * hJ, 100, Easing.out(Easing.quad)), ease(m.y, hJ * 1.15, 240, Easing.in(Easing.quad))]),
-        ease(m.rot, 26, 340, Easing.in(Easing.quad)),
-        squash(1, 1, 200),
+        ease(m.y, hJ * 1.25, 260, Easing.in(Easing.quad)), // straight down behind the tile's top edge
+        ease(m.x, 0.06 * size, 260, Easing.linear),
+        ease(m.rot, 34, 260, Easing.in(Easing.quad)), // nose first, so the tail goes last
+        squash(1, 1, 120),
       ]),
     );
     // gone; a while later the ears and eyes come up over the edge
@@ -107,10 +110,10 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
     await run(Animated.parallel([ease(m.y, 0, 150, Easing.in(Easing.quad)), squash(1, 1, 150)]));
     await run(squash(1.1, 0.86, 80));
     await run(squash(1, 1, 160));
-    setPose({ n: 'jump', f: 5 });
-    await sleep(500);
-    // turns round and settles back to sleep
-    await frames('lie_down', [0, 1, 2, 3, 4], [220, 170, 170, 260, 300]);
+    setPose({ n: 'jump', f: 4 });
+    await sleep(300);
+    // settles back to sleep, staying low
+    await frames('lie_down', [2, 3, 4], [200, 260, 320]);
     mix.setValue(0);
     setPose(null);
     away.current = false;
@@ -153,7 +156,20 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
  * looks about and blinks, then sinks back. Tap it and it ducks out of sight at
  * once, and only creeps back up a good while later.
  */
-export function Peeker({ coat, children, every = [9000, 18000], right = 22 }: { coat?: string; children: ReactNode; every?: [number, number]; right?: number }) {
+export function Peeker({
+  coat,
+  children,
+  every = [9000, 18000],
+  right = 22,
+  edge = 0,
+}: {
+  coat?: string;
+  children: ReactNode;
+  every?: [number, number];
+  right?: number;
+  /** how far below the wrapped element's top its visible edge is (e.g. a field's label above the box), pt */
+  edge?: number;
+}) {
   useTheme();
   const on = useCompanions() && !!coat;
   const [y] = useState(() => new Animated.Value(0));
@@ -171,11 +187,11 @@ export function Peeker({ coat, children, every = [9000, 18000], right = 22 }: { 
         while (alive && Date.now() < hideUntil.current) await sleep(300);
         const g = gen.current;
         const ok = () => alive && g === gen.current;
-        await run(ease(y, 0.55, 1300, Easing.out(Easing.quad))); // ears and eyes first…
+        await run(ease(y, 0.4, 500, Easing.out(Easing.quad))); // ear tips first…
         if (!ok()) continue;
         await sleep(700);
         if (!ok()) continue;
-        await run(ease(y, 1, 700)); // …then the whole face
+        await run(ease(y, 1, 450, Easing.out(Easing.quad))); // …then up to the eyes
         if (!ok()) continue;
         await sleep(1400);
         if (!ok()) continue;
@@ -201,15 +217,15 @@ export function Peeker({ coat, children, every = [9000, 18000], right = 22 }: { 
     hideUntil.current = Date.now() + rand(4000, 8000);
     setBlink(false);
     y.stopAnimation();
-    Animated.timing(y, { toValue: 0, duration: 240, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }).start();
+    Animated.timing(y, { toValue: 0, duration: 180, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }).start();
   };
 
   return (
     <View style={{ position: 'relative' }}>
       {on && coat ? (
         // the head is clipped by a window that ends at the wrapped element's top edge
-        <View pointerEvents="box-none" style={{ position: 'absolute', right, top: -size * 0.62, width: size, height: size * 0.62 + 2, overflow: 'hidden', zIndex: 0 }}>
-          <Animated.View style={{ transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [size * 0.65, 0] }) }] }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', right, top: edge - size * 0.62, width: size, height: size * 0.62 + 2, overflow: 'hidden', zIndex: 0 }}>
+          <Animated.View style={{ transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [size * 0.62 + 8, 0] }) }] }}>
             <Pressable accessibilityLabel="Peeking cat" onPress={duck}>
               <View style={{ height: size * 0.62 + 2, width: size, overflow: 'hidden' }}>
                 <View style={{ position: 'absolute', top: 2, left: -size * 0.18 }}>

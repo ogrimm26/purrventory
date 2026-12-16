@@ -30,7 +30,7 @@ export default function Search() {
   return (
     <Screen>
       <View style={{ height: 14 }} />
-      <Peeker coat={coats[1]}>
+      <Peeker coat={coats[1]} edge={26}>
         <Field
           label="Standing in the shop? Check here first."
           placeholder="e.g. paneer, jeera, oat milk…"

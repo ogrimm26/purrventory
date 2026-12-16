@@ -120,7 +120,7 @@ export default function Home() {
           const body = i.id === firstId ? <BatPaw coat={coats[1]}>{row}</BatPaw> : row;
           // gone-off things can be swiped away
           return i.freshness === 'expired' ? (
-            <SwipeAway key={i.id} onSwipe={() => throwOut([i])}>
+            <SwipeAway key={i.id} label={`Toss ${i.name.length > 14 ? i.name.slice(0, 13) + '…' : i.name}`} onSwipe={() => throwOut([i])}>
               {body}
             </SwipeAway>
           ) : (

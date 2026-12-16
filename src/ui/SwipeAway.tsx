@@ -87,12 +87,7 @@ export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = tr
     });
 
   const row = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: x.value },
-      {
-        rotate: `${interpolate(x.value, [-width, 0], [-3, 0], Extrapolation.CLAMP)}deg`,
-      },
-    ],
+    transform: [{ translateX: x.value }], // slides straight (a tilt hides which item it is)
   }));
   const wrap = useAnimatedStyle(() => (h.value < 0 ? {} : { height: h.value, opacity: h.value > 1 ? 1 : 0 }));
   const bin = useAnimatedStyle(() => {

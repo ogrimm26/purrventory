@@ -21,7 +21,21 @@ const QUICK: [string, number][] = [
  * (full, ¾, ½, ¼, nearly out), plus "N/A" for things you don't track.
  * Reports the percentage and the coarse level it falls in.
  */
-export function AmountPicker({ level, pct, onChange }: { level: Level; pct: number | null; onChange: (level: Level, pct: number | null) => void }) {
+export function AmountPicker({
+  level,
+  pct,
+  onChange,
+  onQuick,
+  label = 'How much is left?',
+}: {
+  level: Level;
+  pct: number | null;
+  onChange: (level: Level, pct: number | null) => void;
+  /** a quick pick was tapped (e.g. to save at once) */
+  onQuick?: (level: Level, pct: number) => void;
+  /** heading beside N/A; null hides it (when the card already asks) */
+  label?: string | null;
+}) {
   useTheme();
   const na = level === 'na';
   const value = pct ?? pctFromLevel(level) ?? 100;
@@ -30,7 +44,7 @@ export function AmountPicker({ level, pct, onChange }: { level: Level; pct: numb
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <T weight="medium" size={14} color={C.inkSoft}>
-          How much is left?
+          {label ?? ''}
         </T>
         <Chip label="N/A" selected={na} color={C.lavender} onPress={() => (na ? set(100) : onChange('na', null))} />
       </View>
@@ -42,8 +56,16 @@ export function AmountPicker({ level, pct, onChange }: { level: Level; pct: numb
         <>
           <PawSlider stops={PCTS} value={value} onChange={set} label={(v) => (v >= 100 ? 'Full' : `about ${v}%`)} color={C.ok} ends={['Nearly out', 'Full']} />
           <ChipRow>
-            {QUICK.map(([label, p]) => (
-              <Chip key={label} label={label} selected={value === p} onPress={() => set(p)} />
+            {QUICK.map(([name, p]) => (
+              <Chip
+                key={name}
+                label={name}
+                selected={value === p}
+                onPress={() => {
+                  set(p);
+                  onQuick?.(levelFromPct(p), p);
+                }}
+              />
             ))}
           </ChipRow>
         </>

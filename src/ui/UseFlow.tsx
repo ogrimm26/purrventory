@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { act, type Location, type StockView } from '@/db/repo';
-import { pctFromLevel, STORAGE_INFO, type Level, type Storage } from '@/domain/categories';
+import { amountLabel, pctFromLevel, STORAGE_INFO, type Level, type Storage } from '@/domain/categories';
 import { AmountPicker } from './AmountPicker';
 import { Appear, Button, Card, Chip, ChipRow, Icon, T } from './components';
 import { fx } from './feedback';
@@ -12,8 +12,9 @@ import { C } from './theme';
 
 
 /**
- * "I used some" → (1) how much is left → (2) where did you put it back?
- * Nothing is saved until step 2, so every use also records where the item now lives.
+ * "I used some" → how much is left: tap a quick amount and it's saved, back in
+ * the same spot (the usual case). "Put it somewhere else" asks for the new spot
+ * first. Every use still records where the item lives.
  */
 export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]; who: string | null }) {
   useTheme();
@@ -37,6 +38,18 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
     );
   }
 
+  const current = locs.find((l) => l.id === item.location_id);
+  /** Saves the use; with no new spot it goes back where it was (the usual case). */
+  const commit = async (locationId: string | null, l = level, p = pct) => {
+    const to = locationId ?? item.location_id;
+    if (!to) return setStep(2); // nowhere recorded yet: ask
+    await act(db, item.id, { type: 'used', level: l, pct: p, locationId: to }, who);
+    const where = locs.find((x) => x.id === to)?.path ?? 'its spot';
+    fx.saved();
+    toast(`Noted: ${amountLabel(l, p).toLowerCase()}, ${locationId && locationId !== item.location_id ? 'now in' : 'back in'} ${where}.`, { mood: 'happy' });
+    setStep(0);
+  };
+
   if (step === 1) {
     return (
       <Appear>
@@ -44,16 +57,22 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
           <T weight="bold" size={17}>
             How much is left now?
           </T>
+          <T size={13} color={C.inkSoft}>
+            Tap one and you’re done{current ? ` (back in ${current.path})` : ''}.
+          </T>
           <AmountPicker
             level={level}
             pct={pct}
+            label={null}
             onChange={(l, p) => {
               setLevel(l);
               setPct(p);
             }}
+            onQuick={(l, p) => commit(null, l, p)}
           />
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            <Button small label="Next: where did it go?" icon="pin" sfx="select" onPress={() => setStep(2)} />
+            <Button small label="Save" icon="paw" sfx="none" onPress={() => commit(null)} />
+            <Button small label="Put it somewhere else" icon="move" variant="ghost" sfx="select" onPress={() => setStep(2)} />
             <Button
               small
               label="All gone"
@@ -76,22 +95,12 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
     );
   }
 
-  const current = locs.find((l) => l.id === item.location_id);
-  const commit = async (locationId: string) => {
-    await act(db, item.id, { type: 'used', level, pct, locationId }, who);
-    const where = locs.find((l) => l.id === locationId)?.path ?? 'its spot';
-    fx.saved();
-    toast(`Noted! Back in ${where}.`, { mood: 'happy' });
-    setStep(0);
-  };
-
   return (
     <Appear>
       <Card style={{ gap: 10, borderColor: C.ink, backgroundColor: C.lavender }}>
         <T weight="bold" size={17}>
-          Where did you put it back?
+          Where is it now?
         </T>
-        {current ? <Button label={`Same spot · ${current.path}`} icon="pin" variant="ghost" sfx="select" onPress={() => commit(current.id)} /> : null}
         {(Object.keys(STORAGE_INFO) as Storage[]).map((s) => {
           const options = locs.filter((l) => l.storage === s && l.id !== item.location_id);
           if (options.length === 0) return null;

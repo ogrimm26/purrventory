@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Dimensions, Easing, Image, Platform, Pressable, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, View } from 'react-native';
 import type { Mood } from '@/cats/catSvg';
 import { SPRITES, SPRITE_SRC, type CoatId, type SpriteName } from '@/cats/sprites';
 import { FRAME_SCALE } from '@/cats/spriteScale';
@@ -191,7 +191,6 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
   const [rigOn, setRigOn] = useState<'rig' | 'rig_sleep' | null>(isRig(r0) ? r0 : null);
   const [mix] = useState(() => new Animated.Value(isRig(r0) ? 0 : 1)); // 0 = rig, 1 = sprite
   const busy = useRef(false);
-  const box = useRef<{ measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
   const [leapF, setLeapF] = useState<number | null>(null); // a frame of the jump strip while leaping
   const [leapMix] = useState(() => new Animated.Value(0)); // 1 = the leap's frames are showing
   const jumpH = (height * boxH('jump')) / TALLEST;
@@ -236,124 +235,88 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     await run(squash(1, 1, 220));
     await swap;
   };
-  /** Tapped (now and then): a happy straight-up hop, drawn from the jump frames. */
+  /** Tapped (now and then): a happy straight-up hop, drawn from the jump frames, low enough to stay in view. */
   const popUp = async () => {
     if (reduce) return;
     const h = height;
     setLeapF(4);
     leapMix.setValue(1); // a hard cut: a fade would show two cats at once
-    await run(Animated.parallel([tw(mo.sx, 1.08, 200, Easing.out(Easing.cubic)), tw(mo.sy, 0.86, 200, Easing.out(Easing.cubic))]));
-    await new Promise((r) => setTimeout(r, 60));
+    await run(Animated.parallel([tw(mo.sx, 1.08, 140, Easing.out(Easing.cubic)), tw(mo.sy, 0.86, 140, Easing.out(Easing.cubic))]));
     setLeapF(1);
-    await run(Animated.parallel([tw(mo.y, -0.5 * h, 230, Easing.out(Easing.quad)), tw(mo.sx, 0.94, 120, Easing.out(Easing.quad)), tw(mo.sy, 1.1, 120, Easing.out(Easing.quad))]));
-    await run(Animated.parallel([tw(mo.y, 0, 210, Easing.in(Easing.quad)), squash(1, 1, 210)]));
+    await run(Animated.parallel([tw(mo.y, -0.24 * h, 120, Easing.out(Easing.quad)), tw(mo.sx, 0.95, 90, Easing.out(Easing.quad)), tw(mo.sy, 1.08, 90, Easing.out(Easing.quad))]));
+    await new Promise((r) => setTimeout(r, 50));
+    await run(Animated.parallel([tw(mo.y, 0, 110, Easing.in(Easing.quad)), squash(1, 1, 110)]));
     setLeapF(3);
-    await run(Animated.parallel([tw(mo.sx, 1.12, 70, Easing.out(Easing.quad)), tw(mo.sy, 0.84, 70, Easing.out(Easing.quad))]));
-    await run(squash(1.02, 0.97, 140));
-    setLeapF(5);
-    await run(Animated.sequence([squash(0.98, 1.03, 120), squash(1, 1, 140)]));
+    await run(Animated.parallel([tw(mo.sx, 1.15, 70, Easing.out(Easing.quad)), tw(mo.sy, 0.85, 70, Easing.out(Easing.quad))]));
+    await run(squash(1.03, 0.96, 90));
     leapMix.setValue(0);
     setLeapF(null);
+    await run(Animated.sequence([squash(0.95, 1.05, 90), squash(1, 1, 110)]));
   };
   /**
    * Tapped: the cat leaps away like a cat, drawn frame by frame from the jump
-   * strip (0 sitting, 1 take-off with legs tucked, 2 stretched out in the air,
-   * 3 landing crouch with eyes shut, 4 crouch, 5 sitting). It turns to face
-   * where it's going, wiggles its bottom, springs off the screen in an arc with
-   * its nose following the arc, then leaps back in from the left and lands.
+   * strip (1 take-off with legs tucked, 2 stretched out in the air, 3 landing
+   * crouch with eyes shut, 4 crouch). A short crouch with a bottom wiggle, a
+   * fast launch up and to the right along an arc, out of sight past the top of
+   * the screen area; a moment later it drops back down onto the same spot and
+   * lands. The page clips just above the card, so the arc stays low inside the
+   * card and only leaves through that edge at speed.
    */
   const leapAway = async () => {
     if (reduce) return;
     const h = height;
-    const sw = Dimensions.get('window').width;
-    // where the cat is on screen, so it leaves and enters exactly at the edges
-    const at = await new Promise<{ x: number; w: number }>((r) => {
-      const v = box.current;
-      if (!v) return r({ x: sw / 2 - h / 2, w: h });
-      v.measureInWindow((x, _y, w) => r({ x, w }));
-    });
-    const jw = (jumpH * boxW('jump')) / boxH('jump');
-    // it faces right as it sits, so it leaps off to the right and comes back from the left (no flat turn-around)
-    const dir = 1;
-    const out = sw - at.x + jw * 0.3;
-    const enter = -(at.x + at.w + jw * 0.3); // always comes back from the left, facing the way it sits
-    const rotDeg = (d: number) => dir * d; // nose up is negative when facing right
     fx.mrrp();
-    // 1. crouch (and, to go left, turn round as it crouches)
+    // 1. crouch: sink (120 ms), two quick hip shifts (70 ms each), deepest squat
     setLeapF(4);
     leapMix.setValue(1); // a hard cut: a fade would show two cats at once
-    await run(
-      Animated.parallel([
-        tw(mo.sx, 1.06, 220, Easing.out(Easing.cubic)),
-        tw(mo.sy, 0.9, 220, Easing.out(Easing.cubic)),
-      ]),
-    );
-    // 2. the bottom wiggle before a pounce
+    await run(Animated.parallel([tw(mo.sx, 1.07, 120, Easing.in(Easing.quad)), tw(mo.sy, 0.9, 120, Easing.in(Easing.quad))]));
     await run(
       Animated.sequence([
-        tw(mo.x, dir * -0.025 * h, 60, Easing.inOut(Easing.sin)),
-        tw(mo.x, dir * 0.02 * h, 70, Easing.inOut(Easing.sin)),
-        tw(mo.x, dir * -0.02 * h, 70, Easing.inOut(Easing.sin)),
-        tw(mo.x, dir * -0.01 * h, 60, Easing.inOut(Easing.sin)),
+        Animated.parallel([tw(mo.x, -0.035 * h, 70, Easing.inOut(Easing.sin)), tw(mo.rot, -2.5, 70)]),
+        Animated.parallel([tw(mo.x, 0.03 * h, 70, Easing.inOut(Easing.sin)), tw(mo.rot, 2.5, 70)]),
+        Animated.parallel([tw(mo.x, 0, 50, Easing.inOut(Easing.sin)), tw(mo.rot, 0, 50), tw(mo.sx, 1.12, 50), tw(mo.sy, 0.82, 50)]),
       ]),
     );
-    // the last, deepest squat, held for a beat
-    await run(Animated.parallel([tw(mo.sx, 1.13, 130, Easing.out(Easing.cubic)), tw(mo.sy, 0.8, 130, Easing.out(Easing.cubic))]));
-    await new Promise((r) => setTimeout(r, 70));
-    // 3. take-off: legs tucked, rising
+    // 2. launch (~50°): legs tucked, stretching tall
     setLeapF(1);
     await run(
       Animated.parallel([
-        tw(mo.y, -0.3 * h, 75, Easing.out(Easing.quad)),
-        tw(mo.x, dir * 0.18 * h, 75, Easing.linear),
-        tw(mo.sx, 0.92, 75, Easing.out(Easing.quad)),
-        tw(mo.sy, 1.12, 75, Easing.out(Easing.quad)),
-        tw(mo.rot, rotDeg(-12), 75),
+        tw(mo.y, -0.22 * h, 90, Easing.out(Easing.quad)),
+        tw(mo.x, 0.2 * h, 90, Easing.linear),
+        tw(mo.sx, 0.93, 90, Easing.out(Easing.quad)),
+        tw(mo.sy, 1.1, 90, Easing.out(Easing.quad)),
+        tw(mo.rot, -14, 90),
       ]),
     );
-    // 4. stretched out, along an arc and off the screen; the nose follows the arc
+    // 3. stretched out, still climbing, up and out to the top right
     setLeapF(2);
-    const T = 290;
     await run(
       Animated.parallel([
-        tw(mo.x, out, T, Easing.linear),
-        Animated.sequence([tw(mo.y, -0.8 * h, T * 0.45, Easing.out(Easing.quad)), tw(mo.y, -0.2 * h, T * 0.55, Easing.in(Easing.quad))]),
-        Animated.sequence([tw(mo.rot, rotDeg(-4), T * 0.45, Easing.linear), tw(mo.rot, rotDeg(14), T * 0.55, Easing.linear)]),
-        tw(mo.sx, 1.08, T * 0.5, Easing.out(Easing.quad)),
-        tw(mo.sy, 0.96, T * 0.5, Easing.out(Easing.quad)),
+        tw(mo.y, -1.5 * h, 200, Easing.in(Easing.quad)),
+        tw(mo.x, 1.1 * h, 200, Easing.linear),
+        tw(mo.rot, -24, 200),
+        squash(1, 1, 120),
       ]),
     );
-    // gone for a moment
     mo.op.setValue(0);
     await new Promise((r) => setTimeout(r, 250));
-    // 5. back in from the left, already in the air
-    mo.x.setValue(enter);
-    mo.y.setValue(-0.35 * h);
-    mo.rot.setValue(-8);
-    mo.sx.setValue(1.08);
-    mo.sy.setValue(0.96);
+    // 4. drops back down onto the same spot from above, forepaws first
+    mo.x.setValue(0.06 * h);
+    mo.y.setValue(-1.4 * h);
+    mo.rot.setValue(8);
+    setLeapF(1);
     mo.op.setValue(1);
-    const U = 340;
-    await run(
-      Animated.parallel([
-        tw(mo.x, 0, U, Easing.out(Easing.sin)),
-        Animated.sequence([tw(mo.y, -0.65 * h, U * 0.4, Easing.out(Easing.quad)), tw(mo.y, 0, U * 0.6, Easing.in(Easing.quad))]),
-        Animated.sequence([tw(mo.rot, -2, U * 0.4, Easing.linear), tw(mo.rot, 10, U * 0.6, Easing.linear)]),
-      ]),
-    );
-    // 6. landing: absorb in a crouch (eyes shut), settle, sit up
+    await run(Animated.parallel([tw(mo.y, 0, 230, Easing.in(Easing.quad)), tw(mo.x, 0, 230, Easing.out(Easing.quad)), tw(mo.rot, 0, 230), tw(mo.sx, 0.95, 230), tw(mo.sy, 1.06, 230)]));
+    // 5. lands: squash (90 ms), crouch, and up into the living cat
     fx.pet('bonk');
     setLeapF(3);
-    mo.rot.setValue(0);
     await run(Animated.parallel([tw(mo.sx, 1.14, 70, Easing.out(Easing.quad)), tw(mo.sy, 0.82, 70, Easing.out(Easing.quad))]));
-    await run(squash(1.03, 0.95, 140));
+    await run(squash(1.04, 0.94, 90));
     setLeapF(4);
-    await new Promise((r) => setTimeout(r, 110));
-    setLeapF(5);
-    // sitting up: a small rebound, then hand over to the living cat
-    await run(Animated.sequence([squash(0.97, 1.04, 120), squash(1, 1, 140)]));
+    await run(squash(1.01, 0.98, 80));
     leapMix.setValue(0);
     setLeapF(null);
+    await run(Animated.sequence([squash(0.98, 1.03, 90), squash(1, 1, 100)]));
   };
 
   /** Play a one-off animation to its end (or hold a single pose for `ms`). */
@@ -438,7 +401,6 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
   return (
     <Pressable onPress={pet} disabled={noPet} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? 'The cat' : 'Pet the cat'}>
       <Animated.View
-        ref={box as never}
         style={{
           height,
           minWidth: height,
