@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Build the cat sprite strips for every coat: art/up/NN.png → assets/cats/<coat>/<name>.png + src/cats/sprites.ts.
+
+Sprites come from art/cut (cut_sheet.py), upscaled 3x in art/up (upscale_cats.py). For each animation the frames
+are placed on one shared canvas: horizontally by the scarf (the neck stays put while legs, tail and head move),
+or by the body's centre when the scarf is hidden; vertically exactly as drawn on the sheet, so a run bounces and
+a jump rises and falls over its ground line. Frames sit side by side in one strip per animation.
+
+Frame order: the sheet's walk has 9 frames drawn (labelled 8); frame 8 is out of step with the rest, so the walk
+uses 8 frames, ordered to keep each step's change smallest. The run is reordered the same way. The jump runs
+crouch → rise → stretch → squash → recover → sit (the two Land frames go between). Sleep plays back and forth.
+"""
+import json
+import os
+import sys
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cat_coats import COATS, PALE_BELOW, WINDOWS, recolour  # noqa: E402
+
+try:
+    import imagequant
+    from PIL import Image
+except ImportError:  # pragma: no cover
+    imagequant = None
+    from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CUT, UP = os.path.join(ROOT, 'art/cut'), os.path.join(ROOT, 'art/up')
+OUT, INDEX = os.path.join(ROOT, 'assets/cats'), os.path.join(ROOT, 'src/cats/sprites.ts')
+K = 3  # art/up is 3x art/cut
+SCALE = 0.8  # final size, relative to art/up: a sitting cat ends up about 250 px tall
+
+# name: frames (sheet sprite indices), per-frame milliseconds, loop?, anchor
+A = {}
+def anim(name, frames, ms, loop=False, anchor='scarf'):
+    ms = ms if isinstance(ms, list) else [ms] * len(frames)
+    A[name] = dict(frames=frames, ms=ms, loop=loop, anchor=anchor)
+
+anim('idle', [0, 1, 0, 2, 0, 3], [1600, 900, 1200, 140, 1400, 1100], loop=True)  # look, glance, blink, look aside
+anim('walk', [4, 5, 12, 6, 7, 10, 11, 9], 95, loop=True)
+anim('run', [13, 14, 15, 17, 18, 16], 75, loop=True)
+anim('jump', [19, 20, 21, 23, 24, 22], [200, 120, 220, 130, 170, 500])
+anim('sit_up', [25, 26, 27, 28, 29], [260, 120, 120, 120, 400])  # settles, then sits tall
+anim('lie_down', [30, 31, 32, 33, 34], [220, 160, 160, 260, 500])
+anim('sleep', [35, 36, 37, 38, 39, 38, 37, 36], 420, loop=True, anchor='body')
+FACES = ['neutral', 'happy', 'excited', 'surprised', 'curious', 'thinking', 'confused', 'determined',
+         'annoyed', 'angry', 'sad', 'teary', 'blush', 'love', 'wink']
+for k, n in enumerate(FACES):
+    anim('face_' + n, [40 + k], 0)
+ACTS = ['meow', 'stretch', 'yawn', 'groom', 'shake', 'pounce', 'swat', 'chase', 'catch', 'carry', 'drop', 'dig']
+for k, n in enumerate(ACTS):
+    anim(n, [55 + k], 0)
+PROPS = ['sit_back', 'look_back', 'peek', 'hide_box', 'box_out', 'hat', 'hood', 'eat', 'drink', 'cushion', 'read', 'idea']
+for k, n in enumerate(PROPS):
+    anim(n, [67 + k], 0)
+
+POS = json.load(open(os.path.join(CUT, 'pos.json')))
+
+
+def info(i):
+    a = cv2.imread(os.path.join(CUT, f'{i:02d}.png'), cv2.IMREAD_UNCHANGED)
+    x, y = POS[str(i)]
+    hsv = cv2.cvtColor(a[..., :3], cv2.COLOR_BGR2HSV)
+    al = a[..., 3] > 128
+    sc = al & (hsv[..., 0] >= 150) & (hsv[..., 0] <= 172) & (hsv[..., 1] > 80)
+    ys, xs = np.nonzero(al)
+    sx = np.nonzero(sc)[1]
+    return dict(x=x, y=y, w=a.shape[1], h=a.shape[0], cx=x + xs.mean(), scx=(x + sx.mean()) if len(sx) > 30 else None)
+
+
+def layout(frames, anchor):
+    """Each frame's offset on the shared canvas (sheet pixels) and the canvas size."""
+    D = [info(i) for i in frames]
+    ax = [d['scx'] if anchor == 'scarf' and d['scx'] is not None else d['cx'] for d in D]
+    x0 = min(d['x'] - a for d, a in zip(D, ax)) - 1
+    x1 = max(d['x'] + d['w'] - a for d, a in zip(D, ax)) + 1
+    y0 = min(d['y'] for d in D) - 1
+    y1 = max(d['y'] + d['h'] for d in D) + 1
+    offs = [(d['x'] - a - x0, d['y'] - y0) for d, a in zip(D, ax)]
+    return offs, (x1 - x0), (y1 - y0)
+
+
+def quantised_png(bgra, path):
+    img = Image.fromarray(bgra[..., [2, 1, 0, 3]], 'RGBA')
+    if imagequant:
+        img = imagequant.quantize_pil_image(img, dithering_level=0.6, max_colors=128)
+    img.save(path)
+
+
+def main():
+    up = {}
+    def frame(i, coat):
+        key = (i, coat)
+        if key not in up:
+            src = cv2.imread(os.path.join(UP, f'{i:02d}.png'), cv2.IMREAD_UNCHANGED)
+            up[key] = recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i))
+        return up[key]
+
+    meta = {}
+    for coat in COATS:
+        os.makedirs(os.path.join(OUT, coat), exist_ok=True)
+        for name, a in A.items():
+            offs, W, H = layout(a['frames'], a['anchor'])
+            fw, fh = int(np.ceil(W * K)), int(np.ceil(H * K))
+            strip = np.zeros((fh, fw * len(a['frames']), 4), np.uint8)
+            for j, (i, (ox, oy)) in enumerate(zip(a['frames'], offs)):
+                f = frame(i, coat)
+                M = np.float32([[1, 0, ox * K + j * fw], [0, 1, oy * K]])
+                # premultiply so the shift blends colour and alpha together
+                pm = f.astype(np.float32)
+                pm[..., :3] *= pm[..., 3:4] / 255
+                pm = cv2.warpAffine(pm, M, (strip.shape[1], fh), flags=cv2.INTER_LINEAR, borderValue=0)
+                cur = strip.astype(np.float32)
+                cur[..., :3] *= cur[..., 3:4] / 255
+                cur = cur + pm * (1 - cur[..., 3:4] / 255)
+                al = np.clip(cur[..., 3:4], 1e-3, 255)
+                strip = np.dstack([np.clip(cur[..., :3] * 255 / al, 0, 255), cur[..., 3]]).astype(np.uint8)
+            ow, oh = round(fw * SCALE), round(fh * SCALE)
+            pm = strip.astype(np.float32)
+            pm[..., :3] *= pm[..., 3:4] / 255
+            pm = cv2.resize(pm, (ow * len(a['frames']), oh), interpolation=cv2.INTER_AREA)
+            al = np.clip(pm[..., 3:4], 1e-3, 255)
+            small = np.dstack([np.clip(pm[..., :3] * 255 / al, 0, 255), pm[..., 3]]).astype(np.uint8)
+            quantised_png(small, os.path.join(OUT, coat, f'{name}.png'))
+            meta[name] = dict(frames=len(a['frames']), w=ow, h=oh, ms=a['ms'], loop=a['loop'])
+        print(coat, flush=True)
+        up.clear()
+
+    names = list(A)
+    lines = ['/* Generated by scripts/build_cats.py from art/source/cats-sheet.png (generated by the app owner in ChatGPT,',
+             '   following the poses of a licensed vector set by nadzeyashanchuk). Do not edit by hand. */',
+             f"export type SpriteName = {' | '.join(repr(n) for n in names)};",
+             f"export type CoatId = {' | '.join(repr(c) for c in COATS)};",
+             '/** One animation: `frames` frames of w×h px side by side; `ms` per frame; `loop` or play once. */',
+             'export interface SpriteInfo { frames: number; w: number; h: number; ms: number[]; loop: boolean }',
+             'export const SPRITES: Record<SpriteName, SpriteInfo> = {']
+    for n in names:
+        m = meta[n]
+        lines.append(f"  {n}: {{ frames: {m['frames']}, w: {m['w']}, h: {m['h']}, ms: {json.dumps(m['ms'])}, loop: {str(m['loop']).lower()} }},")
+    lines += ['};',
+              'export const SPRITE_SRC: Record<CoatId, Record<SpriteName, number>> = {']
+    for c in COATS:
+        lines.append(f'  {c}: {{')
+        for n in names:
+            lines.append(f"    {n}: require('../../assets/cats/{c}/{n}.png'),")
+        lines.append('  },')
+    lines += ['};', '']
+    open(INDEX, 'w').write('\n'.join(lines))
+
+
+if __name__ == '__main__':
+    main()

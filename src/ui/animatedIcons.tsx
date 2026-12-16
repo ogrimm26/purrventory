@@ -1,7 +1,10 @@
+import { CatHead } from './SpriteCat';
+import { useMe } from './useMe';
+import type { SpriteName } from '@/cats/sprites';
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, Platform, View, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
-import { fabLayers, tabIconLayers } from './icons';
+import { tabIconLayers } from './icons';
 import { C } from './theme';
 import { useTheme } from './settings';
 import { Squish } from './components';
@@ -107,13 +110,12 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
   );
 }
 
-/** The add button: a cat head that pops in, then now and then flicks an ear and blinks. */
+/** The add button: my cat's face in a round button with a plus; now and then it blinks, winks or tilts its head. */
 export function CatFab({ onPress, size = 78 }: { onPress: () => void; size?: number }) {
-  const scheme = useTheme();
-  const [blink, setBlink] = useState(false);
-  const [a] = useState(() => ({ pop: new Animated.Value(0), l: new Animated.Value(0), r: new Animated.Value(0), bob: new Animated.Value(0) }));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const L = useMemo(() => fabLayers(C.peachDeep, C.catLine, blink), [blink, scheme]);
+  useTheme();
+  const { data: me } = useMe();
+  const [face, setFace] = useState<SpriteName>('face_neutral');
+  const [a] = useState(() => ({ pop: new Animated.Value(0), bob: new Animated.Value(0) }));
 
   useEffect(() => {
     let alive = true;
@@ -122,16 +124,15 @@ export function CatFab({ onPress, size = 78 }: { onPress: () => void; size?: num
       await sleep(3000);
       while (alive) {
         const r = Math.random();
-        if (r < 0.4) {
-          const ear = Math.random() < 0.5 ? a.l : a.r;
-          await run(Animated.sequence([t(ear, 1, 160), t(ear, 0, 280)]));
-        } else if (r < 0.75) {
-          // slow blink
-          setBlink(true);
-          await sleep(700);
-          if (alive) setBlink(false);
+        if (r < 0.55) {
+          // a slow blink, or now and then a wink
+          setFace(r < 0.42 ? 'face_happy' : 'face_wink');
+          await sleep(r < 0.42 ? 700 : 900);
+          if (alive) setFace('face_neutral');
         } else {
+          setFace('face_curious');
           await run(Animated.sequence([t(a.bob, 1, 600), t(a.bob, 1, 700), t(a.bob, 0, 700)])); // curious head tilt
+          if (alive) setFace('face_neutral');
         }
         await sleep(6000 + Math.random() * 6000);
       }
@@ -141,17 +142,19 @@ export function CatFab({ onPress, size = 78 }: { onPress: () => void; size?: num
     };
   }, [a]);
 
-  const fill: ViewStyle = { position: 'absolute', left: 0, top: 0, width: size, height: size };
-  const svg = (xml: string) => <SvgXml xml={xml} width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} />;
+  const plus = size * 0.3;
   return (
     <Animated.View style={{ position: 'absolute', right: 18, bottom: 20, opacity: a.pop, transform: [{ scale: a.pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
       <Squish onPress={onPress} sfx="open" accessibilityLabel="Add item" scaleTo={0.96}>
-        <Animated.View style={{ width: size, height: size, transformOrigin: '50% 90%', transform: [{ rotate: a.bob.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-7deg'] }) }] }}>
-          <Animated.View style={[fill, { transformOrigin: pct(L.pivots.earL), transform: [{ rotate: a.l.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-18deg'] }) }] }]}>{svg(L.layers.earL)}</Animated.View>
-          <Animated.View style={[fill, { transformOrigin: pct(L.pivots.earR), transform: [{ rotate: a.r.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '18deg'] }) }] }]}>{svg(L.layers.earR)}</Animated.View>
-          <View style={fill}>{svg(L.layers.head)}</View>
-          <View style={fill}>{svg(L.layers.eyes)}</View>
-        </Animated.View>
+        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.card, borderWidth: 2.5, borderColor: C.catLine, overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' }}>
+          <Animated.View style={{ transformOrigin: '50% 90%', transform: [{ rotate: a.bob.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-7deg'] }) }] }}>
+            <CatHead coat={me?.coat ?? 'ginger'} size={size * 0.86} face={face} />
+          </Animated.View>
+        </View>
+        <View style={{ position: 'absolute', right: -2, top: -2, width: plus, height: plus, borderRadius: plus / 2, backgroundColor: C.card, borderWidth: 2, borderColor: C.catLine, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ position: 'absolute', width: plus * 0.5, height: 3, borderRadius: 2, backgroundColor: C.catLine }} />
+          <View style={{ position: 'absolute', width: 3, height: plus * 0.5, borderRadius: 2, backgroundColor: C.catLine }} />
+        </View>
       </Squish>
     </Animated.View>
   );

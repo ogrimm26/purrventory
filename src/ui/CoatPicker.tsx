@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { COATS } from '@/cats/catSvg';
 import { CatFace, Squish, T } from './components';
-import { AnimatedCat } from './AnimatedCat';
+import { Sprite } from './SpriteCat';
 import { useTheme } from './settings';
 import { sound } from './feedback';
 import { C } from './theme';
@@ -33,7 +33,13 @@ export function CoatPicker({ value, onChange }: { value: string; onChange: (coat
               backgroundColor: sel ? C.peach : C.card,
             }}
           >
-            {sel ? <AnimatedCat coat={id} mood="happy" size={56} noPet /> : <CatFace coat={id} size={56} />}
+            {sel ? (
+              <View style={{ height: 56, justifyContent: 'flex-end' }}>
+                <Sprite name="idle" coat={id} height={56} />
+              </View>
+            ) : (
+              <CatFace coat={id} mood="happy" size={56} />
+            )}
             <T size={11} weight={sel ? 'bold' : 'regular'} numberOfLines={1}>
               {c.label}
             </T>

@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Mascot } from './SpriteCat';
+import { CatHead, Mascot } from './SpriteCat';
 import { LottieCat } from './LottieCat';
 import type { Scene } from './lottieScenes';
 import { formatSize } from '@/domain/amounts';
@@ -20,7 +20,7 @@ import {
 } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useRouter } from 'expo-router';
-import { catSvg, type Mood } from '@/cats/catSvg';
+import type { Mood } from '@/cats/catSvg';
 import { categoryById } from '@/domain/categories';
 import { describeDaysLeft } from '@/domain/expiry';
 import type { StockView } from '@/db/repo';
@@ -35,15 +35,9 @@ const NATIVE = Platform.OS !== 'web';
 
 // ------------------------------------------------------------------ art
 
-/** Static cat. Below 44 px it shows a head close-up so the face stays readable. */
-export const CatFace = memo(function CatFace({ coat, mood = 'neutral', size = 48, bg }: { coat: string; mood?: Mood; size?: number; bg?: string }) {
-  const scheme = useTheme();
-  const crop = size < 44 ? 'head' : 'full';
-  const xml = useMemo(
-    () => catSvg(coat, { mood, bg, crop, line: C.catLine, pose: crop === 'head' ? 'neutral' : mood, uid: `${coat}-${mood}-${bg ?? 'n'}-${crop}-${scheme}` }),
-    [coat, mood, bg, crop, scheme],
-  );
-  return <SvgXml xml={xml} width={size} height={size} />;
+/** A cat's face (head and scarf) in its coat, by mood. */
+export const CatFace = memo(function CatFace({ coat, mood = 'neutral', size = 48 }: { coat: string; mood?: Mood; size?: number; bg?: string }) {
+  return <CatHead coat={coat} mood={mood} size={size} />;
 });
 
 export const Icon = memo(function Icon({ name, size = 28, muted }: { name: IconName; size?: number; muted?: boolean }) {

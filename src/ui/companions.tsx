@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Mascot } from './SpriteCat';
+import { CatHead, Sprite } from './SpriteCat';
+import { SPRITES } from '@/cats/sprites';
 import { Animated, Easing, Platform, Pressable, View, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
-import { catSvg } from '@/cats/catSvg';
 import { pawSvg } from '@/cats/pawSvg';
 import { listMembers, type Member } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
@@ -44,25 +44,34 @@ export function useCompanions(): boolean {
 export function Napper({ coat, children, side = 'right', size = 72, style, on: here = true }: { coat: string; children: ReactNode; side?: 'left' | 'right'; size?: number; style?: ViewStyle; on?: boolean }) {
   useTheme();
   const on = useCompanions() && here;
-  const [awake, setAwake] = useState(false);
+  const [pose, setPose] = useState<'sleep' | 'yawn' | 'stretch'>('sleep');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
+  // drawn so a sleeping cat is `size` wide-ish; waking poses keep the same scale
+  const k = (size * 0.8) / SPRITES.sleep.h;
+  const h = SPRITES[pose].h * k;
   return (
     <View style={[{ position: 'relative' }, on ? style : undefined]}>
       {children}
       {on ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: -size * 1.25 + 8, [side]: 8 }}>
-          <Mascot
-            mood={awake ? 'happy' : 'sad'}
-            height={size * 1.25}
-            onPet={() => {
-              setAwake(true);
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: -h + 6, [side]: 8 }}>
+          <Pressable
+            accessibilityLabel="Sleeping cat"
+            onPress={() => {
+              if (pose !== 'sleep') return;
+              fx.pet('purr');
+              setPose('yawn');
               if (timer.current) clearTimeout(timer.current);
-              timer.current = setTimeout(() => setAwake(false), 5000);
+              timer.current = setTimeout(() => {
+                setPose('stretch');
+                timer.current = setTimeout(() => setPose('sleep'), 1500);
+              }, 1300);
             }}
-          />
+          >
+            <Sprite name={pose} coat={coat} height={h} flip={side === 'left'} />
+          </Pressable>
         </View>
       ) : null}
     </View>
@@ -74,16 +83,12 @@ export function Napper({ coat, children, side = 'right', size = 72, style, on: h
  * around, blinks, and sinks back. Tap it for a trill.
  */
 export function Peeker({ coat, children, every = [9000, 18000], right = 22 }: { coat: string; children: ReactNode; every?: [number, number]; right?: number }) {
-  const scheme = useTheme();
+  useTheme();
   const on = useCompanions();
   const [y] = useState(() => new Animated.Value(0));
   const [look] = useState(() => new Animated.Value(0));
   const [blink, setBlink] = useState(false);
   const size = 46;
-  const head = useMemo(
-    () => catSvg(coat, { crop: 'head', pose: 'neutral', mood: 'neutral', blink, line: C.catLine, uid: `peek-${coat}-${blink ? 1 : 0}-${scheme}` }),
-    [coat, blink, scheme],
-  );
 
   useEffect(() => {
     if (!on) return;
@@ -126,7 +131,7 @@ export function Peeker({ coat, children, every = [9000, 18000], right = 22 }: { 
                 setTimeout(() => setBlink(false), 700);
               }}
             >
-              <SvgXml xml={head} width={size} height={size} />
+              <CatHead coat={coat} size={size} face={blink ? 'face_happy' : 'face_curious'} />
             </Pressable>
           </Animated.View>
         </View>

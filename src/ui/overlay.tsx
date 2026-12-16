@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sprite } from './SpriteCat';
+import { SPRITES } from '@/cats/sprites';
 import { Animated, Dimensions, Easing, Modal, Platform, Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -169,15 +170,16 @@ function Confetti() {
   );
 }
 
-/** A walk cycle crossing the screen just above the tab bar, then gone. */
+/** One of the household's cats walks across the screen just above the tab bar, then is gone. */
 function CatWalk() {
+  const { data: me } = useMe();
   const [run, setRun] = useState(0);
   const [x] = useState(() => new Animated.Value(0));
   useEffect(() => {
     L.walk = () => {
       setRun((r) => r + 1);
       x.setValue(0);
-      Animated.timing(x, { toValue: 1, duration: 4200, easing: Easing.linear, useNativeDriver: NATIVE }).start(({ finished }) => finished && setRun(0));
+      Animated.timing(x, { toValue: 1, duration: 5200, easing: Easing.linear, useNativeDriver: NATIVE }).start(({ finished }) => finished && setRun(0));
     };
     return () => {
       L.walk = undefined;
@@ -185,7 +187,8 @@ function CatWalk() {
   }, [x]);
   if (!run) return null;
   const { width: w, height: h } = Dimensions.get('window');
-  const size = 78;
+  const size = 74;
+  const width = (SPRITES.walk.w * size) / SPRITES.walk.h;
   return (
     <Animated.View
       pointerEvents="none"
@@ -193,14 +196,13 @@ function CatWalk() {
         position: 'absolute',
         top: h - 215,
         left: 0,
-        opacity: x.interpolate({ inputRange: [0, 0.05, 0.92, 1], outputRange: [0, 1, 1, 0] }),
-        transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-size * 1.4, w + 10] }) }],
+        opacity: x.interpolate({ inputRange: [0, 0.04, 0.94, 1], outputRange: [0, 1, 1, 0] }),
+        transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-width, w + 10] }) }],
       }}
     >
-      {/* a trotting cat: bobs with each stride */}
-      <Animated.View style={{ transform: [{ translateY: x.interpolate({ inputRange: Array.from({ length: 17 }, (_, i) => i / 16), outputRange: Array.from({ length: 17 }, (_, i) => (i % 2 ? -5 : 0)) }) }] }}>
-        <Sprite name="trot" height={size} />
-      </Animated.View>
+      {/* a soft shadow under its feet */}
+      <View style={{ position: 'absolute', left: width * 0.18, right: width * 0.12, bottom: -3, height: 8, borderRadius: 8, backgroundColor: 'rgba(60,40,30,0.13)' }} />
+      <Sprite name="walk" coat={me?.coat ?? 'ginger'} height={size} />
     </Animated.View>
   );
 }

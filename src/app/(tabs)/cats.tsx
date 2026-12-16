@@ -4,7 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { setSetting, upsertMember, type Member } from '@/db/repo';
 import { COATS } from '@/cats/catSvg';
 import { Appear, Button, Card, Field, Screen, SectionTitle, T } from '@/ui/components';
-import { AnimatedCat } from '@/ui/AnimatedCat';
+import { Mascot } from '@/ui/SpriteCat';
 import { CoatPicker } from '@/ui/CoatPicker';
 import { PawSlider, Segmented, Toggle } from '@/ui/controls';
 import { fx, sound } from '@/ui/feedback';
@@ -30,7 +30,7 @@ export default function Cats() {
       {members.map((m, k) => (
         <Appear key={m.id} index={k}>
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} onPress={() => setEditing({ ...m })}>
-            <AnimatedCat coat={m.coat} mood={m.id === me?.id ? 'happy' : 'neutral'} size={72} />
+            <Mascot coat={m.coat} mood={m.id === me?.id ? 'happy' : 'neutral'} height={72} />
             <View style={{ flex: 1 }}>
               <T weight="bold" size={18}>
                 {m.name}

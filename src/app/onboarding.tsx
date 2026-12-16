@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { setSetting, upsertMember } from '@/db/repo';
 import { Button, Card, Chip, ChipRow, Field, Screen, T } from '@/ui/components';
-import { AnimatedCat } from '@/ui/AnimatedCat';
+import { Mascot } from '@/ui/SpriteCat';
 import { CoatPicker } from '@/ui/CoatPicker';
 import { fx } from '@/ui/feedback';
 import { toast } from '@/ui/overlay';
@@ -24,8 +24,8 @@ export default function Onboarding() {
     <Screen style={{ paddingTop: 56 }}>
       <View style={{ alignItems: 'center', gap: 6, marginBottom: 8 }}>
         <View style={{ flexDirection: 'row' }}>
-          <AnimatedCat coat={a.coat} mood="happy" size={92} />
-          <AnimatedCat coat={b.coat} mood="neutral" size={92} />
+          <Mascot coat={a.coat} mood="happy" height={92} noPet />
+          <Mascot coat={b.coat} mood="neutral" height={92} noPet />
         </View>
         <T weight="bold" size={26}>
           Welcome to Purrventory
