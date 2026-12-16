@@ -96,5 +96,19 @@ assert not left, f"stale references in {left}"
 missing = [o for o, _ in PATCHES if o not in applied]
 assert not missing, f"Expo's bundle changed shape; update PATCHES: {missing}"
 
+# Short paths for the cat sprites (k/<coat>/<name>.png): 414 files, and a publish call lists every path.
+js = [n for n in mapping.values() if n.endswith(".js")]
+src = {n: open(os.path.join(OUT, n), encoding="utf-8").read() for n in js}
+for old in [n for n in list(mapping.values()) if n.startswith("assets/assets/cats/")]:
+    coat, fname = old.split("/")[3], old.split("/")[4]
+    new = f"k/{coat}/{fname.split('.')[0]}.png"
+    os.makedirs(os.path.join(OUT, "k", coat), exist_ok=True)
+    os.replace(os.path.join(OUT, old), os.path.join(OUT, new))
+    for n in src:
+        src[n] = src[n].replace(old, new)
+    mapping = {k: (new if v == old else v) for k, v in mapping.items()}
+for n, t in src.items():
+    open(os.path.join(OUT, n), "w", encoding="utf-8").write(t)
+
 files = [{"as": n, "path": os.path.abspath(os.path.join(OUT, n))} for n in sorted(mapping.values())]
 print(json.dumps(files))
