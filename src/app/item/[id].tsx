@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Mascot } from '@/ui/SpriteCat';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -8,7 +9,6 @@ import { levelFill, levelLabel, type Level } from '@/domain/categories';
 import { formatSize } from '@/domain/amounts';
 import { addDays, describeAgo, describeDaysLeft, formatDate, moodFor, today } from '@/domain/expiry';
 import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, T } from '@/ui/components';
-import { AnimatedCat } from '@/ui/AnimatedCat';
 import { UseFlow } from '@/ui/UseFlow';
 import { fx } from '@/ui/feedback';
 import { celebrate, toast } from '@/ui/overlay';
@@ -47,7 +47,6 @@ export default function ItemScreen() {
 
   const t = today();
   const active = item.status === 'active';
-  const coat = me?.coat ?? 'ginger';
   const pathOf = (locId: string | null) => locs.find((l) => l.id === locId)?.path;
 
   return (
@@ -56,7 +55,7 @@ export default function ItemScreen() {
       <View style={{ height: 18 }} />
       <Peeker coat={coats[1]} right={30}>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.peach, borderColor: C.ink }}>
-        <AnimatedCat coat={coat} mood={active ? moodFor(item.freshness) : item.status === 'finished' ? 'happy' : 'sad'} size={96} />
+        <Mascot mood={active ? moodFor(item.freshness) : item.status === 'finished' ? 'happy' : 'sad'} height={96} />
         <View style={{ flex: 1, gap: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <ItemIcon name={item.name} category={item.category} size={40} />

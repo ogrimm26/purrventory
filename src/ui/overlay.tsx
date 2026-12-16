@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Sprite } from './SpriteCat';
 import { Animated, Dimensions, Easing, Modal, Platform, Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -22,6 +23,7 @@ interface ToastMsg {
   icon?: IconName;
 }
 type Listener = {
+  walk?: () => void;
   toast?: (t: ToastMsg) => void;
   celebrate?: () => void;
   sheet?: (item: StockView) => void;
@@ -37,6 +39,10 @@ export function toast(text: string, opts: { mood?: Mood; icon?: IconName } = {})
 export function celebrate() {
   L.celebrate?.();
 }
+/** The cat strolls across the bottom of the screen (after adding something). */
+export function catWalk() {
+  L.walk?.();
+}
 /** Long-press quick actions for an item. */
 export function openItemSheet(item: StockView) {
   L.sheet?.(item);
@@ -48,6 +54,7 @@ export function OverlayHost() {
   return (
     <>
       <Confetti />
+      <CatWalk />
       <Toast />
       <ItemSheet />
     </>
@@ -159,6 +166,39 @@ function Confetti() {
         </Animated.View>
       ))}
     </View>
+  );
+}
+
+/** A walk cycle crossing the screen just above the tab bar, then gone. */
+function CatWalk() {
+  const [run, setRun] = useState(0);
+  const [x] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    L.walk = () => {
+      setRun((r) => r + 1);
+      x.setValue(0);
+      Animated.timing(x, { toValue: 1, duration: 4200, easing: Easing.linear, useNativeDriver: NATIVE }).start(({ finished }) => finished && setRun(0));
+    };
+    return () => {
+      L.walk = undefined;
+    };
+  }, [x]);
+  if (!run) return null;
+  const { width: w, height: h } = Dimensions.get('window');
+  const size = 70;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        top: h - 215,
+        left: 0,
+        opacity: x.interpolate({ inputRange: [0, 0.05, 0.92, 1], outputRange: [0, 1, 1, 0] }),
+        transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-size * 1.4, w + 10] }) }],
+      }}
+    >
+      <Sprite name="walk" height={size} />
+    </Animated.View>
   );
 }
 

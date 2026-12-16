@@ -1,11 +1,11 @@
 import { useState } from 'react';
+import { Mascot } from '@/ui/SpriteCat';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { searchStock, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { describeAgo, formatDate, today } from '@/domain/expiry';
 import { Appear, Button, Card, Chip, ChipRow, Field, ItemIcon, Screen, StockRowCard, T } from '@/ui/components';
-import { AnimatedCat } from '@/ui/AnimatedCat';
 import { Peeker, useHouseholdCoats } from '@/ui/companions';
 import { openItemSheet } from '@/ui/overlay';
 import { useTheme } from '@/ui/settings';
@@ -42,7 +42,7 @@ export default function Search() {
 
       {!term ? (
         <View style={{ alignItems: 'center', paddingTop: 20, gap: 6 }}>
-          <AnimatedCat coat="grey" mood="neutral" size={110} />
+          <Mascot mood="neutral" height={110} />
           <T color={C.inkSoft} style={{ textAlign: 'center', maxWidth: 280 }}>
             Type anything. I’ll sniff out every shelf, drawer and fridge door.
           </T>
@@ -52,7 +52,7 @@ export default function Search() {
       {term && active.length === 0 ? (
         <Appear>
           <Card style={{ alignItems: 'center', gap: 8, backgroundColor: C.mint }}>
-            <AnimatedCat coat="grey" mood="happy" size={92} />
+            <Mascot mood="happy" height={92} />
             <T weight="bold" size={17} style={{ textAlign: 'center' }}>
               No “{term}” in the house. Safe to buy!
             </T>
@@ -64,7 +64,7 @@ export default function Search() {
       {active.length > 0 ? (
         <Appear>
           <Card style={{ backgroundColor: C.butter, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <AnimatedCat coat="calico" mood="smug" size={60} />
+            <Mascot mood="smug" height={64} noPet />
             <T weight="bold" style={{ flex: 1 }}>
               We already have {active.length === 1 ? 'one' : active.length}! Maybe don’t buy more.
             </T>

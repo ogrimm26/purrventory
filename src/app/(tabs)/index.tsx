@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Easing, Platform, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { listActive, type StockView } from '@/db/repo';
@@ -7,7 +8,6 @@ import { moodFor, worst } from '@/domain/expiry';
 import { isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
 import { Card, Chip, ChipRow, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
-import { AnimatedCat } from '@/ui/AnimatedCat';
 import { openItemSheet } from '@/ui/overlay';
 import type { IconName } from '@/ui/icons';
 import { CatFab } from '@/ui/animatedIcons';
@@ -88,10 +88,9 @@ export default function Home() {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Screen>
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.peach, borderColor: C.ink }}>
-          <AnimatedCat
-            coat={coat}
+          <Mascot
             mood={mood}
-            size={112}
+            height={112}
             onPet={() => {
               setPetLine(PET_LINES[Math.floor(Math.random() * PET_LINES.length)]);
               setTimeout(() => setPetLine(null), 2400);

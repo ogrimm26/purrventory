@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Mascot } from './SpriteCat';
 import { Animated, Easing, Platform, Pressable, View, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { catSvg } from '@/cats/catSvg';
 import { pawSvg } from '@/cats/pawSvg';
 import { listMembers, type Member } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
-import { AnimatedCat } from './AnimatedCat';
 import { fx } from './feedback';
 import { useSettings, useTheme } from './settings';
 import { useMe } from './useMe';
@@ -53,11 +53,10 @@ export function Napper({ coat, children, side = 'right', size = 72, style, on: h
     <View style={[{ position: 'relative' }, on ? style : undefined]}>
       {children}
       {on ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: -size * 0.74, [side]: 8 }}>
-          <AnimatedCat
-            coat={coat}
-            mood={awake ? 'neutral' : 'sleepy'}
-            size={size}
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: -size * 0.72, [side]: 8 }}>
+          <Mascot
+            mood={awake ? 'happy' : 'sleepy'}
+            height={size * 0.78}
             onPet={() => {
               setAwake(true);
               if (timer.current) clearTimeout(timer.current);
