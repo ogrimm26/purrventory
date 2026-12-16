@@ -27,6 +27,8 @@ export interface StockRow {
   category: string;
   kind: Kind;
   level: Level;
+  /** Rough percentage left (5–100); null when not tracked or never set. */
+  pct: number | null;
   count: number | null;
   /** Pack size in grams or millilitres. */
   size_qty: number | null;
@@ -273,10 +275,10 @@ export async function addStock(db: SQLiteDatabase, x: StockInput, memberId: stri
   const id = randomUUID();
   const ts = nowTs();
   await db.runAsync(
-    `INSERT INTO stock (id, name, category, kind, level, count, size_qty, size_unit, bought_on, expires_on, opened_on, open_life_days,
+    `INSERT INTO stock (id, name, category, kind, level, pct, count, size_qty, size_unit, bought_on, expires_on, opened_on, open_life_days,
        location_id, note, barcode, added_by, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
-    id, x.name.trim(), x.category, x.kind, x.level, x.count, x.size_qty, x.size_unit, x.bought_on, x.expires_on, x.opened_on,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+    id, x.name.trim(), x.category, x.kind, x.level, x.pct ?? null, x.count, x.size_qty, x.size_unit, x.bought_on, x.expires_on, x.opened_on,
     x.open_life_days, x.location_id, x.note, memberId, ts, ts,
   );
   await logEvent(db, id, memberId, x.kind === 'prepped' ? 'made' : 'added');
@@ -286,9 +288,9 @@ export async function addStock(db: SQLiteDatabase, x: StockInput, memberId: stri
 
 export async function editStock(db: SQLiteDatabase, id: string, x: StockInput, memberId: string | null) {
   await db.runAsync(
-    `UPDATE stock SET name = ?, category = ?, kind = ?, level = ?, count = ?, size_qty = ?, size_unit = ?, bought_on = ?, expires_on = ?,
+    `UPDATE stock SET name = ?, category = ?, kind = ?, level = ?, pct = ?, count = ?, size_qty = ?, size_unit = ?, bought_on = ?, expires_on = ?,
        opened_on = ?, open_life_days = ?, location_id = ?, note = ?, updated_at = ? WHERE id = ?`,
-    x.name.trim(), x.category, x.kind, x.level, x.count, x.size_qty, x.size_unit, x.bought_on, x.expires_on, x.opened_on,
+    x.name.trim(), x.category, x.kind, x.level, x.pct ?? null, x.count, x.size_qty, x.size_unit, x.bought_on, x.expires_on, x.opened_on,
     x.open_life_days, x.location_id, x.note, nowTs(), id,
   );
   await logEvent(db, id, memberId, 'edited');
@@ -297,7 +299,7 @@ export async function editStock(db: SQLiteDatabase, id: string, x: StockInput, m
 
 export type Action =
   /** Used some; `locationId` is where it was put back afterwards. */
-  | { type: 'used'; level?: Level; locationId?: string }
+  | { type: 'used'; level?: Level; pct?: number | null; locationId?: string }
   | { type: 'opened' }
   | { type: 'moved'; locationId: string }
   | { type: 'finished' }
@@ -312,11 +314,13 @@ export async function act(db: SQLiteDatabase, id: string, a: Action, memberId: s
     case 'used':
       await db.runAsync(
         `UPDATE stock SET last_used_on = ?, last_used_by = ?, level = COALESCE(?, level),
+           pct = CASE WHEN ? = 'na' THEN NULL ELSE COALESCE(?, pct) END,
            location_id = COALESCE(?, location_id),
            opened_on = COALESCE(opened_on, CASE WHEN kind = 'bought' THEN ? END), updated_at = ? WHERE id = ?`,
-        t, memberId, a.level ?? null, a.locationId ?? null, t, ts, id,
+        t, memberId, a.level ?? null, a.level ?? null, a.pct ?? null, a.locationId ?? null, t, ts, id,
       );
-      await logEvent(db, id, memberId, 'used', a.level);
+      // detail: the level, plus the percentage when known ("half:60")
+      await logEvent(db, id, memberId, 'used', a.level ? (a.pct != null ? `${a.level}:${a.pct}` : a.level) : undefined);
       if (a.locationId) await logEvent(db, id, memberId, 'put_back', a.locationId);
       break;
     case 'opened':

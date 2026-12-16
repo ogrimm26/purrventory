@@ -164,3 +164,67 @@ def _soften(orig,hard,cls,a,scale):
 # fur windows for sprites where a prop shares the fur's colours (sheet sprite index → fractions)
 WINDOWS={70:(8/101,14/74,78/101,38/74), 71:(0,0,80/97,74/97)}
 PALE_BELOW={71:0.5}
+
+
+# ---- definition: an ink line and a light rim around every cat ------------------------------------------
+# The drawings' own edges are soft and close in colour to the fur (orange on a peach card disappears), so
+# each cat gets a crisp ink outline in a deep shade of its coat and, outside that, a thin cream rim. The ink
+# defines the shape on light backgrounds; the rim keeps dark coats readable on dark ones (night mode).
+INK = {
+    'ginger': '#9a3f0c', 'grey': '#3a3e52', 'midnight': '#09090d', 'tuxedo': '#09090d', 'calico': '#6e4a35',
+    'siamese': '#4a3427', 'cream': '#8c6236', 'lilac': '#54417f', 'peach': '#a24c34',
+}
+RIM = '#fffaf1'
+
+
+def define(rgba, coat, scale=3.0, ink_w=1.45, rim_w=1.0, sharpen=0.55):
+    """Ink line `ink_w` and rim `rim_w` wide (sheet pixels; × `scale` here), plus a light unsharp mask.
+    Distances are measured on a 4× supersampled, smoothed silhouette, so the lines come out round and
+    anti-aliased instead of stepped."""
+    a = rgba[..., 3].astype(np.float32) / 255
+    S = 4
+    a4 = cv2.resize(a, None, fx=S, fy=S, interpolation=cv2.INTER_CUBIC)
+    a4 = cv2.GaussianBlur(a4, (0, 0), 0.6 * S)
+    # the outline follows the body, not hairline details (whiskers stay plain, drawn over it)
+    k = int(round(2.2 * scale * S)) | 1
+    body4 = cv2.morphologyEx((a4 > 0.5).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))) > 0
+    d_out4 = cv2.distanceTransform((~body4).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) / S
+    d_in4 = cv2.distanceTransform(body4.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) / S
+    wi, wr = ink_w * scale, rim_w * scale
+    # coverage per supersample, then averaged down: smooth edges
+    ink4 = ((d_out4 > 0) & (d_out4 <= wi)).astype(np.float32)
+    rim4 = ((d_out4 > 0) & (d_out4 <= wi + wr)).astype(np.float32)
+    # the drawing's outermost pixels are pale (white paper bleeding into its anti-aliasing): the ink covers them
+    edge4 = (body4 & (d_in4 <= 0.75 * scale)).astype(np.float32) + 0.45 * (body4 & (d_in4 > 0.75 * scale) & (d_in4 <= 1.15 * scale)).astype(np.float32)
+    body4f = body4.astype(np.float32)
+    down = lambda m: cv2.resize(m, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA)
+    ink_a, rim_a, edge, body_f = down(ink4), down(rim4) * 0.9, down(edge4), down(body4f)
+    hexc = lambda h: np.array([int(h[i:i + 2], 16) for i in (5, 3, 1)], np.float32)  # BGR
+    ink, rim = hexc(INK.get(coat, '#3a2a20')), hexc(RIM)
+    col = rgba[..., :3].astype(np.float32)
+    if sharpen:
+        blur = cv2.GaussianBlur(col, (0, 0), 0.45 * scale)
+        col = np.clip(col + sharpen * (col - blur), 0, 255)
+    # the drawing, its edge band darkened towards the ink
+    # edge is a fraction of the whole pixel; within the body's share of it, it's edge/body
+    e = np.clip(edge / np.maximum(body_f, 1e-3), 0, 1)[..., None]
+    col = ink * e + col * (1 - e)
+    # under it: the ink band, and the rim band beyond it (coverages of disjoint rings, so they add)
+    rim_only = np.clip(rim_a - 0.9 * ink_a, 0, 1)  # rim_a already carries the rim's 0.9 opacity
+    out_a = np.clip(ink_a + rim_only, 0, 1)
+    out_c = (ink * ink_a[..., None] + rim * rim_only[..., None]) / np.maximum(out_a, 1e-4)[..., None]
+    # the drawing's own alpha, filled solid inside the (smoothed) body so no background shows at the seam
+    # the drawing shows inside the smoothed body; outside it only hairline details (whiskers) — its own soft,
+    # light-tinged fringe would otherwise show as a broken pale line inside the ink
+    m = (a > 0.25).astype(np.uint8)
+    kk = int(round(2.2 * scale)) | 1
+    thin = (m > 0) & ~(cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kk, kk))) > 0)
+    hair = a * thin
+    A = np.maximum(body_f, hair)[..., None]
+    # body, ink and rim cover disjoint parts of each pixel, so their coverages add (an "over" would leave a
+    # see-through seam along the edge)
+    o = np.minimum(out_a[..., None], 1 - np.minimum(body_f[..., None], 1))
+    o = np.maximum(o, out_a[..., None] * (1 - A))
+    fa = np.clip(A + o, 0, 1)
+    fc = (col * A + out_c * o) / np.maximum(A + o, 1e-4)
+    return np.dstack([np.clip(fc, 0, 255), np.clip(fa[..., 0] * 255, 0, 255)]).astype(np.uint8)

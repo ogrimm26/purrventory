@@ -23,7 +23,7 @@ import numpy as np
 from scipy.spatial import Delaunay
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cat_coats import COATS, PALE_BELOW, WINDOWS, recolour  # noqa: E402
+from cat_coats import COATS, PALE_BELOW, WINDOWS, define, recolour  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UP = os.path.join(ROOT, 'art/up')
@@ -52,7 +52,7 @@ RIGS = {
             'tail5': ('tail4', (240, 148)),
         },
         tail=[(190, 300), (190, 288), (192, 248), (192, 208), (194, 168), (214, 146), (240, 148), (252, 170)],
-        tail_region=lambda X, Y: (X >= 171) & ~((Y > 282) & (X < 196)),
+        tail_region=lambda X, Y: (X >= 171) & (Y > 118) & ~((Y > 282) & (X < 196)),
         ear_poly=[(122, 90), (122, -20), (230, -20), (230, 106), (184, 104)],
         flower=(51, 40, 34),
         scarf_end=lambda X, Y: (Y >= 196) & (X < 92),
@@ -141,6 +141,8 @@ RIGS['walk'] = dict(
 
 GRID = 7      # mesh spacing, px
 BLUR = 4.0    # joint softness, px
+# rigid parts get crisp edges, so ears, flowers and faces turn as solid pieces instead of bending
+BONE_BLUR = {'ear': 1.2, 'flower': 1.2, 'head': 2.0, 'neck': 3.0, 'scarf': 2.5, 'legBN': 6.0, 'legBF': 6.0, 'legFN': 6.0, 'legFF': 6.0, 'paw': 5.0}
 BLUR_BODY = 22.0  # chest/body blend (breathing)
 
 
@@ -299,7 +301,9 @@ def build(name, cfg):
     tr = tail_regions(cfg, al, X, Y, B, lab, bones, H, W) if 'tail' in cfg else np.zeros_like(al)
 
     # weights: blurred one-hot maps (body/chest blurred more), normalised over the drawing
-    dil = cv2.dilate(al.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    # the mesh covers the drawing plus its ink line and rim (define()), with a little room to spare
+    a_def = define(a, 'ginger', 3)
+    dil = cv2.dilate((a_def[..., 3] > 6).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))) > 0
     # fill labels into the dilated margin from the nearest labelled pixel
     known = lab >= 0
     _, idx = cv2.distanceTransformWithLabels((~known).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
@@ -311,14 +315,22 @@ def build(name, cfg):
     Wm = np.zeros((len(bones), H, W), np.float32)
     for k, b in enumerate(bones):
         one = (full == k).astype(np.float32)
-        s = BLUR_BODY if b in ('body', 'chest') else (BLUR * 2.5 if name == 'sleep' and b in ('head', 'paw') else BLUR)
+        s = BLUR_BODY if b in ('body', 'chest') else (BLUR * 2.5 if name == 'sleep' and b in ('head', 'paw') else BONE_BLUR.get(b, BLUR))
         Wm[k] = cv2.GaussianBlur(one, (0, 0), s)
     # keep tail weights from bleeding into the body and vice versa: tail bones only inside the tail's
     # own (dilated) region, others only outside its core
-    tail_zone = cv2.dilate(tr.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    # (the zone follows the margin labels too, so the tail's ink line and rim stay with the tail)
+    tail_ids = [k for k, b in enumerate(bones) if b.startswith('tail')]
+    tail_zone = cv2.dilate((tr.astype(bool) | np.isin(full, tail_ids)).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     for k, b in enumerate(bones):
         if b.startswith('tail'):
             Wm[k][~tail_zone] = 0
+    # nowhere may a point be left without a bone (it would collapse to the origin and drag its triangles):
+    # where the blurred maps vanish (e.g. the tail's outer margin), the point follows its own region's bone
+    tot = Wm.sum(0)
+    empty = tot < 1e-3
+    for k in range(len(bones)):
+        Wm[k][empty] = (full[empty] == k).astype(np.float32)
     Wm /= np.maximum(Wm.sum(0), 1e-6)
 
     # mesh: grid points inside the dilated drawing, plus its outline
@@ -351,6 +363,24 @@ def build(name, cfg):
         P, tri, wv, under = split_parts(P, tri, wv, full, [B[b] for b in cfg['split']], [B[b] for b in cfg.get('behind', [])], H, W)
     else:
         under = np.zeros((0, 3), int)
+    # drop triangles in the transparent margin that bridge parts far apart in the skeleton (ear ↔ tail, chest ↔
+    # tail tip): they stretch when those parts move and smear the edges they touch
+    parent = [bones.index(cfg['bones'][b][0]) if cfg['bones'][b][0] else -1 for b in bones]
+    split = {bones.index(b) for b in cfg.get('split', [])}
+    def near(a, b):
+        sib = parent[a] >= 0 and parent[a] == parent[b] and not (a in split and b in split)
+        return a == b or parent[a] == b or parent[b] == a or sib
+    dom = wv.argmax(1)
+    cen = P[tri].mean(1)
+    alpha_c = a_def[np.clip(cen[:, 1].round().astype(int), 0, H - 1), np.clip(cen[:, 0].round().astype(int), 0, W - 1), 3]
+    keep = np.ones(len(tri), bool)
+    for ti, (i0, i1, i2) in enumerate(tri):
+        d0, d1, d2 = dom[i0], dom[i1], dom[i2]
+        if not (near(d0, d1) and near(d1, d2) and near(d0, d2)) and alpha_c[ti] < 40:
+            keep[ti] = False
+    tri = tri[keep]
+    if len(under):
+        under = under[np.isin(under, np.unique(tri)).all(1)] if False else under
     top3 = np.argsort(-wv, 1)[:, :3]
     w3 = np.take_along_axis(wv, top3, 1)
     w3 /= np.maximum(w3.sum(1, keepdims=True), 1e-6)
@@ -385,7 +415,7 @@ def build(name, cfg):
     lids = {}
     i = cfg['sprite']
     for coat in COATS:
-        t = recolour(a, coat, WINDOWS.get(i), 3, PALE_BELOW.get(i), PAD)
+        t = define(recolour(a, coat, WINDOWS.get(i), 3, PALE_BELOW.get(i), PAD), coat, 3)
         os.makedirs(os.path.join(TEX, coat), exist_ok=True)
         cv2.imwrite(os.path.join(TEX, coat, f'rig_{name}.png'), t)
         lid_path = os.path.join(TEX, coat, f'rig_{name}_lid.png')

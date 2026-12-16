@@ -215,15 +215,15 @@ export function stepCat(s: CatState, dt: number, temper: Temper): void {
     }
   }
   if (iEar >= 0) {
-    p.rot[iEar] = 0.2 * ear + 0.02 * Math.sin((2 * Math.PI * t) / 4.4);
-    p.sx[iEar] = 1 - 0.28 * Math.max(0, ear);
+    // a solid turn about the ear's base, no squashing (that read as warping)
+    p.rot[iEar] = 0.11 * ear + 0.012 * Math.sin((2 * Math.PI * t) / 4.4);
   }
 
   // flower and scarf end: springs pushed by the head's and neck's motion
   const headV = (head - s.lastHead) / Math.max(d, 1e-3);
   s.lastHead = head;
-  [s.flower, s.flowerV] = spring(s.flower, s.flowerV, -headV * 0.09, 3.2, 0.24, d);
-  if (iFlower >= 0) p.rot[iFlower] = s.flower;
+  [s.flower, s.flowerV] = spring(s.flower, s.flowerV, -headV * 0.05, 3.2, 0.3, d);
+  if (iFlower >= 0) p.rot[iFlower] = Math.max(-0.05, Math.min(0.05, s.flower));
   if (iScarf >= 0) {
     const neckNow = (iNeck >= 0 ? p.rot[iNeck] : 0) + p.rot[iBody];
     const neckV = (neckNow - s.lastNeck) / Math.max(d, 1e-3);
@@ -301,7 +301,7 @@ export function stepCat(s: CatState, dt: number, temper: Temper): void {
 
 /** Walk gait: strides a second, leg swing (radians each way), stance share of the cycle, leg length (px). */
 const STRIDES = 2.7;
-const SWING = 0.45;
+const SWING = 0.38;
 const STANCE = 0.56;
 const LEG = 46;
 /** Ground speed of the walk, texture px per second (move the walking cat at this × its scale). */
@@ -361,13 +361,13 @@ export function stepWalk(s: CatState, dt: number): void {
   p.rot[iHead] = head;
   p.ty[iHead] = 1.4 * Math.sin(TAU * 2 * ph - 1.1);
   if (iNeck >= 0) p.rot[iNeck] = 0.3 * head;
-  if (iEar >= 0) p.rot[iEar] = 0.04 * Math.sin(TAU * 2 * ph - 1.6);
+  if (iEar >= 0) p.rot[iEar] = 0.02 * Math.sin(TAU * 2 * ph - 1.6);
 
   // springs: flower and scarf end
   const headV = (head - s.lastHead) / Math.max(d, 1e-3);
   s.lastHead = head;
-  [s.flower, s.flowerV] = spring(s.flower, s.flowerV, -headV * 0.12 - 0.02, 3.2, 0.22, d);
-  if (iFlower >= 0) p.rot[iFlower] = s.flower;
+  [s.flower, s.flowerV] = spring(s.flower, s.flowerV, -headV * 0.05 - 0.01, 3.2, 0.3, d);
+  if (iFlower >= 0) p.rot[iFlower] = Math.max(-0.05, Math.min(0.05, s.flower));
   const bodyV = (p.ty[iBody] - s.lastNeck) / Math.max(d, 1e-3);
   s.lastNeck = p.ty[iBody];
   [s.scarf, s.scarfV] = spring(s.scarf, s.scarfV, -0.06 - bodyV * 0.004, 2.2, 0.2, d); // trails back as it walks

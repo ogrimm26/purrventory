@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatSize, parseSize, sizeChipsFor } from '../src/domain/amounts.ts';
-import { isLow, levelFill, levelLabel } from '../src/domain/categories.ts';
+import { amountFill, amountLabel, isLow, levelFill, levelFromPct, levelLabel, pctFromLevel } from '../src/domain/categories.ts';
 
 test('formatSize picks the natural unit', () => {
   assert.equal(formatSize(250, 'g'), '250 g');
@@ -46,4 +46,21 @@ test('N/A level is not "running low" and has no fill bar', () => {
   assert.equal(levelFill('na'), null);
   assert.equal(levelLabel('na'), 'Not tracked');
   assert.equal(levelLabel('out'), 'Almost gone');
+});
+
+test('amount left as a rough percentage maps to levels and labels', () => {
+  assert.equal(levelFromPct(100), 'full');
+  assert.equal(levelFromPct(70), 'full');
+  assert.equal(levelFromPct(65), 'half');
+  assert.equal(levelFromPct(35), 'half');
+  assert.equal(levelFromPct(30), 'low');
+  assert.equal(levelFromPct(10), 'out');
+  assert.equal(amountLabel('half', 60), '~60% left');
+  assert.equal(amountLabel('full', 100), 'Full');
+  assert.equal(amountLabel('low', null), 'Low');
+  assert.equal(amountLabel('na', 40), 'Not tracked');
+  assert.equal(amountFill('half', 60), 0.6);
+  assert.equal(amountFill('na', 60), null);
+  assert.equal(pctFromLevel('half'), 50);
+  for (const l of ['full', 'half', 'low', 'out'] as const) assert.equal(levelFromPct(pctFromLevel(l)!), l);
 });

@@ -16,9 +16,9 @@ import {
   type StockView,
 } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
-import { CATEGORIES, categoryById, levelLabel, type Level } from '@/domain/categories';
+import { amountLabel, CATEGORIES, categoryById, pctFromLevel, type Level } from '@/domain/categories';
 import type { SizeUnit } from '@/domain/amounts';
-import { LevelPicker, SizePicker } from '@/ui/AmountPicker';
+import { AmountPicker, SizePicker } from '@/ui/AmountPicker';
 import { addDays, addMonths, describeDaysLeft, diffDays, effectiveExpiry, formatDate, freshnessOf, moodFor, parseUserDate, today, type Kind } from '@/domain/expiry';
 import { describeLife, LIFE_STOPS, nearestStop, PRESETS, type Preset } from '@/domain/presets';
 import { Appear, Button, Card, CatFace, Chip, ChipRow, Field, ItemIcon, Screen, Squish, T } from '@/ui/components';
@@ -36,6 +36,7 @@ interface Form {
   category: string;
   locationId: string | null; // null = default for the category
   level: Level;
+  pct: number | null;
   count: number | null;
   sizeQty: number | null;
   sizeUnit: SizeUnit | null;
@@ -53,6 +54,7 @@ const blank = (name = ''): Form => ({
   category: 'other',
   locationId: null,
   level: 'full',
+  pct: 100,
   count: null,
   sizeQty: null,
   sizeUnit: null,
@@ -92,6 +94,7 @@ export default function AddScreen() {
         category: s.category,
         locationId: s.location_id,
         level: s.level,
+        pct: s.pct ?? pctFromLevel(s.level),
         count: s.count,
         sizeQty: s.size_qty,
         sizeUnit: s.size_unit,
@@ -158,6 +161,7 @@ export default function AddScreen() {
       category: f.category,
       kind: f.kind,
       level: f.level,
+      pct: f.level === 'na' ? null : f.pct,
       count: f.count,
       size_qty: f.sizeQty,
       size_unit: f.sizeUnit,
@@ -272,7 +276,7 @@ export default function AddScreen() {
               <T weight="bold">Psst, you already have {dupes.length === 1 ? 'one' : dupes.length}:</T>
               {dupes.map((d) => (
                 <T key={d.id} size={14} onPress={() => router.push(`/item/${d.id}`)}>
-                  {d.location_path ?? 'somewhere'} · {levelLabel(d.level).toLowerCase()} · {describeDaysLeft(d.days_left)}
+                  {d.location_path ?? 'somewhere'} · {amountLabel(d.level, d.pct).toLowerCase()} · {describeDaysLeft(d.days_left)}
                 </T>
               ))}
             </View>
@@ -297,7 +301,7 @@ export default function AddScreen() {
       <Label>How much is there?</Label>
       <Card style={{ gap: 14 }}>
         <SizePicker key={loaded ? 'loaded' : 'init'} category={f.category} qty={f.sizeQty} unit={f.sizeUnit} onChange={(sizeQty, sizeUnit) => set({ sizeQty, sizeUnit })} />
-        <LevelPicker value={f.level} onChange={(level) => set({ level })} />
+        <AmountPicker level={f.level} pct={f.pct} onChange={(level, pct) => set({ level, pct })} />
         <Stepper label="How many? (eggs, cans…)" value={f.count} onChange={(count) => set({ count })} />
       </Card>
 

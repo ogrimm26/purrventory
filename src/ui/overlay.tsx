@@ -202,16 +202,16 @@ function CatWalk() {
     L.walk = () => {
       const { width: w } = Dimensions.get('window');
       setRun((r) => r + 1);
-      x.setValue(-walkW);
-      const ms = ((w + walkW + 10) / (WALK_SPEED * walkK)) * 1000;
-      Animated.timing(x, { toValue: w + 10, duration: ms, easing: Easing.linear, useNativeDriver: NATIVE }).start(({ finished }) => finished && setRun(0));
+      x.setValue(-walkW * 1.2);
+      const ms = ((w + 2 * walkW) / (WALK_SPEED * walkK)) * 1000;
+      Animated.timing(x, { toValue: w + walkW, duration: ms, easing: Easing.linear, useNativeDriver: NATIVE }).start(({ finished }) => finished && setRun(0));
     };
     return () => {
       L.walk = undefined;
     };
   }, [x]);
   if (!run) return null;
-  const { width: w, height: h } = Dimensions.get('window');
+  const { height: h } = Dimensions.get('window');
   return (
     <Animated.View
       pointerEvents="none"
@@ -219,7 +219,6 @@ function CatWalk() {
         position: 'absolute',
         top: h - 205,
         left: 0,
-        opacity: x.interpolate({ inputRange: [-walkW, -walkW + 30, w - 20, w + 10], outputRange: [0, 1, 1, 0] }),
         transform: [{ translateX: x }],
       }}
     >

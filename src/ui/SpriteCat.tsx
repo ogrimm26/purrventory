@@ -167,8 +167,6 @@ const FIDGET: Partial<Record<Mood, SpriteName[]>> = {
   shocked: ['meow'],
   sad: ['box_out'],
 };
-/** Tapping it: one of these, then back. */
-const PETTED: SpriteName[] = ['meow', 'groom', 'stretch', 'swat'];
 /** Height of the tallest full-body pose (faces left out), so every pose keeps its true size. */
 const TALLEST = Math.max(...(Object.keys(SPRITES) as SpriteName[]).filter((n) => !n.startsWith('face_')).map(boxH));
 const FADE = 220;
@@ -187,12 +185,22 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
   const [rigOn, setRigOn] = useState<'rig' | 'rig_sleep' | null>(isRig(r0) ? r0 : null);
   const [mix] = useState(() => new Animated.Value(isRig(r0) ? 0 : 1)); // 0 = rig, 1 = sprite
   const busy = useRef(false);
-  const lastPet = useRef<SpriteName | null>(null);
+  const lastPet = useRef(0);
   const ended = useRef<(() => void) | null>(null);
+  // whole-body motion for hops and leaps (from the feet: scale and turn about the bottom centre)
+  const [mo] = useState(() => ({
+    x: new Animated.Value(0),
+    y: new Animated.Value(0),
+    sx: new Animated.Value(1),
+    sy: new Animated.Value(1),
+    rot: new Animated.Value(0),
+    spin: new Animated.Value(0),
+    op: new Animated.Value(1),
+  }));
 
   useEffect(() => {
     const rest = REST[mood];
-    warm(c, [...(isRig(rest) ? [] : [rest]), ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : []), ...PETTED]);
+    warm(c, [...(isRig(rest) ? [] : [rest]), ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : [])]);
   }, [c, mood]);
 
   const show = (p: Rest) =>
@@ -206,6 +214,66 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
       }
       Animated.timing(mix, { toValue: to, duration: FADE, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE }).start(() => done());
     });
+  const tw = (v: Animated.Value, to: number, ms: number, ease: (t: number) => number = Easing.inOut(Easing.quad)) =>
+    Animated.timing(v, { toValue: to, duration: ms, easing: ease, useNativeDriver: NATIVE });
+  const run = (a: Animated.CompositeAnimation) => new Promise<void>((r) => a.start(() => r()));
+  const squash = (sx: number, sy: number, ms: number) => Animated.parallel([tw(mo.sx, sx, ms, Easing.out(Easing.quad)), tw(mo.sy, sy, ms, Easing.out(Easing.quad))]);
+  const springBack = () =>
+    Animated.parallel([
+      Animated.spring(mo.sx, { toValue: 1, friction: 4, tension: 160, useNativeDriver: NATIVE }),
+      Animated.spring(mo.sy, { toValue: 1, friction: 4, tension: 160, useNativeDriver: NATIVE }),
+    ]);
+  /** A little hop; the pose changes at the top, where the eye forgives it. */
+  const hopTo = async (p: Rest, spin = false) => {
+    if (reduce) return show(p);
+    const h = height;
+    await run(squash(1.07, 0.9, 110));
+    await run(
+      Animated.parallel([tw(mo.y, -0.17 * h, 190, Easing.out(Easing.quad)), squash(0.95, 1.07, 190), ...(spin ? [tw(mo.spin, 0.5, 190, Easing.linear)] : [])]),
+    );
+    const swap = show(p);
+    await run(Animated.parallel([tw(mo.y, 0, 180, Easing.in(Easing.quad)), squash(1, 1, 180), ...(spin ? [tw(mo.spin, 1, 180, Easing.linear)] : [])]));
+    mo.spin.setValue(0);
+    await run(squash(1.08, 0.88, 80));
+    await run(springBack());
+    await swap;
+  };
+  /** Tapped: crouch, leap off to one side in an arc and out of sight, then leap back in from the other side and land. */
+  const leapAway = async () => {
+    if (reduce) return;
+    const h = height;
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const D = 2.2 * h;
+    fx.mrrp();
+    await run(squash(1.1, 0.84, 160));
+    await run(
+      Animated.parallel([
+        tw(mo.x, dir * D, 520, Easing.in(Easing.sin)),
+        Animated.sequence([tw(mo.y, -0.6 * h, 260, Easing.out(Easing.quad)), tw(mo.y, -0.1 * h, 260, Easing.in(Easing.quad))]),
+        tw(mo.rot, dir * 16, 520),
+        squash(0.9, 1.12, 200),
+        Animated.sequence([Animated.delay(300), tw(mo.op, 0, 220, Easing.in(Easing.quad))]),
+      ]),
+    );
+    // out of sight for a moment, then back from the other side
+    await new Promise((r) => setTimeout(r, 420));
+    mo.x.setValue(-dir * D);
+    mo.y.setValue(-0.45 * h);
+    mo.rot.setValue(dir * 14);
+    await run(
+      Animated.parallel([
+        tw(mo.x, 0, 560, Easing.out(Easing.sin)),
+        Animated.sequence([tw(mo.y, -0.65 * h, 200, Easing.out(Easing.quad)), tw(mo.y, 0, 360, Easing.in(Easing.quad))]),
+        tw(mo.rot, 0, 560),
+        tw(mo.op, 1, 220, Easing.out(Easing.quad)),
+        squash(1, 1, 300),
+      ]),
+    );
+    fx.pet('bonk');
+    await run(squash(1.12, 0.84, 90));
+    await run(springBack());
+  };
+
   /** Play a one-off animation to its end (or hold a single pose for `ms`). */
   const play = async (p: SpriteName, ms = 1700) => {
     const s = SPRITES[p];
@@ -248,8 +316,14 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
         await new Promise((r) => setTimeout(r, 22000 + Math.random() * 20000));
         if (!alive || busy.current) continue;
         busy.current = true;
-        await play(options[Math.floor(Math.random() * options.length)], 2200);
-        if (alive) await settle();
+        const pose = options[Math.floor(Math.random() * options.length)];
+        await hopTo(pose);
+        await play(pose, 2200);
+        if (alive) {
+          const back = REST[moodNow.current];
+          await hopTo(back);
+          await settle();
+        }
         busy.current = false;
       }
     })();
@@ -263,13 +337,15 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     if (noPet) return;
     onPet?.();
     if (busy.current) return;
-    const choices = PETTED.filter((p) => p !== lastPet.current);
-    const p = choices[Math.floor(Math.random() * choices.length)];
-    lastPet.current = p;
-    if (p === 'meow') fx.mrrp();
-    else fx.pet(p === 'swat' ? 'bonk' : p === 'stretch' ? 'lean' : 'purr');
     busy.current = true;
-    await play(p, 1600);
+    // alternate: a leap away and back, or a happy hop with a twirl
+    lastPet.current += 1;
+    if (lastPet.current % 3 === 0) {
+      fx.pet('purr');
+      await hopTo(REST[moodNow.current], true);
+    } else {
+      await leapAway();
+    }
     await settle();
     busy.current = false;
   };
@@ -278,7 +354,25 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
   const rigH = rigOn ? (height * boxH(RIG_OF[rigOn].box)) / TALLEST : 0;
   return (
     <Pressable onPress={pet} disabled={noPet} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? 'The cat' : 'Pet the cat'}>
-      <View style={{ height, minWidth: height, alignItems: 'center', justifyContent: 'flex-end' }}>
+      <Animated.View
+        style={{
+          height,
+          minWidth: height,
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          opacity: mo.op,
+          transformOrigin: '50% 100%',
+          transform: [
+            { perspective: 600 },
+            { translateX: mo.x },
+            { translateY: mo.y },
+            { rotate: mo.rot.interpolate({ inputRange: [-90, 90], outputRange: ['-90deg', '90deg'] }) },
+            { rotateY: mo.spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) },
+            { scaleX: mo.sx },
+            { scaleY: mo.sy },
+          ],
+        }}
+      >
         {rigOn ? (
           <Animated.View style={{ position: 'absolute', bottom: 0, opacity: mix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
             <RigCat
@@ -297,7 +391,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
             <Sprite name={shown} coat={c} height={spriteH} onEnd={() => ended.current?.()} />
           </Animated.View>
         ) : null}
-      </View>
+      </Animated.View>
     </Pressable>
   );
 }

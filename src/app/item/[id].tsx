@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { act, getStock, listEvents, listLocations, type EventView, type Location, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
-import { levelFill, levelLabel, type Level } from '@/domain/categories';
+import { amountFill, amountLabel, type Level } from '@/domain/categories';
 import { formatSize } from '@/domain/amounts';
 import { addDays, describeAgo, describeDaysLeft, formatDate, moodFor, today } from '@/domain/expiry';
 import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, T } from '@/ui/components';
@@ -17,6 +17,11 @@ import { useMe } from '@/ui/useMe';
 import type { IconName } from '@/ui/icons';
 import { Peeker, useHouseholdCoats } from '@/ui/companions';
 import { C } from '@/ui/theme';
+/** An event's "used" detail: "half:60" or an old "half". */
+const usedDetail = (d: string) => {
+  const [l, p] = d.split(':');
+  return amountLabel(l as Level, p ? Number(p) : null).toLowerCase();
+};
 
 const ACTION_TEXT: Record<string, string> = {
   added: 'added it',
@@ -87,11 +92,11 @@ export default function ItemScreen() {
           <Row
             icon="paw"
             k="Amount"
-            v={[formatSize(item.size_qty, item.size_unit), item.level === 'na' ? '' : levelLabel(item.level), item.count != null ? `${item.count} left` : ''].filter(Boolean).join(' · ') || 'Not tracked'}
+            v={[formatSize(item.size_qty, item.size_unit), item.level === 'na' ? '' : amountLabel(item.level, item.pct), item.count != null ? `${item.count} left` : ''].filter(Boolean).join(' · ') || 'Not tracked'}
           />
-          {levelFill(item.level) != null ? (
+          {amountFill(item.level, item.pct) != null ? (
             <View style={{ height: 10, borderRadius: 5, backgroundColor: C.line, overflow: 'hidden', marginLeft: 30 }}>
-              <View style={{ width: `${(levelFill(item.level) ?? 0) * 100}%`, height: 10, borderRadius: 5, backgroundColor: C.ok }} />
+              <View style={{ width: `${(amountFill(item.level, item.pct) ?? 0) * 100}%`, height: 10, borderRadius: 5, backgroundColor: C.ok }} />
             </View>
           ) : null}
         </View>
@@ -212,7 +217,7 @@ export default function ItemScreen() {
                 : e.action === 'moved'
                   ? `moved it to ${pathOf(e.detail) ?? 'a new spot'}`
                   : ACTION_TEXT[e.action] ?? e.action}
-              {e.action === 'used' && e.detail ? ` (now ${levelLabel(e.detail as Level).toLowerCase()})` : ''} · {describeAgo(today(new Date(e.at)), t)}
+              {e.action === 'used' && e.detail ? ` (now ${usedDetail(e.detail)})` : ''} · {describeAgo(today(new Date(e.at)), t)}
             </T>
           </View>
         </Appear>

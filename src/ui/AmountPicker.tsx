@@ -1,32 +1,52 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { LEVELS, type Level } from '@/domain/categories';
+import { levelFromPct, pctFromLevel, type Level } from '@/domain/categories';
 import { formatSize, parseSize, sizeChipsFor, type SizeUnit } from '@/domain/amounts';
 import { Chip, ChipRow, Field, T } from './components';
 import { PawSlider } from './controls';
 import { useTheme } from './settings';
 import { C } from './theme';
 
-const LEVEL_IDS = LEVELS.map((l) => l.id).reverse(); // slider left→right: almost gone … full
+const PCTS = Array.from({ length: 20 }, (_, i) => (i + 1) * 5); // 5 … 100
+const QUICK: [string, number][] = [
+  ['Full', 100],
+  ['¾', 75],
+  ['½', 50],
+  ['¼', 25],
+  ['Nearly out', 10],
+];
 
-/** How full: paw slider plus an "N/A" chip for things you don't track. */
-export function LevelPicker({ value, onChange }: { value: Level; onChange: (l: Level) => void }) {
+/**
+ * How much is left, roughly: a paw slider in 5 % steps with quick picks
+ * (full, ¾, ½, ¼, nearly out), plus "N/A" for things you don't track.
+ * Reports the percentage and the coarse level it falls in.
+ */
+export function AmountPicker({ level, pct, onChange }: { level: Level; pct: number | null; onChange: (level: Level, pct: number | null) => void }) {
   useTheme();
-  const na = value === 'na';
+  const na = level === 'na';
+  const value = pct ?? pctFromLevel(level) ?? 100;
+  const set = (p: number) => onChange(levelFromPct(p), p);
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <T weight="medium" size={14} color={C.inkSoft}>
-          How full?
+          How much is left?
         </T>
-        <Chip label="N/A" selected={na} color={C.lavender} onPress={() => onChange(na ? 'full' : 'na')} />
+        <Chip label="N/A" selected={na} color={C.lavender} onPress={() => (na ? set(100) : onChange('na', null))} />
       </View>
       {na ? (
         <T size={13} color={C.inkSoft}>
           Not tracking this one. It won’t show up as running low.
         </T>
       ) : (
-        <PawSlider stops={LEVEL_IDS} value={value} onChange={onChange} label={(v) => LEVELS.find((l) => l.id === v)?.label ?? v} color={C.ok} ends={['Almost gone', 'Full']} />
+        <>
+          <PawSlider stops={PCTS} value={value} onChange={set} label={(v) => (v >= 100 ? 'Full' : `about ${v}%`)} color={C.ok} ends={['Nearly out', 'Full']} />
+          <ChipRow>
+            {QUICK.map(([label, p]) => (
+              <Chip key={label} label={label} selected={value === p} onPress={() => set(p)} />
+            ))}
+          </ChipRow>
+        </>
       )}
     </View>
   );

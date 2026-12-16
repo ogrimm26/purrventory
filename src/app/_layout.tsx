@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { BackButton, QuickBar } from '@/ui/QuickBar';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
@@ -44,10 +45,11 @@ function Shell() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="add" options={{ title: 'Add to the stash', presentation: 'modal' }} />
-        <Stack.Screen name="item/[id]" options={{ title: '' }} />
-        <Stack.Screen name="place/[id]" options={{ title: '' }} />
+        <Stack.Screen name="item/[id]" options={{ title: '', headerLeft: () => <BackButton /> }} />
+        <Stack.Screen name="place/[id]" options={{ title: '', headerLeft: () => <BackButton /> }} />
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       </Stack>
+      <QuickBar />
       <OverlayHost />
     </View>
   );

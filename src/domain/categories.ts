@@ -57,3 +57,12 @@ export const levelLabel = (l: Level): string => (l === 'na' ? 'Not tracked' : (L
 export const levelFill = (l: Level): number | null => ({ full: 1, half: 0.5, low: 0.22, out: 0.06, na: null })[l];
 /** Counts towards "running low". */
 export const isLow = (l: Level) => l === 'low' || l === 'out';
+
+/** Rough percentage left (5–100) → the coarse level kept for lists and "running low". */
+export const levelFromPct = (p: number): Exclude<Level, 'na'> => (p >= 70 ? 'full' : p >= 35 ? 'half' : p >= 12 ? 'low' : 'out');
+/** A percentage for an old level-only entry. */
+export const pctFromLevel = (l: Level): number | null => ({ full: 100, half: 50, low: 25, out: 8, na: null })[l];
+/** "~60% left", or the level's name for entries without a percentage. */
+export const amountLabel = (l: Level, pct: number | null | undefined): string => (l === 'na' ? 'Not tracked' : pct != null ? (pct >= 100 ? 'Full' : `~${pct}% left`) : levelLabel(l));
+/** Fraction left for bars; null when not tracked. */
+export const amountFill = (l: Level, pct: number | null | undefined): number | null => (l === 'na' ? null : pct != null ? pct / 100 : levelFill(l));

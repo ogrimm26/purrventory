@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { act, type Location, type StockView } from '@/db/repo';
-import { STORAGE_INFO, type Level, type Storage } from '@/domain/categories';
-import { LevelPicker } from './AmountPicker';
+import { pctFromLevel, STORAGE_INFO, type Level, type Storage } from '@/domain/categories';
+import { AmountPicker } from './AmountPicker';
 import { Appear, Button, Card, Chip, ChipRow, Icon, T } from './components';
 import { fx } from './feedback';
 import { celebrate, toast } from './overlay';
@@ -20,6 +20,7 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
   const db = useSQLiteContext();
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [level, setLevel] = useState<Level>(item.level);
+  const [pct, setPct] = useState<number | null>(item.pct ?? pctFromLevel(item.level));
 
   if (step === 0) {
     return (
@@ -29,6 +30,7 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
         sfx="open"
         onPress={() => {
           setLevel(item.level);
+          setPct(item.pct ?? pctFromLevel(item.level));
           setStep(1);
         }}
       />
@@ -42,7 +44,14 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
           <T weight="bold" size={17}>
             How much is left now?
           </T>
-          <LevelPicker value={level} onChange={setLevel} />
+          <AmountPicker
+            level={level}
+            pct={pct}
+            onChange={(l, p) => {
+              setLevel(l);
+              setPct(p);
+            }}
+          />
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
             <Button small label="Next: where did it go?" icon="pin" sfx="select" onPress={() => setStep(2)} />
             <Button
@@ -69,7 +78,7 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
 
   const current = locs.find((l) => l.id === item.location_id);
   const commit = async (locationId: string) => {
-    await act(db, item.id, { type: 'used', level, locationId }, who);
+    await act(db, item.id, { type: 'used', level, pct, locationId }, who);
     const where = locs.find((l) => l.id === locationId)?.path ?? 'its spot';
     fx.saved();
     toast(`Noted! Back in ${where}.`, { mood: 'happy' });

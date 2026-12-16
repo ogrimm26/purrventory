@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cat_coats import COATS, PALE_BELOW, WINDOWS, recolour  # noqa: E402
+from cat_coats import COATS, PALE_BELOW, WINDOWS, define, recolour  # noqa: E402
 
 try:
     import imagequant
@@ -97,7 +97,7 @@ def main():
         key = (i, coat)
         if key not in up:
             src = cv2.imread(os.path.join(UP, f'{i:02d}.png'), cv2.IMREAD_UNCHANGED)
-            up[key] = recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i), UPPAD)
+            up[key] = define(recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i), UPPAD), coat, K)
         return up[key]
 
     meta = {}

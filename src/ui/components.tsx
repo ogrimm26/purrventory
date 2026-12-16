@@ -22,7 +22,7 @@ import {
 import { SvgXml } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import type { Mood } from '@/cats/catSvg';
-import { categoryById } from '@/domain/categories';
+import { amountLabel, categoryById } from '@/domain/categories';
 import { describeDaysLeft } from '@/domain/expiry';
 import type { StockView } from '@/db/repo';
 import { C, F, R, freshStyle } from './theme';
@@ -348,7 +348,7 @@ export function Appear({ children, index = 0, style }: { children: ReactNode; in
 export function StockRowCard({ item, index = 0, onLongPress }: { item: StockView; index?: number; onLongPress?: (item: StockView) => void }) {
   useTheme();
   const router = useRouter();
-  const level = item.level === 'full' || item.level === 'na' ? null : item.level === 'out' ? 'almost gone' : item.level;
+  const level = item.level === 'na' || (item.level === 'full' && (item.pct ?? 100) >= 100) ? null : amountLabel(item.level, item.pct).toLowerCase();
   const size = formatSize(item.size_qty, item.size_unit);
   const swiped = useSwipeGuard();
   return (

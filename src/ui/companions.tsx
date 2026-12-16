@@ -44,43 +44,33 @@ export function useCompanions(): boolean {
 export function Napper({ coat, children, side = 'right', size = 72, style, on: here = true }: { coat: string; children: ReactNode; side?: 'left' | 'right'; size?: number; style?: ViewStyle; on?: boolean }) {
   useTheme();
   const on = useCompanions() && here;
-  const [awake, setAwake] = useState<'yawn' | 'stretch' | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  // a sleeping cat about `size` wide; waking poses keep the same scale
+  // disturbed, it slinks down behind the card, then creeps back up a while later and settles again
+  const [sink] = useState(() => new Animated.Value(0));
+  const away = useRef(false);
   const k = (size * 0.8) / boxH('sleep');
-  const h = boxH(awake ?? 'sleep') * k;
+  const h = boxH('sleep') * k;
+  const win = h + 8; // the window it sits in ends at the card's top edge, so it can slip out of sight
+  const disturb = async () => {
+    if (away.current) return;
+    away.current = true;
+    fx.pet('purr');
+    await run(ease(sink, 1, 650, Easing.in(Easing.cubic)));
+    await sleep(rand(4000, 8000));
+    await run(ease(sink, 0.55, 1300, Easing.out(Easing.quad))); // ears first…
+    await sleep(700);
+    await run(ease(sink, 0, 900, Easing.inOut(Easing.cubic))); // …then back on top, asleep again
+    away.current = false;
+  };
   return (
     <View style={[{ position: 'relative' }, on ? style : undefined]}>
       {children}
       {on ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: -h + 6, [side]: 8 }}>
-          <Pressable
-            accessibilityLabel="Sleeping cat"
-            onPress={() => {
-              if (awake) return;
-              fx.pet('purr');
-              setAwake('yawn');
-              if (timer.current) clearTimeout(timer.current);
-              timer.current = setTimeout(() => {
-                setAwake('stretch');
-                timer.current = setTimeout(() => setAwake(null), 1500);
-              }, 1300);
-            }}
-          >
-            {awake ? (
-              <Sprite name={awake} coat={coat} height={h} flip={side === 'left'} />
-            ) : (
-              <View style={{ transform: side === 'left' ? [{ scaleX: -1 }] : undefined }}>
-                <RigCat rig="sleep" coat={coat} height={h} temper="sleepy" seed={coat.length * 13 + 5} fallback={<Sprite name="sleep" coat={coat} height={h} playing={false} />} />
-              </View>
-            )}
-          </Pressable>
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: -win + 6, [side]: 8, height: win, overflow: 'hidden', justifyContent: 'flex-end' }}>
+          <Animated.View style={{ transform: [{ translateY: sink.interpolate({ inputRange: [0, 1], outputRange: [0, win + 4] }) }, ...(side === 'left' ? [{ scaleX: -1 }] : [])] }}>
+            <Pressable accessibilityLabel="Sleeping cat" onPress={disturb}>
+              <RigCat rig="sleep" coat={coat} height={h} temper="sleepy" seed={coat.length * 13 + 5} fallback={<Sprite name="sleep" coat={coat} height={h} playing={false} />} />
+            </Pressable>
+          </Animated.View>
         </View>
       ) : null}
     </View>
@@ -140,7 +130,11 @@ export function Peeker({ coat, children, every = [9000, 18000], right = 22 }: { 
                 setTimeout(() => setBlink(false), 700);
               }}
             >
-              <CatHead coat={coat} size={size} face={blink ? 'face_happy' : 'face_curious'} />
+              <View style={{ height: size * 0.62 + 2, width: size, overflow: 'hidden' }}>
+                <View style={{ position: 'absolute', top: 2, left: -size * 0.18 }}>
+                  <RigCat rig="sit" coat={coat} height={size * 2.0} temper={blink ? 'content' : 'alert'} seed={coat.length * 3 + 11} fallback={<CatHead coat={coat} size={size} face="face_curious" />} />
+                </View>
+              </View>
             </Pressable>
           </Animated.View>
         </View>

@@ -99,6 +99,11 @@ const MIGRATIONS: string[] = [
   CREATE INDEX stock_name ON stock(name COLLATE NOCASE);
   PRAGMA foreign_keys = ON;
   `,
+  /* v3: amount left as a rough percentage (5–100); level stays as its coarse band. */
+  `
+  ALTER TABLE stock ADD COLUMN pct INTEGER;
+  UPDATE stock SET pct = CASE level WHEN 'full' THEN 100 WHEN 'half' THEN 50 WHEN 'low' THEN 25 WHEN 'out' THEN 8 END;
+  `,
 ];
 
 type Seed = { name: string; storage: 'fridge' | 'freezer' | 'shelf' | 'counter'; children?: string[] };
