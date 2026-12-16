@@ -273,67 +273,74 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     setLeapF(4);
     await run(
       Animated.parallel([
-        tw(leapMix, 1, 110),
-        squash(1.05, 0.92, 200),
-        ...(dir < 0 ? [tw(mo.spin, 0.5, 240, Easing.inOut(Easing.cubic))] : []),
+        tw(leapMix, 1, 90),
+        tw(mo.sx, 1.06, 220, Easing.out(Easing.cubic)),
+        tw(mo.sy, 0.9, 220, Easing.out(Easing.cubic)),
+        ...(dir < 0 ? [tw(mo.spin, 0.5, 220, Easing.inOut(Easing.cubic))] : []),
       ]),
     );
     // 2. the bottom wiggle before a pounce
     await run(
       Animated.sequence([
-        tw(mo.x, dir * -0.025 * h, 70),
-        tw(mo.x, dir * 0.02 * h, 80),
-        tw(mo.x, dir * -0.02 * h, 80),
-        tw(mo.x, 0, 70),
+        tw(mo.x, dir * -0.025 * h, 60, Easing.inOut(Easing.sin)),
+        tw(mo.x, dir * 0.02 * h, 70, Easing.inOut(Easing.sin)),
+        tw(mo.x, dir * -0.02 * h, 70, Easing.inOut(Easing.sin)),
+        tw(mo.x, dir * -0.01 * h, 60, Easing.inOut(Easing.sin)),
       ]),
     );
-    await run(squash(1.1, 0.84, 110));
+    // the last, deepest squat, held for a beat
+    await run(Animated.parallel([tw(mo.sx, 1.13, 130, Easing.out(Easing.cubic)), tw(mo.sy, 0.8, 130, Easing.out(Easing.cubic))]));
+    await new Promise((r) => setTimeout(r, 70));
     // 3. take-off: legs tucked, rising
     setLeapF(1);
     await run(
       Animated.parallel([
-        tw(mo.y, -0.3 * h, 130, Easing.out(Easing.quad)),
-        tw(mo.x, dir * 0.15 * h, 130, Easing.linear),
-        squash(0.95, 1.08, 130),
-        tw(mo.rot, rotDeg(-10), 130),
+        tw(mo.y, -0.3 * h, 75, Easing.out(Easing.quad)),
+        tw(mo.x, dir * 0.18 * h, 75, Easing.linear),
+        tw(mo.sx, 0.92, 75, Easing.out(Easing.quad)),
+        tw(mo.sy, 1.12, 75, Easing.out(Easing.quad)),
+        tw(mo.rot, rotDeg(-12), 75),
       ]),
     );
     // 4. stretched out, along an arc and off the screen; the nose follows the arc
     setLeapF(2);
-    const T = 460;
+    const T = 290;
     await run(
       Animated.parallel([
         tw(mo.x, out, T, Easing.linear),
-        Animated.sequence([tw(mo.y, -0.55 * h, T * 0.4, Easing.out(Easing.quad)), tw(mo.y, -0.05 * h, T * 0.6, Easing.in(Easing.quad))]),
-        Animated.sequence([tw(mo.rot, rotDeg(-4), T * 0.4), tw(mo.rot, rotDeg(14), T * 0.6)]),
-        squash(1, 1, 160),
+        Animated.sequence([tw(mo.y, -0.8 * h, T * 0.45, Easing.out(Easing.quad)), tw(mo.y, -0.2 * h, T * 0.55, Easing.in(Easing.quad))]),
+        Animated.sequence([tw(mo.rot, rotDeg(-4), T * 0.45, Easing.linear), tw(mo.rot, rotDeg(14), T * 0.55, Easing.linear)]),
+        tw(mo.sx, 1.08, T * 0.5, Easing.out(Easing.quad)),
+        tw(mo.sy, 0.96, T * 0.5, Easing.out(Easing.quad)),
       ]),
     );
     // gone for a moment
     mo.op.setValue(0);
-    await new Promise((r) => setTimeout(r, 350));
+    await new Promise((r) => setTimeout(r, 250));
     // 5. back in from the left, already in the air
     mo.spin.setValue(0);
     mo.x.setValue(enter);
     mo.y.setValue(-0.35 * h);
     mo.rot.setValue(-8);
+    mo.sx.setValue(1.08);
+    mo.sy.setValue(0.96);
     mo.op.setValue(1);
-    const U = 520;
+    const U = 340;
     await run(
       Animated.parallel([
-        tw(mo.x, 0, U, Easing.out(Easing.quad)),
-        Animated.sequence([tw(mo.y, -0.6 * h, U * 0.4, Easing.out(Easing.quad)), tw(mo.y, 0, U * 0.6, Easing.in(Easing.quad))]),
-        Animated.sequence([tw(mo.rot, -2, U * 0.4), tw(mo.rot, 10, U * 0.6)]),
+        tw(mo.x, 0, U, Easing.out(Easing.sin)),
+        Animated.sequence([tw(mo.y, -0.65 * h, U * 0.4, Easing.out(Easing.quad)), tw(mo.y, 0, U * 0.6, Easing.in(Easing.quad))]),
+        Animated.sequence([tw(mo.rot, -2, U * 0.4, Easing.linear), tw(mo.rot, 10, U * 0.6, Easing.linear)]),
       ]),
     );
     // 6. landing: absorb in a crouch (eyes shut), settle, sit up
     fx.pet('bonk');
     setLeapF(3);
     mo.rot.setValue(0);
-    await run(squash(1.12, 0.84, 90));
-    await run(Animated.parallel([squash(1.03, 0.95, 160)]));
+    await run(Animated.parallel([tw(mo.sx, 1.14, 70, Easing.out(Easing.quad)), tw(mo.sy, 0.82, 70, Easing.out(Easing.quad))]));
+    await run(squash(1.03, 0.95, 140));
     setLeapF(4);
-    await new Promise((r) => setTimeout(r, 140));
+    await new Promise((r) => setTimeout(r, 110));
     setLeapF(5);
     // sitting up: a small rebound, then hand over to the living cat
     await run(Animated.sequence([squash(0.97, 1.04, 120), squash(1, 1, 140)]));
