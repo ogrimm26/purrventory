@@ -185,7 +185,7 @@ function CatWalk() {
   }, [x]);
   if (!run) return null;
   const { width: w, height: h } = Dimensions.get('window');
-  const size = 70;
+  const size = 78;
   return (
     <Animated.View
       pointerEvents="none"
@@ -197,7 +197,10 @@ function CatWalk() {
         transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-size * 1.4, w + 10] }) }],
       }}
     >
-      <Sprite name="walk" height={size} />
+      {/* a trotting cat: bobs with each stride */}
+      <Animated.View style={{ transform: [{ translateY: x.interpolate({ inputRange: Array.from({ length: 17 }, (_, i) => i / 16), outputRange: Array.from({ length: 17 }, (_, i) => (i % 2 ? -5 : 0)) }) }] }}>
+        <Sprite name="trot" height={size} />
+      </Animated.View>
     </Animated.View>
   );
 }

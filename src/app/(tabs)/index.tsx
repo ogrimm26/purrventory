@@ -106,7 +106,7 @@ export default function Home() {
           </View>
         </Card>
 
-        <Napper coat={coats[1]} style={{ marginTop: 34 }}>
+        <Napper coat={coats[1]} style={{ marginTop: 40 }}>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Stat n={all.length} label="in the stash" color={C.lavender} />
             <Stat n={all.filter((i) => ['soon', 'today', 'expired'].includes(i.freshness)).length} label="eat soon" color={C.butter} />

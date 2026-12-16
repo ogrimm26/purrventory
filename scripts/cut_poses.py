@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""
+Cut a grid of single cat poses (3 rows × 7, flat colours on a white background)
+into transparent sprites for the app.
+
+    python3 scripts/cut_poses.py art/source/ginger-poses.png
+
+What it does, and the sheet's mistakes it corrects:
+  * splits rows and columns by empty space; poses that touch are split at their
+    emptiest column (the sheet's two top-right cats touch);
+  * removes the background by flood-filling near-white from each crop's border,
+    with a soft edge that has no floor (a floor turns faint outlines into dark
+    halos when un-premultiplied);
+  * clears enclosed white gaps (where a tail loops back to the body) unless
+    they belong to the flower;
+  * finds each white flower by its small round yellow centre; where the petals
+    were lost with the background (the first pose: white petals on a white
+    background with no edge), redraws five petals;
+  * drops specks of neighbouring poses at the crop sides;
+  * writes assets/cats/ginger/<name>.png and src/cats/sprites.ts.
+Needs: opencv-python, numpy.
+"""
+import os
+import sys
+
+import cv2
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'assets/cats/ginger')
+INDEX = os.path.join(ROOT, 'src/cats/sprites.ts')
+
+NAMES = [
+    ['side_eye', 'paw_up', 'sit_look', 'look_up', 'hello', 'prowl', 'cross'],
+    ['look_back', 'stern', 'startled', 'crouch', 'curl', 'trot', 'bat'],
+    ['grumpy', 'box_hug', 'happy', 'box_sit', 'box_peek', 'box_front', 'box_side'],
+]
+
+
+def runs(v, thresh):
+    out, start = [], None
+    for i, x in enumerate(v):
+        if x > thresh and start is None:
+            start = i
+        if x <= thresh and start is not None:
+            out.append([start, i])
+            start = None
+    if start is not None:
+        out.append([start, len(v)])
+    return out
+
+
+def find_flowers(im, dd):
+    """Centres of the white flowers: small, round, saturated yellow discs ringed by white."""
+    H, W = im.shape[:2]
+    hsv = cv2.cvtColor(im, cv2.COLOR_BGR2HSV).astype(int)
+    yel = ((hsv[..., 0] >= 15) & (hsv[..., 0] <= 32) & (hsv[..., 1] > 120) & (hsv[..., 2] > 200)).astype(np.uint8)
+    n, _, st, cen = cv2.connectedComponentsWithStats(yel, 8)
+    white = dd < 30
+    out = []
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if not (90 <= a <= 260) or a / (w * h) < 0.65:
+            continue
+        r = max(w, h) / 2
+        cx, cy = cen[i]
+        y0, y1, x0, x1 = max(0, y - 40), min(H, y + 40), max(0, x - 40), min(W, x + 40)
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        d2 = (xx - cx) ** 2 + (yy - cy) ** 2
+        ring = (d2 >= (1.4 * r) ** 2) & (d2 <= (2.0 * r) ** 2)
+        if white[y0:y1, x0:x1][ring].mean() > 0.9:
+            out.append((cx, cy, r))
+    return out
+
+
+def main(path):
+    im = cv2.imread(path)
+    H, W = im.shape[:2]
+    border = np.concatenate([im[0], im[-1], im[:, 0], im[:, -1]]).astype(int)
+    vals, counts = np.unique(border // 2 * 2, axis=0, return_counts=True)
+    bgc = vals[counts.argmax()]
+    dd_all = np.abs(im.astype(int) - bgc).sum(axis=2)
+    mask = (dd_all > 24).astype(np.uint8)
+    flowers = find_flowers(im, dd_all)
+
+    bands = [b for b in runs(mask.sum(axis=1), 2) if b[1] - b[0] > 60]
+    assert len(bands) == len(NAMES), f'expected {len(NAMES)} rows, found {len(bands)}'
+    os.makedirs(OUT, exist_ok=True)
+    for f in os.listdir(OUT):
+        os.remove(os.path.join(OUT, f))
+    entries, repaired = {}, []
+    for (y0, y1), names in zip(bands, NAMES):
+        cols = mask[y0:y1].sum(axis=0)
+        segs = []
+        for sg in runs(cols, 0):
+            if segs and sg[0] - segs[-1][1] < 5:
+                segs[-1][1] = sg[1]
+            else:
+                segs.append(sg)
+        changed = True
+        while changed:  # whisker tips and other slivers join their cat
+            changed = False
+            for i, g in enumerate(segs):
+                if g[1] - g[0] < 30 and len(segs) > 1:
+                    j = i - 1 if i > 0 and (i == len(segs) - 1 or g[0] - segs[i - 1][1] <= segs[i + 1][0] - g[1]) else i + 1
+                    a, b = sorted([i, j])
+                    segs[a] = [segs[a][0], segs[b][1]]
+                    del segs[b]
+                    changed = True
+                    break
+        while len(segs) < len(names):  # touching poses: split at the emptiest column
+            i = max(range(len(segs)), key=lambda i: segs[i][1] - segs[i][0])
+            a, b = segs[i]
+            mid = (b - a) // 2
+            x = a + mid - 60 + int(np.argmin(cols[a + mid - 60 : a + mid + 60]))
+            segs[i : i + 1] = [[a, x], [x, b]]
+        for (a, b), name in zip(segs, names):
+            rgba, fixed = cut(im, dd_all, bgc, flowers, a, b, y0, y1)
+            if fixed:
+                repaired.append(name)
+            cv2.imwrite(os.path.join(OUT, f'{name}.png'), rgba)
+            entries[name] = (rgba.shape[1], rgba.shape[0])
+
+    lines = [
+        '/* Generated by scripts/cut_poses.py from art/source/ginger-poses.png (generated by the app owner in ChatGPT,',
+        '   following the poses of a licensed vector set by nadzeyashanchuk). */',
+        'export type SpriteName = ' + ' | '.join(f"'{k}'" for k in entries) + ';',
+        'export interface Sprite { source: number; frames: number; w: number; h: number; fps: number }',
+        'export const GINGER: Record<SpriteName, Sprite> = {',
+    ]
+    for k, (w, h) in entries.items():
+        lines.append(f"  {k}: {{ source: require('../../assets/cats/ginger/{k}.png'), frames: 1, w: {w}, h: {h}, fps: 0 }},")
+    lines.append('};')
+    open(INDEX, 'w').write('\n'.join(lines) + '\n')
+    print(f'{len(entries)} poses → {OUT}; flowers repaired: {repaired or "none"}')
+
+
+def cut(im, dd_all, bgc, flowers, a, b, y0, y1):
+    H, W = im.shape[:2]
+    pad = 4
+    x0, x1, ya, yb = max(0, a - pad), min(W, b + pad), max(0, y0 - pad), min(H, y1 + pad)
+    crop = im[ya:yb, x0:x1].copy()
+    dd = dd_all[ya:yb, x0:x1]
+    fl = [(cx - x0, cy - ya, r) for cx, cy, r in flowers if x0 <= cx < x1 and ya <= cy < yb]
+    near = (dd < 14).astype(np.uint8)
+    nl, lab, st, cen = cv2.connectedComponentsWithStats(near, 4)
+    edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+    bg = np.isin(lab, list(edge))
+    for j in range(1, nl):  # enclosed white gaps that are not part of a flower
+        if j in edge or st[j, cv2.CC_STAT_AREA] < 120:
+            continue
+        gx, gy = cen[j]
+        if all((gx - fx) ** 2 + (gy - fy) ** 2 > (4.5 * fr) ** 2 for fx, fy, fr in fl):
+            bg |= lab == j
+    alpha = np.where(bg, 0.0, 1.0)
+    ring = (cv2.dilate(bg.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~bg
+    alpha = np.where(ring, np.clip((dd - 6) / 90.0, 0, 1), alpha)
+
+    fixed = False
+    yy, xx = np.mgrid[: crop.shape[0], : crop.shape[1]]
+    for fx, fy, fr in fl:
+        d2 = (xx - fx) ** 2 + (yy - fy) ** 2
+        rg = (d2 >= (1.6 * fr) ** 2) & (d2 <= (2.4 * fr) ** 2)
+        if alpha[rg].mean() >= 0.7:
+            continue
+        fixed = True
+        cover = np.zeros(crop.shape[:2], np.uint8)
+        col = crop.copy()
+        for t in range(5):  # soft grey petal edge, then the white petal inside it
+            ang = np.deg2rad(-72 + 72 * t)
+            c = (int(round((fx + np.cos(ang) * 2.2 * fr) * 4)), int(round((fy + np.sin(ang) * 2.2 * fr) * 4)))
+            cv2.ellipse(col, c, (int(1.95 * fr * 4), int(1.55 * fr * 4)), np.rad2deg(ang), 0, 360, (214, 226, 236), -1, cv2.LINE_AA, 2)
+            cv2.ellipse(cover, c, (int(1.95 * fr * 4), int(1.55 * fr * 4)), np.rad2deg(ang), 0, 360, 255, -1, cv2.LINE_AA, 2)
+        for t in range(5):
+            ang = np.deg2rad(-72 + 72 * t)
+            c = (int(round((fx + np.cos(ang) * 2.2 * fr) * 4)), int(round((fy + np.sin(ang) * 2.2 * fr) * 4)))
+            cv2.ellipse(col, c, (int(1.75 * fr * 4), int(1.35 * fr * 4)), np.rad2deg(ang), 0, 360, (255, 255, 255), -1, cv2.LINE_AA, 2)
+        petal = (cover > 0) & (d2 > fr**2)
+        # clear what is left of the old petal edge around the flower
+        halo = (d2 <= (4.6 * fr) ** 2) & ~petal & (d2 > fr**2) & (dd < 60)
+        alpha = np.where(halo, 0, alpha)
+        crop = np.where(petal[..., None], col, crop)
+        alpha = np.where(petal, np.maximum(alpha, cover / 255.0), alpha)
+
+    a3 = alpha[..., None]
+    fg = np.where(a3 > 0.02, (crop.astype(float) - bgc * (1 - a3)) / np.maximum(a3, 0.02), 0)
+    rgba = np.dstack([np.clip(fg, 0, 255).astype(np.uint8), (alpha * 255).astype(np.uint8)])
+    solid = (rgba[:, :, 3] > 40).astype(np.uint8)
+    n, lab2, st2, _ = cv2.connectedComponentsWithStats(solid, 8)
+    keep = np.zeros_like(solid)
+    for i in range(1, n):
+        x, y, w, h, ar = st2[i]
+        if ar < 60 and (x <= 5 or x + w >= rgba.shape[1] - 5):
+            continue
+        keep[lab2 == i] = 1
+    rgba[:, :, 3] = np.where(cv2.dilate(keep, np.ones((3, 3), np.uint8)) > 0, rgba[:, :, 3], 0)
+    ys, xs = np.where(rgba[:, :, 3] > 12)
+    return rgba[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], fixed
+
+
+if __name__ == '__main__':
+    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'art/source/ginger-poses.png'))

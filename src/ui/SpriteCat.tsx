@@ -5,10 +5,10 @@ import { GINGER, type SpriteName } from '@/cats/sprites';
 import { fx } from './feedback';
 
 /**
- * The mascot, drawn frame by frame (cut from the ginger cat sheet).
- *
- * A looping strip (idle, walk, run) steps through its frames; a single pose
- * just breathes. `height` is the drawn height; width follows the art.
+ * The mascot: the ginger cat's poses (cut from the user's sheet by
+ * scripts/cut_poses.py). A sprite with several frames steps through them;
+ * a single pose just breathes. `height` is the drawn height of the tallest
+ * pose; shorter poses keep their true size relative to it.
  */
 const NATIVE = Platform.OS !== 'web';
 
@@ -47,23 +47,27 @@ export function Sprite({ name, height, flip, playing = true, fps }: { name: Spri
 
 /** Which pose shows the household's mood. */
 const POSE: Record<Mood, SpriteName> = {
-  neutral: 'idle',
-  happy: 'sit',
-  smug: 'grumpy',
-  shocked: 'look_up',
-  sad: 'lie_down',
-  sleepy: 'sleep',
-  love: 'sit',
+  neutral: 'sit_look', // all well
+  happy: 'happy',
+  smug: 'side_eye', // something to use soon
+  shocked: 'startled', // something goes off today
+  sad: 'curl', // something has gone off
+  sleepy: 'box_peek', // nothing in the stash: sitting in an empty box
+  love: 'happy',
 };
 /** Little things it does now and then, by mood. */
 const FIDGET: Partial<Record<Mood, SpriteName[]>> = {
-  neutral: ['sit_look', 'wave', 'stretch'],
-  happy: ['play', 'wave', 'stretch'],
-  smug: ['back'],
-  sleepy: ['wake'],
+  neutral: ['look_up', 'look_back', 'hello', 'crouch', 'bat', 'box_sit'],
+  happy: ['hello', 'bat', 'paw_up', 'box_hug'],
+  smug: ['stern', 'look_back', 'cross'],
+  shocked: ['look_up', 'prowl'],
+  sad: ['grumpy'],
+  sleepy: ['box_front', 'box_side'],
 };
 /** Tapping it: one of these, then back to its pose. */
-const PETTED: SpriteName[] = ['sit', 'play', 'wave', 'stretch'];
+const PETTED: SpriteName[] = ['happy', 'hello', 'bat', 'paw_up'];
+/** Height of the tallest pose, so every pose keeps its true size. */
+const TALLEST = Math.max(...Object.values(GINGER).map((g) => g.h));
 
 /**
  * The mascot on screen: holds the pose for the mood (the idle loop when all is
@@ -137,7 +141,7 @@ export function Mascot({ mood = 'neutral', height = 110, noPet, onPet }: { mood?
     const choices = PETTED.filter((p) => p !== lastPet.current);
     const p = choices[Math.floor(Math.random() * choices.length)];
     lastPet.current = p;
-    fx.pet(p === 'play' || p === 'wave' ? 'bonk' : 'purr');
+    fx.pet(p === 'bat' || p === 'hello' ? 'bonk' : 'purr');
     busy.current = true;
     await show(p);
     await new Promise((r) => setTimeout(r, 1600));
@@ -156,7 +160,7 @@ export function Mascot({ mood = 'neutral', height = 110, noPet, onPet }: { mood?
             transform: single ? [{ scaleY: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.02] }) }, { scaleX: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 0.995] }) }] : [],
           }}
         >
-          <Sprite name={pose} height={height * Math.min(1, GINGER[pose].h / 122)} />
+          <Sprite name={pose} height={(height * GINGER[pose].h) / TALLEST} />
         </Animated.View>
       </View>
     </Pressable>

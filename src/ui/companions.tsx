@@ -53,10 +53,10 @@ export function Napper({ coat, children, side = 'right', size = 72, style, on: h
     <View style={[{ position: 'relative' }, on ? style : undefined]}>
       {children}
       {on ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: -size * 0.72, [side]: 8 }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: -size * 1.25 + 8, [side]: 8 }}>
           <Mascot
-            mood={awake ? 'happy' : 'sleepy'}
-            height={size * 0.78}
+            mood={awake ? 'happy' : 'sad'}
+            height={size * 1.25}
             onPet={() => {
               setAwake(true);
               if (timer.current) clearTimeout(timer.current);
