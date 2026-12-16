@@ -13,14 +13,14 @@ export const RIG_SRC: Record<string, Record<RigName, number>> = {
   lilac: { sit: require('../../assets/cats/lilac/rig_sit.png'), sleep: require('../../assets/cats/lilac/rig_sleep.png'), walk: require('../../assets/cats/lilac/rig_walk.png') },
   peach: { sit: require('../../assets/cats/peach/rig_sit.png'), sleep: require('../../assets/cats/peach/rig_sleep.png'), walk: require('../../assets/cats/peach/rig_walk.png') },
 };
-export const RIG_LID: Record<string, Record<RigName, number>> = {
-  ginger: { sit: require('../../assets/cats/ginger/rig_sit_lid.png'), sleep: require('../../assets/cats/ginger/rig_sleep_lid.png'), walk: require('../../assets/cats/ginger/rig_walk_lid.png') },
-  grey: { sit: require('../../assets/cats/grey/rig_sit_lid.png'), sleep: require('../../assets/cats/grey/rig_sleep_lid.png'), walk: require('../../assets/cats/grey/rig_walk_lid.png') },
-  midnight: { sit: require('../../assets/cats/midnight/rig_sit_lid.png'), sleep: require('../../assets/cats/midnight/rig_sleep_lid.png'), walk: require('../../assets/cats/midnight/rig_walk_lid.png') },
-  tuxedo: { sit: require('../../assets/cats/tuxedo/rig_sit_lid.png'), sleep: require('../../assets/cats/tuxedo/rig_sleep_lid.png'), walk: require('../../assets/cats/tuxedo/rig_walk_lid.png') },
-  calico: { sit: require('../../assets/cats/calico/rig_sit_lid.png'), sleep: require('../../assets/cats/calico/rig_sleep_lid.png'), walk: require('../../assets/cats/calico/rig_walk_lid.png') },
-  siamese: { sit: require('../../assets/cats/siamese/rig_sit_lid.png'), sleep: require('../../assets/cats/siamese/rig_sleep_lid.png'), walk: require('../../assets/cats/siamese/rig_walk_lid.png') },
-  cream: { sit: require('../../assets/cats/cream/rig_sit_lid.png'), sleep: require('../../assets/cats/cream/rig_sleep_lid.png'), walk: require('../../assets/cats/cream/rig_walk_lid.png') },
-  lilac: { sit: require('../../assets/cats/lilac/rig_sit_lid.png'), sleep: require('../../assets/cats/lilac/rig_sleep_lid.png'), walk: require('../../assets/cats/lilac/rig_walk_lid.png') },
-  peach: { sit: require('../../assets/cats/peach/rig_sit_lid.png'), sleep: require('../../assets/cats/peach/rig_sleep_lid.png'), walk: require('../../assets/cats/peach/rig_walk_lid.png') },
+export const RIG_LID: Record<string, Record<RigName, number | null>> = {
+  ginger: { sit: require('../../assets/cats/ginger/rig_sit_lid.png'), sleep: null, walk: require('../../assets/cats/ginger/rig_walk_lid.png') },
+  grey: { sit: require('../../assets/cats/grey/rig_sit_lid.png'), sleep: null, walk: require('../../assets/cats/grey/rig_walk_lid.png') },
+  midnight: { sit: require('../../assets/cats/midnight/rig_sit_lid.png'), sleep: null, walk: require('../../assets/cats/midnight/rig_walk_lid.png') },
+  tuxedo: { sit: require('../../assets/cats/tuxedo/rig_sit_lid.png'), sleep: null, walk: require('../../assets/cats/tuxedo/rig_walk_lid.png') },
+  calico: { sit: require('../../assets/cats/calico/rig_sit_lid.png'), sleep: null, walk: require('../../assets/cats/calico/rig_walk_lid.png') },
+  siamese: { sit: require('../../assets/cats/siamese/rig_sit_lid.png'), sleep: null, walk: require('../../assets/cats/siamese/rig_walk_lid.png') },
+  cream: { sit: require('../../assets/cats/cream/rig_sit_lid.png'), sleep: null, walk: require('../../assets/cats/cream/rig_walk_lid.png') },
+  lilac: { sit: require('../../assets/cats/lilac/rig_sit_lid.png'), sleep: null, walk: require('../../assets/cats/lilac/rig_walk_lid.png') },
+  peach: { sit: require('../../assets/cats/peach/rig_sit_lid.png'), sleep: null, walk: require('../../assets/cats/peach/rig_walk_lid.png') },
 };

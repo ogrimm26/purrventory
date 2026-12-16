@@ -388,7 +388,11 @@ def build(name, cfg):
         t = recolour(a, coat, WINDOWS.get(i), 3, PALE_BELOW.get(i), PAD)
         os.makedirs(os.path.join(TEX, coat), exist_ok=True)
         cv2.imwrite(os.path.join(TEX, coat, f'rig_{name}.png'), t)
-        cv2.imwrite(os.path.join(TEX, coat, f'rig_{name}_lid.png'), lid_skin(t, eyes))
+        lid_path = os.path.join(TEX, coat, f'rig_{name}_lid.png')
+        if eyes:  # closed-eye skin only where there are open eyes to close
+            cv2.imwrite(lid_path, lid_skin(t, eyes))
+        elif os.path.exists(lid_path):
+            os.remove(lid_path)
         lids[coat] = ['#%02x%02x%02x' % tuple(int(v) for v in np.median(t[e['ring'][0], e['ring'][1], :3], 0)[::-1]) for e in eyes]
     for e in eyes:
         del e['ring']
@@ -420,9 +424,11 @@ def main():
         f.write(f"export type RigName = {' | '.join(repr(n) for n in names)};\n")
         f.write('export const RIGS: Record<RigName, RigData> = ' + json.dumps(out, separators=(',', ':')) + ';\n')
         for var, suf in (('RIG_SRC', ''), ('RIG_LID', '_lid')):
-            f.write(f'export const {var}: Record<string, Record<RigName, number>> = {{\n')
+            typ = 'number' if not suf else 'number | null'
+            f.write(f'export const {var}: Record<string, Record<RigName, {typ}>> = {{\n')
             for coat in COATS:
-                f.write(f'  {coat}: {{ ' + ', '.join(f"{n}: require('../../assets/cats/{coat}/rig_{n}{suf}.png')" for n in names) + ' },\n')
+                ent = [f"{n}: require('../../assets/cats/{coat}/rig_{n}{suf}.png')" if (not suf or out[n]['eyes']) else f'{n}: null' for n in names]
+                f.write(f'  {coat}: {{ ' + ', '.join(ent) + ' },\n')
             f.write('};\n')
 
 
