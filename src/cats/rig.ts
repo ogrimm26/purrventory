@@ -23,6 +23,8 @@ export interface RigData {
   h: number;
   /** transparent margin around the drawing, texture pixels */
   pad: number;
+  /** scale that matches the drawn strip's size at the same box height */
+  fit: number;
   bones: RigBone[];
   /** rest positions, x,y pairs (texture pixels) */
   pos: number[];

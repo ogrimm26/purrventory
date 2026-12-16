@@ -10,7 +10,7 @@ import { migrate } from '@/db/schema';
 import { C, F } from '@/ui/theme';
 import { SettingsProvider, useTheme } from '@/ui/settings';
 import { OverlayHost } from '@/ui/overlay';
-import { CatFace } from '@/ui/components';
+import { Icon } from '@/ui/components';
 import { useReminderSync } from '@/ui/reminders';
 
 function Loading() {
@@ -23,7 +23,8 @@ function Loading() {
         backgroundColor: C.bg,
       }}
     >
-      <CatFace coat="ginger" mood="sleepy" size={120} />
+      {/* a paw, not a cat: until the database opens we don't know whose cat to show */}
+      <Icon name="paw" size={72} muted />
     </View>
   );
 }

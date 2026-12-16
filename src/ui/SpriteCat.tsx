@@ -180,8 +180,9 @@ const FADE = 220;
  * `coat` defaults to mine.
  */
 export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: { mood?: Mood; coat?: string; height?: number; noPet?: boolean; onPet?: () => void }) {
-  const { data: me } = useMe();
+  const { data: me, loading: meLoading } = useMe();
   const c = coatId(coat ?? me?.coat);
+  const known = coat !== undefined || !meLoading; // whose cat this is; until then, draw nothing rather than a stranger
   const reduce = useReduceMotion();
   const r0 = REST[mood];
   const [shown, setShown] = useState<SpriteName | null>(isRig(r0) ? null : r0);
@@ -202,7 +203,6 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     sx: new Animated.Value(1),
     sy: new Animated.Value(1),
     rot: new Animated.Value(0),
-    spin: new Animated.Value(0),
     op: new Animated.Value(1),
   }));
 
@@ -226,25 +226,31 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     Animated.timing(v, { toValue: to, duration: ms, easing: ease, useNativeDriver: NATIVE });
   const run = (a: Animated.CompositeAnimation) => new Promise<void>((r) => a.start(() => r()));
   const squash = (sx: number, sy: number, ms: number) => Animated.parallel([tw(mo.sx, sx, ms, Easing.out(Easing.quad)), tw(mo.sy, sy, ms, Easing.out(Easing.quad))]);
-  const springBack = () =>
-    Animated.parallel([
-      Animated.spring(mo.sx, { toValue: 1, friction: 4, tension: 160, useNativeDriver: NATIVE }),
-      Animated.spring(mo.sy, { toValue: 1, friction: 4, tension: 160, useNativeDriver: NATIVE }),
-    ]);
-  /** A little hop; the pose changes at the top, where the eye forgives it. */
-  const hopTo = async (p: Rest, spin = false) => {
+  /** Into another pose the way a cat shifts: a small settle while one drawing gives way to the next. */
+  const shiftTo = async (p: Rest) => {
     if (reduce) return show(p);
-    const h = height;
-    await run(squash(1.07, 0.9, 110));
-    await run(
-      Animated.parallel([tw(mo.y, -0.17 * h, 190, Easing.out(Easing.quad)), squash(0.95, 1.07, 190), ...(spin ? [tw(mo.spin, 0.5, 190, Easing.linear)] : [])]),
-    );
+    await run(squash(1.03, 0.96, 140));
     const swap = show(p);
-    await run(Animated.parallel([tw(mo.y, 0, 180, Easing.in(Easing.quad)), squash(1, 1, 180), ...(spin ? [tw(mo.spin, 1, 180, Easing.linear)] : [])]));
-    mo.spin.setValue(0);
-    await run(squash(1.08, 0.88, 80));
-    await run(springBack());
+    await run(squash(1, 1, 220));
     await swap;
+  };
+  /** Tapped (now and then): a happy straight-up hop, drawn from the jump frames. */
+  const popUp = async () => {
+    if (reduce) return;
+    const h = height;
+    setLeapF(4);
+    await run(Animated.parallel([tw(leapMix, 1, 90), tw(mo.sx, 1.08, 200, Easing.out(Easing.cubic)), tw(mo.sy, 0.86, 200, Easing.out(Easing.cubic))]));
+    await new Promise((r) => setTimeout(r, 60));
+    setLeapF(1);
+    await run(Animated.parallel([tw(mo.y, -0.5 * h, 230, Easing.out(Easing.quad)), tw(mo.sx, 0.94, 120, Easing.out(Easing.quad)), tw(mo.sy, 1.1, 120, Easing.out(Easing.quad))]));
+    await run(Animated.parallel([tw(mo.y, 0, 210, Easing.in(Easing.quad)), squash(1, 1, 210)]));
+    setLeapF(3);
+    await run(Animated.parallel([tw(mo.sx, 1.12, 70, Easing.out(Easing.quad)), tw(mo.sy, 0.84, 70, Easing.out(Easing.quad))]));
+    await run(squash(1.02, 0.97, 140));
+    setLeapF(5);
+    await run(Animated.sequence([squash(0.98, 1.03, 120), squash(1, 1, 140)]));
+    await run(tw(leapMix, 0, 150));
+    setLeapF(null);
   };
   /**
    * Tapped: the cat leaps away like a cat, drawn frame by frame from the jump
@@ -264,8 +270,9 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
       v.measureInWindow((x, _y, w) => r({ x, w }));
     });
     const jw = (jumpH * boxW('jump')) / boxH('jump');
-    const dir = Math.random() < 0.5 ? 1 : -1; // which way it leaves
-    const out = dir > 0 ? sw - at.x + jw * 0.3 : -(at.x + at.w + jw * 0.3);
+    // it faces right as it sits, so it leaps off to the right and comes back from the left (no flat turn-around)
+    const dir = 1;
+    const out = sw - at.x + jw * 0.3;
     const enter = -(at.x + at.w + jw * 0.3); // always comes back from the left, facing the way it sits
     const rotDeg = (d: number) => dir * d; // nose up is negative when facing right
     fx.mrrp();
@@ -276,7 +283,6 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
         tw(leapMix, 1, 90),
         tw(mo.sx, 1.06, 220, Easing.out(Easing.cubic)),
         tw(mo.sy, 0.9, 220, Easing.out(Easing.cubic)),
-        ...(dir < 0 ? [tw(mo.spin, 0.5, 220, Easing.inOut(Easing.cubic))] : []),
       ]),
     );
     // 2. the bottom wiggle before a pounce
@@ -318,7 +324,6 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     mo.op.setValue(0);
     await new Promise((r) => setTimeout(r, 250));
     // 5. back in from the left, already in the air
-    mo.spin.setValue(0);
     mo.x.setValue(enter);
     mo.y.setValue(-0.35 * h);
     mo.rot.setValue(-8);
@@ -391,11 +396,11 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
         if (!alive || busy.current) continue;
         busy.current = true;
         const pose = options[Math.floor(Math.random() * options.length)];
-        await hopTo(pose);
+        await shiftTo(pose);
         await play(pose, 2200);
         if (alive) {
           const back = REST[moodNow.current];
-          await hopTo(back);
+          await shiftTo(back);
           await settle();
         }
         busy.current = false;
@@ -412,11 +417,11 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
     onPet?.();
     if (busy.current) return;
     busy.current = true;
-    // alternate: a leap away and back, or a happy hop with a twirl
+    // mostly a leap away and back; every third tap a happy hop on the spot
     lastPet.current += 1;
     if (lastPet.current % 3 === 0) {
       fx.pet('purr');
-      await hopTo(REST[moodNow.current], true);
+      await popUp();
     } else {
       await leapAway();
     }
@@ -426,6 +431,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
 
   const spriteH = shown ? (height * boxH(shown)) / TALLEST : 0;
   const rigH = rigOn ? (height * boxH(RIG_OF[rigOn].box)) / TALLEST : 0;
+  if (!known) return <View style={{ height, minWidth: height }} />;
   return (
     <Pressable onPress={pet} disabled={noPet} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? 'The cat' : 'Pet the cat'}>
       <Animated.View
@@ -438,11 +444,9 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
           opacity: mo.op,
           transformOrigin: '50% 100%',
           transform: [
-            { perspective: 600 },
             { translateX: mo.x },
             { translateY: mo.y },
             { rotate: mo.rot.interpolate({ inputRange: [-90, 90], outputRange: ['-90deg', '90deg'] }) },
-            { rotateY: mo.spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) },
             { scaleX: mo.sx },
             { scaleY: mo.sy },
           ],
@@ -451,7 +455,7 @@ export function Mascot({ mood = 'neutral', coat, height = 110, noPet, onPet }: {
         {rigOn ? (
           <Animated.View style={{ position: 'absolute', bottom: 0, opacity: Animated.multiply(mix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), notLeap) }}>
             <RigCat
-              key={rigOn}
+              key={rigOn + c}
               rig={RIG_OF[rigOn].rig}
               coat={c}
               height={rigH}

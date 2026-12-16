@@ -148,7 +148,7 @@ export function CatFab({ onPress, size = 78 }: { onPress: () => void; size?: num
       <Squish onPress={onPress} sfx="open" accessibilityLabel="Add item" scaleTo={0.96}>
         <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.card, borderWidth: 2.5, borderColor: C.catLine, overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' }}>
           <Animated.View style={{ transformOrigin: '50% 90%', transform: [{ rotate: a.bob.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-7deg'] }) }] }}>
-            <CatHead coat={me?.coat ?? 'ginger'} size={size * 0.86} face={face} />
+            {me ? <CatHead coat={me.coat} size={size * 0.86} face={face} /> : null}
           </Animated.View>
         </View>
         <View style={{ position: 'absolute', right: -2, top: -2, width: plus, height: plus, borderRadius: plus / 2, backgroundColor: C.card, borderWidth: 2, borderColor: C.catLine, alignItems: 'center', justifyContent: 'center' }}>

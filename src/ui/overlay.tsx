@@ -192,7 +192,7 @@ function Confetti() {
 
 /** My cat walks across the screen just above the tab bar, at its own pace (feet planted, no sliding), then is gone. */
 const WALK_H = 78;
-const walkK = WALK_H / (RIGS.walk.h - 2 * RIGS.walk.pad);
+const walkK = (WALK_H * RIGS.walk.fit) / (RIGS.walk.h - 2 * RIGS.walk.pad); // the same scale the rig draws at, so its feet keep pace
 const walkW = (RIGS.walk.w - 2 * RIGS.walk.pad) * walkK;
 function CatWalk() {
   const { data: me } = useMe();
@@ -224,7 +224,7 @@ function CatWalk() {
     >
       {/* a soft shadow under its feet */}
       <View style={{ position: 'absolute', left: walkW * 0.2, right: walkW * 0.18, bottom: -2, height: 7, borderRadius: 7, backgroundColor: 'rgba(60,40,30,0.12)' }} />
-      <RigCat key={run} rig="walk" coat={me?.coat ?? 'ginger'} height={WALK_H} seed={run * 17 + 1} fallback={<Sprite name="walk" coat={me?.coat ?? 'ginger'} height={WALK_H} />} />
+      <RigCat key={`${run}${me?.coat}`} rig="walk" coat={me?.coat ?? 'ginger'} height={WALK_H} seed={run * 17 + 1} fallback={<Sprite name="walk" coat={me?.coat ?? 'ginger'} height={WALK_H} />} />
     </Animated.View>
   );
 }

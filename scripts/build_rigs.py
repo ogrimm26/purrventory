@@ -15,6 +15,7 @@ Coordinates are in art/up pixels (3x the sheet); the app scales them.
 """
 import json
 import os
+import re
 
 import sys
 
@@ -440,10 +441,30 @@ def build(name, cfg):
     ), (P, tri, full, Wm)
 
 
+STRIP_OF = {'sit': 'idle', 'sleep': 'sleep', 'walk': 'walk'}
+
+
+def fit(name, rig):
+    """Scale that makes the rig's drawing the same size as the matching drawn strip at the same box height
+    (the rig textures keep more outline inside their box), so a cat doesn't grow or shrink when it changes
+    between the rig and a drawn pose."""
+    src = open(os.path.join(ROOT, 'src/cats/sprites.ts')).read()
+    n = STRIP_OF[name]
+    w, h, pad = map(int, re.search(n + r': \{ frames: \d+, w: (\d+), h: (\d+), pad: (\d+)', src).groups())
+    a = cv2.imread(os.path.join(ROOT, f'assets/cats/ginger/{n}.png'), cv2.IMREAD_UNCHANGED)[:, :w, 3]
+    ys = np.nonzero(a > 128)[0]
+    strip = (ys.max() - ys.min()) / (h - 2 * pad)
+    t = cv2.imread(os.path.join(ROOT, f'assets/cats/ginger/rig_{name}.png'), cv2.IMREAD_UNCHANGED)[..., 3]
+    ys = np.nonzero(t > 128)[0]
+    mine = (ys.max() - ys.min()) / (rig['h'] - 2 * rig['pad'])
+    return round(float(strip / mine), 4)
+
+
 def main():
     out = {}
     for name, cfg in RIGS.items():
         rig, dbg = build(name, cfg)
+        rig['fit'] = fit(name, rig)
         out[name] = rig
         print(name, 'verts', len(rig['pos']) // 2, 'tris', len(rig['tri']) // 3, 'eyes', len(rig['eyes']))
         np.savez_compressed(f'/tmp/rig_{name}.npz', P=dbg[0], tri=dbg[1], lab=dbg[2])

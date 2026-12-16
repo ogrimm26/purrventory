@@ -29,7 +29,7 @@ export default function RigCatImpl({
   const rig = RIGS[name];
   const image = useImage((RIG_SRC[coat] ?? RIG_SRC.ginger)[name]);
   const skinImg = useImage((RIG_LID[coat] ?? RIG_LID.ginger)[name]);
-  const k = height / (rig.h - 2 * rig.pad);
+  const k = (height * rig.fit) / (rig.h - 2 * rig.pad);
   const W = rig.w * k;
   const H = rig.h * k;
 
