@@ -218,7 +218,7 @@ export function Mascot({
   const [rigOn, setRigOn] = useState<'rig' | 'rig_sleep' | null>(isRig(r0) ? r0 : null);
   const [mix] = useState(() => new Animated.Value(isRig(r0) ? 0 : 1)); // 0 = rig, 1 = sprite
   const busy = useRef(false);
-  const [leapF, setLeapF] = useState<{ n: SpriteName; f: number } | null>(null); // a drawn frame while leaping or hopping
+  const [leapF, setLeapF] = useState<{ n: SpriteName; f: number; flip?: boolean } | null>(null); // a drawn frame while leaping or hopping
   const [leapMix] = useState(() => new Animated.Value(0)); // 1 = the leap's frames are showing
   const notLeap = leapMix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const lastPet = useRef(0);
@@ -235,7 +235,7 @@ export function Mascot({
 
   useEffect(() => {
     const rest = REST[mood];
-    warm(c, ['jump', ...(isRig(rest) ? [] : [rest]), ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : [])]);
+    warm(c, ['jump', 'sit_up', ...(isRig(rest) ? [] : [rest]), ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : [])]);
   }, [c, mood]);
 
   const show = (p: Rest) =>
@@ -282,68 +282,66 @@ export function Mascot({
     await run(Animated.sequence([squash(0.95, 1.05, 90), squash(1, 1, 110)]));
   };
   /**
-   * Tapped: the cat leaps away like a cat, drawn frame by frame from the jump
-   * strip (1 take-off with legs tucked, 2 stretched out in the air, 3 landing
-   * crouch with eyes shut, 4 crouch). A short crouch with a bottom wiggle, a
-   * fast launch up and to the right along an arc, out of sight past the top of
-   * the screen area; a moment later it drops back down onto the same spot and
-   * lands. The page clips just above the card, so the arc stays low inside the
-   * card and only leaves through that edge at speed.
+   * Tapped: the cat leaps away like a cat, drawn frame by frame (jump strip: 1
+   * take-off with legs tucked, 2 stretched out in the air, 3 landing crouch, 4
+   * crouch; sit_up 2 as a ¾ turn). It turns to the left, crouches with a bottom
+   * wiggle, and bounds off the left edge of the screen in a low arc (a real
+   * edge, so it never vanishes in mid-air); a moment later it bounds back in
+   * from the same edge, lands on its spot, turns to the front and sits.
    */
   const leapAway = async () => {
     if (reduce) return;
     const h = height;
+    const off = -2.4 * h; // far enough past the screen's left edge from where the card puts it
     fx.mrrp();
-    // 1. crouch: sink (120 ms), two quick hip shifts (70 ms each), deepest squat
-    setLeapF({ n: 'jump', f: 4 });
-    leapMix.setValue(1); // a hard cut: a fade would show two cats at once
+    leapMix.setValue(1); // hard cuts between the living cat and the drawings
+    // 1. turn to the left (a ¾ drawing), then crouch and wiggle
+    setLeapF({ n: 'sit_up', f: 2, flip: true });
+    await new Promise((r) => setTimeout(r, 90));
+    setLeapF({ n: 'jump', f: 4, flip: true });
     await run(Animated.parallel([tw(mo.sx, 1.07, 120, Easing.in(Easing.quad)), tw(mo.sy, 0.9, 120, Easing.in(Easing.quad))]));
     await run(
       Animated.sequence([
-        Animated.parallel([tw(mo.x, -0.035 * h, 70, Easing.inOut(Easing.sin)), tw(mo.rot, -2.5, 70)]),
-        Animated.parallel([tw(mo.x, 0.03 * h, 70, Easing.inOut(Easing.sin)), tw(mo.rot, 2.5, 70)]),
+        Animated.parallel([tw(mo.x, 0.035 * h, 70, Easing.inOut(Easing.sin)), tw(mo.rot, 3, 70)]),
+        Animated.parallel([tw(mo.x, -0.03 * h, 70, Easing.inOut(Easing.sin)), tw(mo.rot, -3, 70)]),
         Animated.parallel([tw(mo.x, 0, 50, Easing.inOut(Easing.sin)), tw(mo.rot, 0, 50), tw(mo.sx, 1.12, 50), tw(mo.sy, 0.82, 50)]),
       ]),
     );
-    // 2. launch (~50°): legs tucked, stretching tall
-    setLeapF({ n: 'jump', f: 1 });
+    // 2. push off, legs tucked
+    setLeapF({ n: 'jump', f: 1, flip: true });
+    await run(Animated.parallel([tw(mo.y, -0.12 * h, 90, Easing.out(Easing.quad)), tw(mo.x, -0.3 * h, 90, Easing.linear), tw(mo.sx, 0.94, 90), tw(mo.sy, 1.08, 90), tw(mo.rot, 10, 90)]));
+    // 3. stretched out, a low arc off the left edge (stays below the card's top)
+    setLeapF({ n: 'jump', f: 2, flip: true });
     await run(
       Animated.parallel([
-        tw(mo.y, -0.22 * h, 90, Easing.out(Easing.quad)),
-        tw(mo.x, 0.2 * h, 90, Easing.linear),
-        tw(mo.sx, 0.93, 90, Easing.out(Easing.quad)),
-        tw(mo.sy, 1.1, 90, Easing.out(Easing.quad)),
-        tw(mo.rot, -14, 90),
-      ]),
-    );
-    // 3. stretched out, still climbing, up and out to the top right
-    setLeapF({ n: 'jump', f: 2 });
-    await run(
-      Animated.parallel([
-        tw(mo.y, -1.5 * h, 200, Easing.in(Easing.quad)),
-        tw(mo.x, 1.1 * h, 200, Easing.linear),
-        tw(mo.rot, -24, 200),
+        tw(mo.x, off, 260, Easing.linear),
+        Animated.sequence([tw(mo.y, -0.2 * h, 110, Easing.out(Easing.quad)), tw(mo.y, -0.02 * h, 150, Easing.in(Easing.quad))]),
+        Animated.sequence([tw(mo.rot, 4, 110), tw(mo.rot, -10, 150)]),
         squash(1, 1, 120),
       ]),
     );
-    mo.op.setValue(0);
-    await new Promise((r) => setTimeout(r, 120)); // out of sight only for a blink
-    // 4. drops back down onto the same spot from above, forepaws first
-    mo.x.setValue(0.06 * h);
-    mo.y.setValue(-1.4 * h);
-    mo.rot.setValue(8);
-    setLeapF({ n: 'jump', f: 1 });
-    mo.op.setValue(1);
-    await run(Animated.parallel([tw(mo.y, 0, 230, Easing.in(Easing.quad)), tw(mo.x, 0, 230, Easing.out(Easing.quad)), tw(mo.rot, 0, 230), tw(mo.sx, 0.95, 230), tw(mo.sy, 1.06, 230)]));
-    // 5. lands: squash (90 ms), crouch, and up into the living cat
+    await new Promise((r) => setTimeout(r, 150)); // just out of sight
+    // 4. bounds back in from the same edge, facing home, and lands on its spot
+    setLeapF({ n: 'jump', f: 2 });
+    mo.rot.setValue(-8);
+    await run(
+      Animated.parallel([
+        tw(mo.x, -0.25 * h, 230, Easing.out(Easing.quad)),
+        Animated.sequence([tw(mo.y, -0.2 * h, 100, Easing.out(Easing.quad)), tw(mo.y, -0.06 * h, 130, Easing.in(Easing.quad))]),
+        tw(mo.rot, 8, 230),
+      ]),
+    );
+    setLeapF({ n: 'jump', f: 1 }); // paws reaching for the landing
+    await run(Animated.parallel([tw(mo.x, 0, 90, Easing.out(Easing.quad)), tw(mo.y, 0, 90, Easing.in(Easing.quad)), tw(mo.rot, 0, 90)]));
+    // 5. lands: squash, crouch, a ¾ turn to the front, then the living cat
     fx.pet('bonk');
     setLeapF({ n: 'jump', f: 3 });
     await run(Animated.parallel([tw(mo.sx, 1.14, 70, Easing.out(Easing.quad)), tw(mo.sy, 0.82, 70, Easing.out(Easing.quad))]));
     await run(squash(1.04, 0.94, 90));
     setLeapF({ n: 'jump', f: 4 });
     await run(squash(1.01, 0.98, 80));
-    setLeapF({ n: 'sit_up', f: 2 }); // a ¾ turn toward the front, so the living cat doesn't pop round
-    await new Promise((r) => setTimeout(r, 90));
+    setLeapF({ n: 'sit_up', f: 2 });
+    await run(squash(0.99, 1.01, 90));
     leapMix.setValue(0);
     setLeapF(null);
     await run(Animated.sequence([squash(0.98, 1.03, 90), squash(1, 1, 100)]));
@@ -467,7 +465,7 @@ export function Mascot({
         ) : null}
         {leapF !== null ? (
           <Animated.View pointerEvents="none" style={{ position: 'absolute', bottom: 0, opacity: leapMix }}>
-            <Sprite name={leapF.n} coat={c} height={(height * boxH(leapF.n)) / TALLEST} frame={leapF.f} grounded />
+            <Sprite name={leapF.n} coat={c} height={(height * boxH(leapF.n)) / TALLEST} frame={leapF.f} flip={leapF.flip} grounded />
           </Animated.View>
         ) : null}
       </Animated.View>

@@ -43,12 +43,21 @@ export default function Places() {
                     {p.name}
                   </T>
                   <T size={13} color={C.inkSoft}>
-                    {STORAGE_INFO[p.storage].nickname}
+                    {/store/i.test(p.name) ? 'The Big Hoard' : STORAGE_INFO[p.storage].nickname}
                   </T>
                 </View>
                 <Count n={total(p)} />
               </View>
             </Squish>
+            {/* things kept in the area itself, not on one of its shelves */}
+            {(counts[p.id] ?? 0) > 0 && locs.some((c) => c.parent_id === p.id) ? (
+              <Squish onPress={() => router.push(`/place/${p.id}`)} scaleTo={0.97}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 50, paddingVertical: 6 }}>
+                  <T>Loose in the {p.name.toLowerCase()}</T>
+                  <Count n={counts[p.id] ?? 0} small />
+                </View>
+              </Squish>
+            ) : null}
             {locs
               .filter((c) => c.parent_id === p.id)
               .map((c) => (

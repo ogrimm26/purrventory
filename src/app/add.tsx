@@ -17,7 +17,7 @@ import {
 } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { amountLabel, CATEGORIES, categoryById, pctFromLevel, type Level } from '@/domain/categories';
-import { matchCategory } from '@/domain/foodMatch';
+import { matchCategory, matchStorage } from '@/domain/foodMatch';
 import type { SizeUnit } from '@/domain/amounts';
 import { AmountPicker, SizePicker } from '@/ui/AmountPicker';
 import { addDays, addMonths, describeDaysLeft, diffDays, effectiveExpiry, formatDate, freshnessOf, moodFor, parseUserDate, today, type Kind } from '@/domain/expiry';
@@ -85,10 +85,12 @@ export default function AddScreen() {
   const [f, setF] = useState<Form>(blank(params.name ?? ''));
   const [lifeTouched, setLifeTouched] = useState(false);
   const [catTouched, setCatTouched] = useState(false); // once the user picks a category, typing no longer guesses it
+  const [allSpots, setAllSpots] = useState(false);
   const [nameFocused, setNameFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const editingId = params.id;
+  const [showMore, setShowMore] = useState(!!editingId); // the quick path: name, place, dates, done
   const set = (patch: Partial<Form>) => setF((x) => ({ ...x, ...patch }));
 
   useEffect(() => {
@@ -117,7 +119,7 @@ export default function AddScreen() {
     });
   }, [db, editingId]);
 
-  const want = categoryById(f.category).storage;
+  const want = (f.kind === 'bought' && f.category === 'produce' && matchStorage(f.name)) || categoryById(f.category).storage; // aloo and pyaaz live in the basket
   const locationId = f.locationId ?? (locs.find((l) => l.storage === want) ?? locs[0])?.id ?? null;
 
   const { data: suggestions } = useDbQuery((d) => suggestNames(d, f.name), [f.name], [] as NameSuggestion[]);
@@ -330,17 +332,14 @@ export default function AddScreen() {
 
       <Label>Where does it live?</Label>
       <ChipRow>
-        {locs.map((l) => (
-          <Chip key={l.id} label={l.parent_id ? l.path : l.name} icon={l.parent_id ? undefined : l.storage} selected={locationId === l.id} color={C.lavender} onPress={() => set({ locationId: l.id })} />
-        ))}
+        {/* the main spots (plus the chosen one); every shelf and drawer after "More spots" */}
+        {locs
+          .filter((l) => allSpots || !l.parent_id || l.id === locationId)
+          .map((l) => (
+            <Chip key={l.id} label={l.parent_id ? l.path : l.name} icon={l.parent_id ? undefined : l.storage} selected={locationId === l.id} color={C.lavender} onPress={() => set({ locationId: l.id })} />
+          ))}
+        {!allSpots && locs.some((l) => l.parent_id) ? <Chip label="More spots…" onPress={() => setAllSpots(true)} /> : null}
       </ChipRow>
-
-      <Label>How much is there?</Label>
-      <Card style={{ gap: 14 }}>
-        <SizePicker key={loaded ? 'loaded' : 'init'} category={f.category} qty={f.sizeQty} unit={f.sizeUnit} onChange={(sizeQty, sizeUnit) => set({ sizeQty, sizeUnit })} />
-        <AmountPicker level={f.level} pct={f.pct} onChange={(level, pct) => set({ level, pct })} />
-        <Stepper label="How many? (eggs, cans…)" value={f.count} onChange={(count) => set({ count })} />
-      </Card>
 
       <Label>{f.kind === 'prepped' ? 'Made on' : 'Bought on'}</Label>
       <ChipRow>
@@ -390,6 +389,15 @@ export default function AddScreen() {
         </>
       ) : null}
 
+      {showMore ? (
+        <>
+      <Label>How much is there?</Label>
+      <Card style={{ gap: 14 }}>
+        <SizePicker key={loaded ? 'loaded' : 'init'} category={f.category} qty={f.sizeQty} unit={f.sizeUnit} onChange={(sizeQty, sizeUnit) => set({ sizeQty, sizeUnit })} />
+        <AmountPicker level={f.level} pct={f.pct} onChange={(level, pct) => set({ level, pct })} />
+        <Stepper label="How many? (eggs, cans…)" value={f.count} onChange={(count) => set({ count })} />
+      </Card>
+
       <Label>{f.kind === 'prepped' ? 'How long does it keep?' : 'How long does it keep once opened?'}</Label>
       <Card style={{ gap: 4 }}>
         <PawSlider
@@ -409,6 +417,10 @@ export default function AddScreen() {
       </Card>
 
       <Field label="Note (optional)" placeholder="e.g. for Sunday's biryani" value={f.note} onChangeText={(note) => set({ note })} />
+        </>
+      ) : (
+        <Chip label="More details: amount, pack size, count, how long it keeps, note" icon="paw" onPress={() => setShowMore(true)} />
+      )}
 
       <Card style={{ backgroundColor: C.peach, borderColor: C.ink, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <CatFace coat={me?.coat ?? 'ginger'} mood={previewDays == null ? 'neutral' : moodFor(freshnessOf(previewDays))} size={56} />

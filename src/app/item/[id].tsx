@@ -59,8 +59,8 @@ export default function ItemScreen() {
       <Stack.Screen options={{ title: '' }} />
       <View style={{ height: 18 }} />
       <Peeker coat={coats[1]} right={30}>
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.peach, borderColor: C.ink }}>
-        <Mascot mood={active ? (item.freshness === 'expired' ? 'neutral' : moodFor(item.freshness)) : item.status === 'finished' ? 'happy' : 'neutral'} height={96} />
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.peach, borderColor: C.heroLine }}>
+        <Mascot mood={active ? (item.freshness === 'expired' ? 'neutral' : moodFor(item.freshness)) : item.status === 'finished' ? 'happy' : 'neutral'} height={88} />
         <View style={{ flex: 1, gap: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <ItemIcon name={item.name} category={item.category} size={40} />

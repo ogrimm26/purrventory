@@ -205,3 +205,11 @@ export function searchTerms(q: string): string[] {
   const g = SYNONYMS.find((group) => group.some((w) => w === t || w === bare));
   return g ? Array.from(new Set([t, ...g])) : [t];
 }
+
+/** Produce that lives out of the fridge in an Indian kitchen (basket or counter). */
+const COUNTER_ICONS = new Set(['onion', 'potato', 'garlic', 'banana', 'coconut', 'mango', 'pineapple', 'watermelon']);
+/** Where something usually lives, when that differs from its category's default; else null. */
+export function matchStorage(name: string): 'counter' | null {
+  const icon = matchFoodIcon(name) ?? searchTerms(name).map((w) => matchFoodIcon(w)).find(Boolean) ?? null;
+  return icon && COUNTER_ICONS.has(icon) ? 'counter' : null;
+}

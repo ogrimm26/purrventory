@@ -30,7 +30,7 @@ export default function Cats() {
       {members.map((m, k) => (
         <Appear key={m.id} index={k}>
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} onPress={() => setEditing({ ...m })}>
-            <Mascot coat={m.coat} mood={m.id === me?.id ? 'happy' : 'neutral'} height={72} />
+            <Mascot coat={m.coat} mood={m.id === me?.id ? 'happy' : 'neutral'} height={64} />
             <View style={{ flex: 1 }}>
               <T weight="bold" size={18}>
                 {m.name}

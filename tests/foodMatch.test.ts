@@ -51,3 +51,9 @@ test('search finds other names of the same food', () => {
   assert.deepEqual(searchTerms('olive oil'), ['olive oil']);
   assert.deepEqual(searchTerms('  '), []);
 });
+
+import { matchStorage } from '../src/domain/foodMatch.ts';
+test('produce that lives on the counter', () => {
+  for (const n of ['Aloo', 'Pyaaz', 'onions', 'Garlic', 'Bananas']) assert.equal(matchStorage(n), 'counter', n);
+  for (const n of ['Spinach', 'Milk', 'Tomato']) assert.equal(matchStorage(n), null, n);
+});

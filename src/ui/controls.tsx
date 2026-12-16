@@ -191,7 +191,7 @@ export function Segmented<V extends string>({ options, value, onChange }: { opti
   return (
     <View
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
-      style={{ flexDirection: 'row', backgroundColor: C.line, borderRadius: R.pill, padding: 3, borderWidth: 2, borderColor: C.line }}
+      style={{ flexDirection: 'row', backgroundColor: C.track, borderRadius: R.pill, padding: 3, borderWidth: 2, borderColor: C.track }}
     >
       {w > 0 ? (
         <Animated.View

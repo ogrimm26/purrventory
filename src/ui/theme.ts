@@ -7,8 +7,9 @@ const LIGHT = {
   card: '#FFFFFF',
   raised: '#FFFDF8',
   ink: '#3D2C2E',
-  inkSoft: '#7A6669',
-  line: '#E2CDB6', // was #F0E2D2 (1.21:1 on bg, invisible)
+  inkSoft: '#6B5759', // 5.1:1 on peach (was #7A6669, 4.0:1)
+  line: '#E2CDB6', // strokes only (was #F0E2D2, 1.21:1 on bg)
+  track: '#F0E2D2', // fills behind segmented controls (line as a fill dropped their text to 3.5:1)
   peach: '#FFD8C2',
   peachDeep: '#F6A55B',
   onAccent: '#3D2C2E',
@@ -32,6 +33,7 @@ const DARK: typeof LIGHT = {
   ink: '#F6EADB',
   inkSoft: '#BBAAB2',
   line: '#3C3344',
+  track: '#342C38',
   peach: '#4A2F3A', // was #4B3330 (read brown)
   peachDeep: '#F6A55B',
   onAccent: '#2A1E1A',
@@ -42,7 +44,7 @@ const DARK: typeof LIGHT = {
   danger: '#FF7D8B',
   ok: '#8FD9B6',
   shadow: '#000000',
-  placeholder: '#7E7085',
+  placeholder: '#9A8CA0', // 4.9:1 (was 3.3:1)
   catLine: '#F3E6D3',
   tabBar: '#211B26',
   heroLine: '#6B4A44',

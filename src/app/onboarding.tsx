@@ -8,7 +8,9 @@ import { Mascot } from '@/ui/SpriteCat';
 import { CoatPicker } from '@/ui/CoatPicker';
 import { fx } from '@/ui/feedback';
 import { toast } from '@/ui/overlay';
-import { useTheme } from '@/ui/settings';
+import { useSettings, useTheme } from '@/ui/settings';
+import { Toggle } from '@/ui/controls';
+import { askReminderPermission, remindersSupported } from '@/ui/reminders';
 import { C } from '@/ui/theme';
 
 export default function Onboarding() {
@@ -17,6 +19,8 @@ export default function Onboarding() {
   const router = useRouter();
   const [a, setA] = useState({ name: '', coat: 'ginger' });
   const [b, setB] = useState({ name: '', coat: 'calico' });
+  const [remind, setRemind] = useState(true);
+  const { update } = useSettings();
   const [meIsA, setMeIsA] = useState(true);
   const ready = a.name.trim().length > 0;
 
@@ -50,6 +54,10 @@ export default function Onboarding() {
         <Chip label={b.name.trim() || 'Cat #2'} selected={!meIsA} onPress={() => setMeIsA(false)} />
       </ChipRow>
 
+      <Card>
+        <Toggle label="Remind us at 7 pm when food needs eating" icon="clock" value={remind} onChange={setRemind} />
+      </Card>
+
       <Button
         label="Let's go"
         icon="paw"
@@ -60,6 +68,8 @@ export default function Onboarding() {
           const idA = await upsertMember(db, a);
           const idB = b.name.trim() ? await upsertMember(db, b) : null;
           await setSetting(db, 'me', meIsA ? idA : idB);
+          // reminders are on unless switched off here; the phone asks for permission now, once
+          if (remind && remindersSupported && (await askReminderPermission())) update('remind', true);
           fx.finished();
           toast(`Welcome home, ${(meIsA ? a : b).name.trim()}!`);
           router.replace('/');

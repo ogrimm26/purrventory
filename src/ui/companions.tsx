@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { boxH, boxW, CatHead, Sprite } from './SpriteCat';
+import { boxH, boxW, CatHead, coatId, Sprite, warm } from './SpriteCat';
 import type { SpriteName } from '@/cats/sprites';
 import { RigCat } from './RigCat';
 import { Animated, Easing, Platform, Pressable, View, type ViewStyle } from 'react-native';
@@ -60,6 +60,9 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
   const [mix] = useState(() => new Animated.Value(0)); // 1: a drawn pose is showing
   const [m] = useState(() => ({ x: new Animated.Value(0), y: new Animated.Value(0), rot: new Animated.Value(0), sx: new Animated.Value(1), sy: new Animated.Value(1) }));
   const away = useRef(false);
+  useEffect(() => {
+    if (coat) warm(coatId(coat), ['jump', 'lie_down']); // first cut must not show an empty frame while a strip loads
+  }, [coat]);
   const frames = async (n: SpriteName, seq: number[], ms: number[]) => {
     for (let i = 0; i < seq.length; i++) {
       setPose({ n, f: seq[i] });
@@ -81,8 +84,7 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
     // slips down behind its tile, nose first, never upward: crouch, tip forward, sink past the tile's edge
     setPose({ n: 'jump', f: 4 });
     await run(squash(1.06, 0.9, 130));
-    setPose({ n: 'jump', f: 3 });
-    await run(Animated.parallel([ease(m.rot, 14, 120, Easing.inOut(Easing.quad)), squash(1, 1, 120)]));
+    await run(Animated.parallel([ease(m.rot, 14, 120, Easing.inOut(Easing.quad)), squash(1, 1, 120)])); // tips forward, eyes open
     await run(
       Animated.parallel([
         ease(m.y, hJ * 1.1, 380, Easing.in(Easing.quad)), // straight down behind the tile's top edge
@@ -185,11 +187,7 @@ export function Peeker({
         while (alive && Date.now() < hideUntil.current) await sleep(300);
         const g = gen.current;
         const ok = () => alive && g === gen.current;
-        await run(ease(y, 0.4, 500, Easing.out(Easing.quad))); // ear tips first…
-        if (!ok()) continue;
-        await sleep(700);
-        if (!ok()) continue;
-        await run(ease(y, 1, 450, Easing.out(Easing.quad))); // …then up to the eyes
+        await run(ease(y, 1, 650, Easing.out(Easing.cubic))); // up to the eyes in one smooth rise (ear tips pass quickly)
         if (!ok()) continue;
         await sleep(1400);
         if (!ok()) continue;

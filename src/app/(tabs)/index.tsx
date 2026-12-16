@@ -77,14 +77,17 @@ export default function Home() {
     return l.length === 0 ? null : l.length === 1 ? l[0] : `${l[0]} and ${l.length - 1} more`;
   };
   const plural = (f: string) => dated.filter((i) => i.freshness === f).length > 1;
+  const todayLine = named('today') && `Meow-ttention! ${named('today')} ${plural('today') ? 'expire' : 'expires'} today!`;
+  const soonLine = named('soon') && `${named('soon')} ${plural('soon') ? 'need' : 'needs'} eating soon. I am watching.`;
+  // once the gone-off notice has been read, the card goes on to the next most urgent thing
   const line = expired
     ? noticeSeen
-      ? EXPIRED_CALM
+      ? todayLine || soonLine || EXPIRED_CALM
       : `Oh no, ${named('expired')} ${plural('expired') ? 'have' : 'has'} gone off!`
     : mood === 'shocked'
-      ? `Meow-ttention! ${named('today')} ${plural('today') ? 'expire' : 'expires'} today!`
+      ? todayLine || LINES.shocked
       : mood === 'smug'
-        ? `${named('soon')} ${plural('soon') ? 'need' : 'needs'} eating soon. I am watching.`
+        ? soonLine || LINES.smug
         : LINES[mood];
   useEffect(() => {
     if (!expired || noticeSeen) return;
@@ -159,7 +162,7 @@ export default function Home() {
           <Mascot
             leaps
             mood={mood}
-            height={96}
+            height={88}
             onPet={() => {
               setPetLine(PET_LINES[Math.floor(Math.random() * PET_LINES.length)]);
               setTimeout(() => setPetLine(null), 2400);

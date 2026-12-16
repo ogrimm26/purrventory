@@ -47,7 +47,7 @@ export default function Search() {
 
       {!term ? (
         <View style={{ alignItems: 'center', paddingTop: 20, gap: 6 }}>
-          <Mascot mood="neutral" height={110} />
+          <Mascot mood="neutral" height={88} />
           <T color={C.inkSoft} style={{ textAlign: 'center', maxWidth: 280 }}>
             Type anything. I’ll sniff out every shelf, drawer and fridge door.
           </T>
@@ -57,7 +57,7 @@ export default function Search() {
       {term && active.length > 0 && usable.length === 0 ? (
         <Appear>
           <Card style={{ alignItems: 'center', gap: 8, backgroundColor: C.rose }}>
-            <Mascot mood="shocked" height={80} noPet />
+            <Mascot mood="shocked" height={64} noPet />
             <T weight="bold" size={17} style={{ textAlign: 'center' }}>
               {spoilt === 1 ? 'There’s one at home, but it’s gone off.' : `There are ${spoilt} at home, but they’ve all gone off.`} Buy fresh!
             </T>
@@ -69,7 +69,7 @@ export default function Search() {
       {term && active.length === 0 ? (
         <Appear>
           <Card style={{ alignItems: 'center', gap: 8, backgroundColor: C.mint }}>
-            <Mascot mood="happy" height={92} />
+            <Mascot mood="happy" height={64} />
             <T weight="bold" size={17} style={{ textAlign: 'center' }}>
               No “{term}” in the house. Safe to buy!
             </T>
