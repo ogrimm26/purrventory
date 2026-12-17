@@ -58,6 +58,34 @@ PROPS = ['sit_back', 'look_back', 'peek', 'hide_box', 'box_out', 'hat', 'hood', 
 for k, n in enumerate(PROPS):
     anim(n, [67 + k], 0)
 
+# Second sheets (art/source/sheet2-*.png, repaired by fix_sheet2.py; frames 100+)
+anim('turn', [100, 101, 102, 103, 104, 105], [90, 70, 70, 70, 70, 120])  # 3/4 right → front → left profile
+anim('sit_l', [106, 107, 106, 108, 106, 109], [1600, 140, 1300, 1100, 1200, 1200], loop=True)  # facing left: look, blink, glance back, tail
+anim('sit_up_l', [110, 111, 112, 113, 114], [220, 120, 120, 120, 380])  # facing left: crouch → sitting tall
+anim('curl', [120, 121, 122, 123, 124, 125], [260, 200, 200, 220, 260, 400])  # lying → curled asleep
+anim('curl_sleep', [124, 125], [1600, 1600], loop=True, anchor='body')  # breathing
+anim('wake', [126, 127, 128, 129, 130], [400, 260, 320, 260, 600], anchor='body')
+anim('box', [131], 0, anchor='body')  # the empty-state picture: asleep in a box
+anim('leap', [140, 141, 142, 143, 144, 145, 146, 147], [200, 110, 70, 90, 90, 80, 150, 400])
+
+# picture frames whose non-cat parts (the cardboard box) must keep their colours in every coat
+KEEP_OUTSIDE_CAT = {131}
+
+
+def cat_only(src):
+    """Mask of the cat in a picture with other orange things (the box): its saturated fur, closed and filled."""
+    hsv = cv2.cvtColor(src[..., :3], cv2.COLOR_BGR2HSV).astype(int)
+    m = ((src[..., 3] > 200) & (hsv[..., 0] >= 5) & (hsv[..., 0] <= 21) & (hsv[..., 1] >= 170)).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    k, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    m = (lab == 1 + int(np.argmax(st[1:, 4]))).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25)))
+    ff = m.copy()
+    cv2.floodFill(ff, np.zeros((m.shape[0] + 2, m.shape[1] + 2), np.uint8), (0, 0), 2)
+    m = ((ff != 2) | (m > 0)).astype(np.uint8)
+    return cv2.dilate(m, np.ones((7, 7), np.uint8)) > 0
+
+
 POS = json.load(open(os.path.join(CUT, 'pos.json')))
 
 
@@ -97,7 +125,12 @@ def main():
         key = (i, coat)
         if key not in up:
             src = cv2.imread(os.path.join(UP, f'{i:02d}.png'), cv2.IMREAD_UNCHANGED)
-            up[key] = define(recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i), UPPAD), coat, K)
+            rc = recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i), UPPAD)
+            d = define(rc, coat, K)
+            if i in KEEP_OUTSIDE_CAT:  # the box keeps its own colours and ginger-brown outline in every coat
+                cat = cat_only(src)[..., None]
+                d = np.where(cat, d, define(src, 'ginger', K))
+            up[key] = d
         return up[key]
 
     meta = {}

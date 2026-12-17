@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { CatHead, Mascot } from './SpriteCat';
+import { boxH, boxW, CatHead, Mascot, Sprite } from './SpriteCat';
 import { useSwipeGuard } from './SwipeAway';
 import { LottieCat } from './LottieCat';
 import type { Scene } from './lottieScenes';
@@ -392,10 +392,31 @@ export function StockRowCard({ item, index = 0, onLongPress }: { item: StockView
   );
 }
 
-export function Empty({ title, subtitle, coat = 'ginger', children, scene }: { title: string; subtitle?: string; coat?: string; children?: ReactNode; scene?: Scene }) {
+export function Empty({
+  title,
+  subtitle,
+  coat = 'ginger',
+  children,
+  scene,
+  box,
+}: {
+  title: string;
+  subtitle?: string;
+  coat?: string;
+  children?: ReactNode;
+  scene?: Scene;
+  /** the household's cat asleep in an empty box (drawn in the cats' own style) */
+  box?: boolean;
+}) {
   return (
     <View style={{ alignItems: 'center', paddingVertical: 24, gap: 6 }}>
-      {scene ? <LottieCat scene={scene} width={230} /> : <Mascot mood="sleepy" height={90} />}
+      {box ? (
+        <Sprite name="box" coat={coat} height={(210 * boxH('box')) / boxW('box')} playing={false} />
+      ) : scene ? (
+        <LottieCat scene={scene} width={230} />
+      ) : (
+        <Mascot mood="sleepy" height={90} />
+      )}
       <T weight="bold" size={17}>
         {title}
       </T>

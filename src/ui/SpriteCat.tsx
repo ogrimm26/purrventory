@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, View } from 'react-native';
 import type { Mood } from '@/cats/catSvg';
 import { SPRITES, SPRITE_SRC, type CoatId, type SpriteName } from '@/cats/sprites';
-import { FRAME_LIFT, FRAME_SCALE } from '@/cats/spriteScale';
+import { CURL_TO_RIG, FRAME_LIFT, FRAME_SCALE } from '@/cats/spriteScale';
 import { fx } from './feedback';
 import { useMe } from './useMe';
 import { RigCat } from './RigCat';
@@ -185,7 +185,9 @@ const FIDGET: Partial<Record<Mood, SpriteName[]>> = {
   sad: ['box_out'],
 };
 /** Height of the tallest full-body pose (faces left out), so every pose keeps its true size. */
-const TALLEST = Math.max(...(Object.keys(SPRITES) as SpriteName[]).filter((n) => !n.startsWith('face_')).map(boxH));
+const TALLEST = Math.max(
+  ...(Object.keys(SPRITES) as SpriteName[]).filter((n) => !n.startsWith('face_') && n !== 'box' && n !== 'leap').map(boxH), // the box picture and the leap's arc are not standing poses
+);
 const FADE = 60;
 
 /**
@@ -235,7 +237,7 @@ export function Mascot({
 
   useEffect(() => {
     const rest = REST[mood];
-    warm(c, ['jump', 'sit_up', ...(isRig(rest) ? [] : [rest]), ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : [])]);
+    warm(c, ['jump', 'sit_up', 'turn', 'leap', ...(isRig(rest) ? [] : [rest]), ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : [])]);
   }, [c, mood]);
 
   const show = (p: Rest) =>
@@ -285,73 +287,67 @@ export function Mascot({
     await run(Animated.sequence([Animated.parallel([tw(mo.sx, 1, 240, Easing.out(Easing.cubic)), tw(mo.sy, 1.015, 240, Easing.out(Easing.cubic))]), squash(1, 1, 100)])); // a slow rise from the feet, not a pop
   };
   /**
-   * Tapped: the cat leaps away like a cat, drawn frame by frame (jump strip: 1
-   * take-off with legs tucked, 2 stretched out in the air, 3 landing crouch, 4
-   * crouch; sit_up 2 as a ¾ turn). It turns to the left, crouches with a bottom
-   * wiggle, and bounds off the left edge of the screen in a low arc (a real
-   * edge, so it never vanishes in mid-air); a moment later it bounds back in
-   * from the same edge, lands on its spot, turns to the front and sits.
+   * Tapped: the cat leaps away like a cat, drawn frame by frame. It turns round
+   * to the left (turn: ¾ right → front → left profile, drawn for this, so the
+   * flower stays on its own ear), crouches with a bottom wiggle, pushes off and
+   * bounds off the left edge of the screen in a low arc (leap, mirrored: a real
+   * edge, so it never vanishes in mid-air). A moment later it bounds back in
+   * from the same edge facing home, reaches for the floor, lands, sits in
+   * profile and turns its head to the front, where the living cat takes over.
    */
   const leapAway = async () => {
     if (reduce) return;
     const h = height;
     const off = -1.7 * h; // just past the screen's left edge from where the card puts it (no long invisible flight)
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     fx.mrrp();
     leapMix.setValue(1); // hard cuts between the living cat and the drawings
-    // 1. turn to the left (a ¾ drawing), then crouch and wiggle
-    setLeapF({ n: 'sit_up', f: 2, flip: true });
-    await new Promise((r) => setTimeout(r, 90));
-    setLeapF({ n: 'jump', f: 4, flip: true });
-    await run(Animated.parallel([tw(mo.sx, 1.07, 120, Easing.in(Easing.quad)), tw(mo.sy, 0.9, 120, Easing.in(Easing.quad))]));
+    // 1. turns round to the left: head first, the body follows
+    for (const [f, ms] of [[0, 40], [1, 45], [2, 50], [3, 50], [4, 55], [5, 70]] as const) {
+      setLeapF({ n: 'turn', f });
+      await wait(ms);
+    }
+    // 2. crouches, weight back, and wiggles its bottom
+    setLeapF({ n: 'leap', f: 1, flip: true });
+    await run(Animated.parallel([tw(mo.sx, 1.04, 110, Easing.in(Easing.quad)), tw(mo.sy, 0.95, 110, Easing.in(Easing.quad))]));
     await run(
       Animated.sequence([
-        Animated.parallel([tw(mo.x, 0.035 * h, 70, Easing.inOut(Easing.sin)), tw(mo.rot, 3, 70)]),
-        Animated.parallel([tw(mo.x, -0.03 * h, 70, Easing.inOut(Easing.sin)), tw(mo.rot, -3, 70)]),
-        Animated.parallel([tw(mo.x, 0, 50, Easing.inOut(Easing.sin)), tw(mo.rot, 0, 50), tw(mo.sx, 1.12, 50), tw(mo.sy, 0.82, 50)]),
+        Animated.parallel([tw(mo.x, 0.03 * h, 70, Easing.inOut(Easing.sin)), tw(mo.rot, 2, 70)]),
+        Animated.parallel([tw(mo.x, -0.025 * h, 70, Easing.inOut(Easing.sin)), tw(mo.rot, -2, 70)]),
+        Animated.parallel([tw(mo.x, 0.01 * h, 50, Easing.inOut(Easing.sin)), tw(mo.rot, 0, 50), tw(mo.sx, 1.08, 50), tw(mo.sy, 0.9, 50)]),
       ]),
     );
-    // 2. push off, legs tucked
-    setLeapF({ n: 'jump', f: 1, flip: true });
-    await run(Animated.parallel([tw(mo.y, -0.12 * h, 90, Easing.out(Easing.quad)), tw(mo.x, -0.3 * h, 90, Easing.linear), tw(mo.sx, 0.94, 90), tw(mo.sy, 1.08, 90), tw(mo.rot, 10, 90)]));
-    // 3. stretched out, a low arc off the left edge (stays below the card's top)
-    setLeapF({ n: 'jump', f: 2, flip: true });
-    await run(
-      Animated.parallel([
-        tw(mo.x, off, 260, Easing.linear),
-        Animated.sequence([tw(mo.y, -0.2 * h, 110, Easing.out(Easing.quad)), tw(mo.y, -0.02 * h, 150, Easing.in(Easing.quad))]),
-        Animated.sequence([tw(mo.rot, 4, 110), tw(mo.rot, -10, 150)]),
-        squash(1, 1, 120),
-      ]),
-    );
+    // 3. pushes off: hind legs extending, front paws up
+    setLeapF({ n: 'leap', f: 2, flip: true });
+    await run(Animated.parallel([tw(mo.y, -0.1 * h, 80, Easing.out(Easing.quad)), tw(mo.x, -0.22 * h, 80, Easing.linear), squash(1, 1, 80)]));
+    // 4. stretched out, a low arc off the left edge (stays below the card's top); past the top it starts to fall
+    setLeapF({ n: 'leap', f: 3, flip: true });
+    await run(Animated.parallel([tw(mo.x, -0.85 * h, 120, Easing.linear), tw(mo.y, -0.2 * h, 120, Easing.out(Easing.quad))]));
+    setLeapF({ n: 'leap', f: 4, flip: true });
+    await run(Animated.parallel([tw(mo.x, off, 130, Easing.linear), tw(mo.y, -0.04 * h, 130, Easing.in(Easing.quad))]));
     mo.x.setValue(-1.5 * h); // comes back from just past the edge
-    await new Promise((r) => setTimeout(r, 70)); // just out of sight
-    // 4. bounds back in from the same edge, facing home, and lands on its spot
-    setLeapF({ n: 'jump', f: 2 });
-    mo.rot.setValue(-8);
-    await run(
-      Animated.parallel([
-        tw(mo.x, -0.25 * h, 230, Easing.out(Easing.quad)),
-        Animated.sequence([tw(mo.y, -0.2 * h, 100, Easing.out(Easing.quad)), tw(mo.y, -0.06 * h, 130, Easing.in(Easing.quad))]),
-        tw(mo.rot, 8, 230),
-      ]),
-    );
-    setLeapF({ n: 'jump', f: 1 }); // paws reaching for the landing
-    await run(Animated.parallel([tw(mo.x, 0, 90, Easing.out(Easing.quad)), tw(mo.y, 0, 90, Easing.in(Easing.quad)), tw(mo.rot, 0, 90)]));
-    // 5. lands: squash, crouch, a ¾ turn to the front, then the living cat
+    await wait(70); // just out of sight
+    // 5. bounds back in from the same edge, facing home: stretched, then front paws reaching for the floor
+    setLeapF({ n: 'leap', f: 3 });
+    await run(Animated.parallel([tw(mo.x, -0.6 * h, 130, Easing.out(Easing.quad)), tw(mo.y, -0.2 * h, 130, Easing.out(Easing.quad))]));
+    setLeapF({ n: 'leap', f: 4 });
+    await run(Animated.parallel([tw(mo.x, -0.15 * h, 110, Easing.linear), tw(mo.y, -0.03 * h, 110, Easing.in(Easing.quad))]));
+    // 6. lands: front paws, then the hind legs come down into a squash, recovers, sits in profile
     fx.pet('bonk');
-    setLeapF({ n: 'jump', f: 3 });
-    await run(Animated.parallel([tw(mo.sx, 1.14, 70, Easing.out(Easing.quad)), tw(mo.sy, 0.82, 70, Easing.out(Easing.quad))]));
-    await run(squash(1.04, 0.94, 90));
-    setLeapF({ n: 'jump', f: 4 });
-    await run(squash(1.01, 0.98, 80));
-    setLeapF({ n: 'sit_up', f: 2 });
-    await run(squash(0.99, 1.01, 90));
-    // the living cat sits taller than the drawn sit: it starts at the drawing's height and rises from the feet
-    mo.sy.setValue(0.84);
-    mo.sx.setValue(1.03);
+    setLeapF({ n: 'leap', f: 5 });
+    await run(Animated.parallel([tw(mo.x, 0, 80, Easing.out(Easing.quad)), tw(mo.y, 0, 80, Easing.in(Easing.quad))]));
+    setLeapF({ n: 'leap', f: 6 });
+    await run(Animated.parallel([tw(mo.sx, 1.06, 70, Easing.out(Easing.quad)), tw(mo.sy, 0.92, 70, Easing.out(Easing.quad))]));
+    await run(squash(1, 1, 110));
+    setLeapF({ n: 'leap', f: 7 });
+    await wait(150);
+    // 7. turns its head back to the front (the turn's first frames, backwards), then the living cat
+    setLeapF({ n: 'turn', f: 1 });
+    await wait(60);
+    setLeapF({ n: 'turn', f: 0 });
+    await wait(90);
     leapMix.setValue(0);
     setLeapF(null);
-    await run(Animated.sequence([Animated.parallel([tw(mo.sx, 1, 240, Easing.out(Easing.cubic)), tw(mo.sy, 1.015, 240, Easing.out(Easing.cubic))]), squash(1, 1, 100)])); // a slow rise from the feet, not a pop
   };
 
   /** Play a one-off animation to its end (or hold a single pose for `ms`). */
@@ -431,7 +427,8 @@ export function Mascot({
   };
 
   const spriteH = shown ? (height * boxH(shown)) / TALLEST : 0;
-  const rigH = rigOn ? (height * boxH(RIG_OF[rigOn].box)) / TALLEST : 0;
+  // the sleeping rig is drawn smaller than the drawn poses around it (the lie-down it settles from): match its body
+  const rigH = rigOn ? ((height * boxH(RIG_OF[rigOn].box)) / TALLEST) * (rigOn === 'rig_sleep' ? 1 / CURL_TO_RIG : 1) : 0;
   if (!known) return <View style={{ height, minWidth: height }} />;
   return (
     <Pressable onPress={pet} disabled={noPet} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? 'The cat' : 'Pet the cat'}>

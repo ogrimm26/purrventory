@@ -205,7 +205,7 @@ export default function Home() {
         ) : null}
 
         {!loading && all.length === 0 ? (
-          <Empty scene="playing" title="Nothing here yet" subtitle="Purr-fectly organised… because there's nothing to organise. Start with what's in the fridge." coat={coat} />
+          <Empty box title="Nothing here yet" subtitle="Purr-fectly organised… because there's nothing to organise. Start with what's in the fridge." coat={coat} />
         ) : null}
 
         {section('Eat me first', urgent, null, 'shocked')}

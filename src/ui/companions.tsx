@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { boxH, boxW, CatHead, coatId, Sprite, warm } from './SpriteCat';
 import type { SpriteName } from '@/cats/sprites';
+import { CURL_TO_RIG } from '@/cats/spriteScale';
 import { RigCat } from './RigCat';
 import { Animated, Easing, Platform, Pressable, View, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
@@ -68,10 +69,13 @@ export function useCompanions(): boolean {
 export function Napper({ coat, children, side = 'right', size = 100, style, on: here = true }: { coat?: string; children: ReactNode; side?: 'left' | 'right'; size?: number; style?: ViewStyle; on?: boolean }) {
   useTheme();
   const on = useCompanions() && here && !!coat;
-  const k = (size * 0.8) / boxH('sleep'); // one scale for every pose, so the cat never changes size
+  const kRig = (size * 0.8) / boxH('sleep'); // the sleeping rig's size
+  // one scale for every drawn pose, matched to the rig's body (the rig is drawn smaller than the drawn curl),
+  // so the cat never changes size when it wakes or settles
+  const k = kRig * CURL_TO_RIG;
   const hOf = (n: SpriteName) => boxH(n) * k;
-  const h = hOf('sleep');
-  const wCat = boxW('sleep') * k;
+  const h = boxH('sleep') * kRig;
+  const wCat = boxW('sleep') * kRig;
   const hJ = hOf('jump');
   const winH = hJ * 1.6; // room above the card for sitting up and hopping
   const winW = wCat + size * 2;
@@ -80,7 +84,7 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
   const [m] = useState(() => ({ x: new Animated.Value(0), y: new Animated.Value(0), rot: new Animated.Value(0), sx: new Animated.Value(1), sy: new Animated.Value(1) }));
   const away = useRef(false);
   useEffect(() => {
-    if (coat) warm(coatId(coat), ['jump', 'lie_down']); // first cut must not show an empty frame while a strip loads
+    if (coat) warm(coatId(coat), ['wake', 'curl', 'leap']); // first cut must not show an empty frame while a strip loads
   }, [coat]);
   const frames = async (n: SpriteName, seq: number[], ms: number[]) => {
     for (let i = 0; i < seq.length; i++) {
@@ -93,22 +97,21 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
     if (away.current || !coat) return;
     away.current = true;
     fx.pet('purr');
-    // wakes: lifts its head and sits up (the lie-down, backwards)
+    // wakes the way a cat does: a stir, an ear twitches, the eyes half open, the head comes up
     await run(squash(1.04, 0.95, 90)); // a stir…
-    setPose({ n: 'lie_down', f: 4 });
-    mix.setValue(1); // …under which the living curl hands over to the drawn loaf
+    setPose({ n: 'wake', f: 0 });
+    mix.setValue(1); // …under which the living curl hands over to the drawn one (same pose, same size)
     await run(squash(1, 1, 120));
-    // lifts its head and props itself up, staying low (sitting up tall would cover the card's text)
-    await frames('lie_down', [3, 2], [160, 300]);
-    // slips down behind its tile, nose first, never upward: crouch, tip forward, sink past the tile's edge
-    setPose({ n: 'jump', f: 4 });
-    await run(squash(1.06, 0.9, 130));
-    await run(Animated.parallel([ease(m.rot, 14, 120, Easing.inOut(Easing.quad)), squash(1, 1, 120)])); // tips forward, eyes open
+    await frames('wake', [1, 2, 3], [300, 380, 260]);
+    // slips down behind its tile, nose first, never upward: lying with its head up, tip forward, sink past the edge
+    setPose({ n: 'curl', f: 1 });
+    await run(squash(1.04, 0.94, 110));
+    await run(Animated.parallel([ease(m.rot, -12, 120, Easing.inOut(Easing.quad)), squash(1, 1, 120)])); // tips forward (it faces left), eyes open
     await run(
       Animated.parallel([
         ease(m.y, hJ * 1.1, 380, Easing.in(Easing.quad)), // straight down behind the tile's top edge
         ease(m.x, -0.1 * size, 380, Easing.inOut(Easing.quad)), // and a little inward, so the nose stays inside the tile
-        ease(m.rot, 30, 380, Easing.in(Easing.quad)), // tail goes last
+        ease(m.rot, -26, 380, Easing.in(Easing.quad)), // tail goes last
       ]),
     );
     // gone; a while later the ears and eyes come up over the edge
@@ -116,23 +119,21 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
     m.x.setValue(0);
     m.rot.setValue(0);
     m.y.setValue(hJ * 1.05);
-    setPose({ n: 'jump', f: 0 });
-    await run(ease(m.y, hJ * 0.7, 500, Easing.out(Easing.quad))); // ear tips
+    setPose({ n: 'curl', f: 0 });
+    await run(ease(m.y, hJ * 0.75, 500, Easing.out(Easing.quad))); // ear tips
     await sleep(400);
-    await run(ease(m.y, hJ * 0.45, 400, Easing.inOut(Easing.quad))); // eyes over the edge
+    await run(ease(m.y, hJ * 0.5, 400, Easing.inOut(Easing.quad))); // eyes over the edge
     await sleep(700);
-    // coast clear: scramble back up onto the tile and land
-    await run(Animated.parallel([ease(m.y, hJ * 0.56, 120, Easing.out(Easing.quad)), squash(1.06, 0.9, 120)]));
-    setPose({ n: 'jump', f: 1 });
-    await run(Animated.parallel([ease(m.y, -0.06 * hJ, 200, Easing.out(Easing.quad)), squash(0.95, 1.08, 200)])); // a low scramble onto the ledge, clear of the card above
-    setPose({ n: 'jump', f: 3 });
-    await run(Animated.parallel([ease(m.y, 0, 150, Easing.in(Easing.quad)), squash(1, 1, 150)]));
-    await run(squash(1.1, 0.86, 80));
-    await run(squash(1, 1, 160));
-    setPose({ n: 'jump', f: 4 });
-    await sleep(300);
-    // settles back to sleep, staying low
-    await frames('lie_down', [2, 3, 4], [200, 260, 320]);
+    // coast clear: front paws onto the ledge, a low scramble up, the hind legs land
+    setPose({ n: 'leap', f: 5 });
+    await run(Animated.parallel([ease(m.y, hJ * 0.2, 160, Easing.out(Easing.quad)), squash(0.97, 1.04, 160)]));
+    await run(Animated.parallel([ease(m.y, -0.04 * hJ, 150, Easing.out(Easing.quad)), squash(1, 1, 150)])); // clear of the card above
+    setPose({ n: 'leap', f: 6 });
+    await run(Animated.parallel([ease(m.y, 0, 110, Easing.in(Easing.quad)), squash(1.06, 0.92, 110)]));
+    await run(squash(1, 1, 150));
+    await sleep(250);
+    // settles back to sleep, staying low: lies down and curls up, tail last
+    await frames('curl', [0, 1, 2, 3, 4], [320, 240, 240, 260, 320]);
     mix.setValue(0);
     setPose(null);
     away.current = false;
@@ -158,7 +159,8 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
                 </Animated.View>
                 {pose ? (
                   <Animated.View pointerEvents="none" style={{ position: 'absolute', bottom: 0, opacity: mix }}>
-                    <Sprite name={pose.n} coat={coat} height={hOf(pose.n)} frame={pose.f} grounded />
+                    {/* the drawn poses face right; the sleeping rig lies with its head to the left: mirror them to match */}
+                    <Sprite name={pose.n} coat={coat} height={hOf(pose.n)} frame={pose.f} grounded flip />
                   </Animated.View>
                 ) : null}
               </Pressable>

@@ -54,8 +54,9 @@ def sheet(frames, name, cols=8, width=170, every=1):
     while len(ims) % cols:
         ims.append(np.full_like(ims[0], 255))
     cv2.imwrite(f'{OUT}/{name}.png', np.vstack([np.hstack(ims[r:r + cols]) for r in range(0, len(ims), cols)]))
-    for p, _ in frames:
-        os.remove(p)
+    if not os.environ.get('KEEP_FRAMES'):  # KEEP_FRAMES=1 keeps the raw frames, to measure from
+        for p, _ in frames:
+            os.remove(p)
 
 
 with sync_playwright() as p:
