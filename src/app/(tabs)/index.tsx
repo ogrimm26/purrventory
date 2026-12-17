@@ -183,12 +183,12 @@ export default function Home() {
           </View>
         </Card>
 
-        <Napper coat={coats[1]} style={{ marginTop: 40 }}>
+        <Napper coat={coats[1]} on={all.length > 0} style={{ marginTop: 40 }}>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Stat n={all.length} label="in the stash" color={C.lavender} />
             <Stat
               n={all.filter((i) => ['soon', 'today'].includes(i.freshness)).length}
-              label={spoilt ? `eat soon · ${spoilt} gone off` : 'eat soon'}
+              label={spoilt ? `eat soon\n${spoilt} gone off` : 'eat soon'}
               color={C.butter}
             />
             <Stat n={all.filter((i) => i.opened_on).length} label="opened" color={C.mint} />
@@ -256,7 +256,7 @@ function Stat({ n, label, color }: { n: number; label: string; color: string }) 
           {n}
         </T>
       </Animated.View>
-      <T size={13} color={C.inkSoft}>
+      <T size={13} color={C.inkSoft} style={{ textAlign: 'center', paddingHorizontal: 6 }}>
         {label}
       </T>
     </View>

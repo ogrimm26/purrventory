@@ -89,7 +89,7 @@ function Toast() {
         position: 'absolute',
         left: 16,
         right: 16,
-        top: insets.top + 60, // under the header: over the top card, never over the title, the bottom actions or the list rows
+        top: insets.top + 6, // over the screen's title bar: never over the content, the bottom actions or the list rows
         alignItems: 'center',
         opacity: y,
         transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [-40, 0] }) }, { scale: y.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }],

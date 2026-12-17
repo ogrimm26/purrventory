@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { boxH, boxW, CatHead, coatId, Sprite, warm } from './SpriteCat';
 import type { SpriteName } from '@/cats/sprites';
-import { CURL_TO_RIG } from '@/cats/spriteScale';
 import { RigCat } from './RigCat';
 import { Animated, Easing, Platform, Pressable, View, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
@@ -69,13 +68,12 @@ export function useCompanions(): boolean {
 export function Napper({ coat, children, side = 'right', size = 100, style, on: here = true }: { coat?: string; children: ReactNode; side?: 'left' | 'right'; size?: number; style?: ViewStyle; on?: boolean }) {
   useTheme();
   const on = useCompanions() && here && !!coat;
-  const kRig = (size * 0.8) / boxH('sleep'); // the sleeping rig's size
-  // one scale for every drawn pose, matched to the rig's body (the rig is drawn smaller than the drawn curl),
-  // so the cat never changes size when it wakes or settles
-  const k = kRig * CURL_TO_RIG;
+  // one scale for every pose; the sleeping rig is the curl's last frame, so it is sized by the curl's box and
+  // the cat never changes size when it wakes or settles
+  const k = (size * 0.6) / boxH('curl');
   const hOf = (n: SpriteName) => boxH(n) * k;
-  const h = boxH('sleep') * kRig;
-  const wCat = boxW('sleep') * kRig;
+  const h = hOf('curl');
+  const wCat = boxW('curl') * k;
   const hJ = hOf('jump');
   const winH = hJ * 1.6; // room above the card for sitting up and hopping
   const winW = wCat + size * 2;
@@ -106,12 +104,12 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
     // slips down behind its tile, nose first, never upward: lying with its head up, tip forward, sink past the edge
     setPose({ n: 'curl', f: 1 });
     await run(squash(1.04, 0.94, 110));
-    await run(Animated.parallel([ease(m.rot, -12, 120, Easing.inOut(Easing.quad)), squash(1, 1, 120)])); // tips forward (it faces left), eyes open
+    await run(Animated.parallel([ease(m.rot, 12, 120, Easing.inOut(Easing.quad)), squash(1, 1, 120)])); // tips forward, eyes open
     await run(
       Animated.parallel([
         ease(m.y, hJ * 1.1, 380, Easing.in(Easing.quad)), // straight down behind the tile's top edge
         ease(m.x, -0.1 * size, 380, Easing.inOut(Easing.quad)), // and a little inward, so the nose stays inside the tile
-        ease(m.rot, -26, 380, Easing.in(Easing.quad)), // tail goes last
+        ease(m.rot, 26, 380, Easing.in(Easing.quad)), // tail goes last
       ]),
     );
     // gone; a while later the ears and eyes come up over the edge
@@ -120,10 +118,9 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
     m.rot.setValue(0);
     m.y.setValue(hJ * 1.05);
     setPose({ n: 'curl', f: 0 });
-    await run(ease(m.y, hJ * 0.75, 500, Easing.out(Easing.quad))); // ear tips
-    await sleep(400);
-    await run(ease(m.y, hJ * 0.5, 400, Easing.inOut(Easing.quad))); // eyes over the edge
-    await sleep(700);
+    await run(ease(m.y, hJ * 0.72, 300, Easing.out(Easing.quad))); // ear tips
+    await run(ease(m.y, hJ * 0.36, 380, Easing.inOut(Easing.quad))); // eyes over the edge
+    await sleep(450); // looks about
     // coast clear: front paws onto the ledge, a low scramble up, the hind legs land
     setPose({ n: 'leap', f: 5 });
     await run(Animated.parallel([ease(m.y, hJ * 0.2, 160, Easing.out(Easing.quad)), squash(0.97, 1.04, 160)]));
@@ -155,12 +152,11 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
             >
               <Pressable accessibilityLabel="Sleeping cat" onPress={disturb} style={{ alignItems: 'center', justifyContent: 'flex-end' }}>
                 <Animated.View style={{ opacity: mix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
-                  <RigCat key={coat} rig="sleep" coat={coat} height={h} temper="sleepy" seed={coat.length * 13 + 5} fallback={<Sprite name="sleep" coat={coat} height={h} playing={false} />} />
+                  <RigCat key={coat} rig="sleep" coat={coat} height={h} temper="sleepy" seed={coat.length * 13 + 5} fallback={<Sprite name="curl" coat={coat} height={h} playing={false} />} />
                 </Animated.View>
                 {pose ? (
                   <Animated.View pointerEvents="none" style={{ position: 'absolute', bottom: 0, opacity: mix }}>
-                    {/* the drawn poses face right; the sleeping rig lies with its head to the left: mirror them to match */}
-                    <Sprite name={pose.n} coat={coat} height={hOf(pose.n)} frame={pose.f} grounded flip />
+                    <Sprite name={pose.n} coat={coat} height={hOf(pose.n)} frame={pose.f} grounded />
                   </Animated.View>
                 ) : null}
               </Pressable>

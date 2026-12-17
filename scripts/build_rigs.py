@@ -65,28 +65,40 @@ def _ellipse(X, Y, cx, cy, rx, ry):
     return ((X - cx) / rx) ** 2 + ((Y - cy) / ry) ** 2 <= 1
 
 
+# Points below were placed on art/up/125 at an earlier size; Z maps them to its current size (the second
+# sheets were later scaled up 105/98 to the idle cat's height; the 18 px margin stays).
+_ZK = 105 / 98
+def Z(x, y):
+    return ((x - 18) * _ZK + 18, (y - 18) * _ZK + 18)
+
+
 def sleep_regions(al, hsv, X, Y, B, lab):
+    """The curled cat of the second sheet (art/up/125: head on the right, tail wrapped along the front)."""
+    U = lambda v: (v - 18) / _ZK + 18  # back to the placement size
+    x, y = U(X), U(Y)
     lab[al] = B['body']
-    lab[al & (X > 150) & (Y < 188)] = B['chest']                        # the curled back rises and falls
-    lab[al & (X < 160) & (Y > 84) & (Y < 190)] = B['head']              # the face, tucked in
-    lab[al & _ellipse(X, Y, 148, 170, 32, 19)] = B['paw']               # the tucked front paw
-    lab[al & _ellipse(X, Y, 85, 58, 46, 42) & (Y < 96)] = B['flower']
+    lab[al & (x < 150) & (y < 175)] = B['chest']                       # the curled back rises and falls
+    lab[al & _ellipse(x, y, 226, 146, 84, 80) & (y < 212)] = B['head']  # the face, resting on the paws
+    lab[al & _ellipse(x, y, 226, 214, 50, 17)] = B['paw']               # the tucked front paw
+    lab[al & _ellipse(x, y, 190, 62, 48, 42) & (y < 100)] = B['flower']
 
 
+# The sleeping cat is the second sheet's curl (its last frame), so the living cat and the drawn lie-down,
+# curl and wake frames are one drawing in one style (scarf, flat shading, flower) at one size.
 RIGS['sleep'] = dict(
-    sprite=35, padded=True,
+    sprite=125, padded=True,
     bones={
-        'body': (None, (150, 224)),
-        'chest': ('body', (205, 214)),
-        'head': ('body', (92, 192)),
-        'flower': ('head', (92, 92)),
-        'paw': ('body', (176, 170)),
-        'tail0': ('body', (252, 196)),
-        'tail1': ('tail0', (208, 203)),
-        'tail2': ('tail1', (164, 207)),
+        'body': (None, Z(165, 228)),
+        'chest': ('body', Z(100, 196)),
+        'head': ('body', Z(196, 200)),
+        'flower': ('head', Z(190, 96)),
+        'paw': ('body', Z(200, 214)),
+        'tail0': ('body', Z(52, 196)),
+        'tail1': ('tail0', Z(100, 206)),
+        'tail2': ('tail1', Z(150, 209)),
     },
-    tail=[(262, 190), (252, 196), (208, 203), (164, 207), (116, 207)],
-    tail_region=lambda X, Y: (Y > 190) & (X > 108),
+    tail=[Z(40, 190), Z(52, 196), Z(100, 206), Z(150, 209), Z(198, 205)],
+    tail_region=lambda X, Y: (Y > Z(0, 178)[1]) & (X < Z(200, 0)[0]) & (X > Z(30, 0)[0]),
     regions=sleep_regions,
 )
 
@@ -441,7 +453,7 @@ def build(name, cfg):
     ), (P, tri, full, Wm)
 
 
-STRIP_OF = {'sit': 'idle', 'sleep': 'sleep', 'walk': 'walk'}
+STRIP_OF = {'sit': ('idle', 0), 'sleep': ('curl', 5), 'walk': ('walk', 0)}  # the drawn frame each rig matches
 
 
 def fit(name, rig):
@@ -449,9 +461,9 @@ def fit(name, rig):
     (the rig textures keep more outline inside their box), so a cat doesn't grow or shrink when it changes
     between the rig and a drawn pose."""
     src = open(os.path.join(ROOT, 'src/cats/sprites.ts')).read()
-    n = STRIP_OF[name]
+    n, f = STRIP_OF[name]
     w, h, pad = map(int, re.search(n + r': \{ frames: \d+, w: (\d+), h: (\d+), pad: (\d+)', src).groups())
-    a = cv2.imread(os.path.join(ROOT, f'assets/cats/ginger/{n}.png'), cv2.IMREAD_UNCHANGED)[:, :w, 3]
+    a = cv2.imread(os.path.join(ROOT, f'assets/cats/ginger/{n}.png'), cv2.IMREAD_UNCHANGED)[:, f * w:(f + 1) * w, 3]
     ys = np.nonzero(a > 128)[0]
     strip = (ys.max() - ys.min()) / (h - 2 * pad)
     t = cv2.imread(os.path.join(ROOT, f'assets/cats/ginger/rig_{name}.png'), cv2.IMREAD_UNCHANGED)[..., 3]

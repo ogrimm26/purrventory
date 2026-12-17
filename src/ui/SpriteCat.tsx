@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, View } from 'react-native';
 import type { Mood } from '@/cats/catSvg';
 import { SPRITES, SPRITE_SRC, type CoatId, type SpriteName } from '@/cats/sprites';
-import { CURL_TO_RIG, FRAME_LIFT, FRAME_SCALE } from '@/cats/spriteScale';
+import { FRAME_LIFT, FRAME_SCALE } from '@/cats/spriteScale';
 import { fx } from './feedback';
 import { useMe } from './useMe';
 import { RigCat } from './RigCat';
@@ -123,7 +123,7 @@ export function Sprite({
     >
       {/* each drawn frame scaled to the sitting cat's size (the sheet draws some poses bigger), about the feet */}
       <View pointerEvents="none" style={{ position: 'absolute', left: -m, top: -m, width: w, height: fh, overflow: 'hidden', transformOrigin: `50% ${((fh - m) / fh) * 100}%`, transform: [{ scale: FRAME_SCALE[name]?.[frame % s.frames] ?? 1 }] }}>
-        <Image source={SPRITE_SRC[coatId(coat)][name]} style={{ position: 'absolute', left: -(frame % s.frames) * w, top: 0, width: w * s.frames, height: fh }} resizeMode="stretch" />
+        <Image source={SPRITE_SRC[coatId(coat)][name]} style={{ position: 'absolute', left: -((s.at ?? 0) + (frame % s.frames)) * w, top: 0, width: w * (s.of ?? s.frames), height: fh }} resizeMode="stretch" />
       </View>
     </View>
   );
@@ -172,9 +172,9 @@ const REST: Record<Mood, Rest> = {
 };
 const isRig = (r: Rest): r is 'rig' | 'rig_sleep' => r === 'rig' || r === 'rig_sleep';
 /** Which rig, and the sprite whose box gives its size. */
-const RIG_OF = { rig: { rig: 'sit', box: 'idle' }, rig_sleep: { rig: 'sleep', box: 'sleep' } } as const;
+const RIG_OF = { rig: { rig: 'sit', box: 'idle' }, rig_sleep: { rig: 'sleep', box: 'curl' } } as const; // the sleeping rig is the curl's last frame
 const TEMPER: Record<Mood, Temper> = { neutral: 'calm', happy: 'content', love: 'content', smug: 'alert', shocked: 'alert', sad: 'annoyed', sleepy: 'sleepy' };
-const INTO: Partial<Record<Mood, SpriteName>> = { sleepy: 'lie_down' };
+const INTO: Partial<Record<Mood, SpriteName>> = { sleepy: 'curl' }; // lies down and curls up, into the sleeping rig
 /** Now and then (rarely: the rig is never still, so poses are for real moments). */
 const FIDGET: Partial<Record<Mood, SpriteName[]>> = {
   neutral: ['groom', 'stretch', 'yawn', 'look_back'],
@@ -237,7 +237,7 @@ export function Mascot({
 
   useEffect(() => {
     const rest = REST[mood];
-    warm(c, ['jump', 'sit_up', 'turn', 'leap', ...(isRig(rest) ? [] : [rest]), ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : [])]);
+    warm(c, ['jump', 'sit_up', 'turn', 'sit_up_l', 'leap', 'curl', ...(isRig(rest) ? [] : [rest]), ...(FIDGET[mood] ?? []), ...(INTO[mood] ? [INTO[mood]!] : [])]);
   }, [c, mood]);
 
   const show = (p: Rest) =>
@@ -279,12 +279,12 @@ export function Mascot({
     await run(squash(1.03, 0.96, 90));
     setLeapF({ n: 'sit_up', f: 2 });
     await new Promise((r) => setTimeout(r, 90));
-    // the living cat sits taller than the drawn sit: it starts at the drawing's height and rises from the feet
-    mo.sy.setValue(0.84);
-    mo.sx.setValue(1.03);
+    // the living cat sits a little taller than the drawn sit: it starts just below and settles up from the feet
+    mo.sy.setValue(0.96);
+    mo.sx.setValue(1.01);
     leapMix.setValue(0);
     setLeapF(null);
-    await run(Animated.sequence([Animated.parallel([tw(mo.sx, 1, 240, Easing.out(Easing.cubic)), tw(mo.sy, 1.015, 240, Easing.out(Easing.cubic))]), squash(1, 1, 100)])); // a slow rise from the feet, not a pop
+    await run(Animated.parallel([tw(mo.sx, 1, 200, Easing.out(Easing.cubic)), tw(mo.sy, 1, 200, Easing.out(Easing.cubic))]));
   };
   /**
    * Tapped: the cat leaps away like a cat, drawn frame by frame. It turns round
@@ -307,6 +307,11 @@ export function Mascot({
       setLeapF({ n: 'turn', f });
       await wait(ms);
     }
+    // the body follows the head down: half-crouched, facing left, then the crouch
+    setLeapF({ n: 'sit_up_l', f: 3 });
+    await wait(60);
+    setLeapF({ n: 'sit_up_l', f: 2 });
+    await wait(70);
     // 2. crouches, weight back, and wiggles its bottom
     setLeapF({ n: 'leap', f: 1, flip: true });
     await run(Animated.parallel([tw(mo.sx, 1.04, 110, Easing.in(Easing.quad)), tw(mo.sy, 0.95, 110, Easing.in(Easing.quad))]));
@@ -427,8 +432,7 @@ export function Mascot({
   };
 
   const spriteH = shown ? (height * boxH(shown)) / TALLEST : 0;
-  // the sleeping rig is drawn smaller than the drawn poses around it (the lie-down it settles from): match its body
-  const rigH = rigOn ? ((height * boxH(RIG_OF[rigOn].box)) / TALLEST) * (rigOn === 'rig_sleep' ? 1 / CURL_TO_RIG : 1) : 0;
+  const rigH = rigOn ? (height * boxH(RIG_OF[rigOn].box)) / TALLEST : 0;
   if (!known) return <View style={{ height, minWidth: height }} />;
   return (
     <Pressable onPress={pet} disabled={noPet} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? 'The cat' : 'Pet the cat'}>

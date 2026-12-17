@@ -11,7 +11,7 @@ Repairs (found by zooming each frame):
   turn 02          front view had whiskers on one cheek only → mirrored onto the other
   turn 08, nap 07  floating "twitch" marks → removed (the app animates the ear instead)
   jump 02          eye drawn a stronger yellow than the rest, and whiskers on the back of the head → eye recoloured, whiskers removed
-  nap 04-07        whiskers missing in the curled frames → copied from the curled frame that has them
+  nap 04-07        nose and whiskers missing in the curled frames → drawn, as on the frames that have them
 Flower outlines firmed up in the main sheet's darkest ginger (see flower_outline).
 Irises recoloured from peach to the main sheet's pale yellow (see iris_yellow).
 Every sheet is scaled so its sitting cat is as tall as the main sheet's; the sheets match each other by the flower.
@@ -26,8 +26,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 C2, CUT, UP = (os.path.join(ROOT, p) for p in ('art/cut2', 'art/cut', 'art/up'))
 K, UPPAD = 3, 18
 # The new sheets draw the flower bigger relative to the cat, so they are matched on the sitting cat's height
-# (main sheet: ~98 px, ears to paws; turn sheet frame 0: 199 px) and the sheets to each other by the flower.
-MAIN_FLOWER = 45.3 * 98 / 199  # = the flower width a new-sheet cat has once scaled to the main cat's height
+# (main sheet: the idle cat as it shows, ~105 px, ears to paws; turn sheet frame 0: 199 px) and the sheets to each other by the flower.
+MAIN_FLOWER = 45.3 * 105 / 199  # = the flower width a new-sheet cat has once scaled to the main cat's height
 FLOWER = dict(turn=45.3, nap=49.5, jump=46.0)  # the same on each new sheet (front-facing / curled frames)
 FIRST = dict(turn=100, nap=120, jump=140)
 
@@ -204,8 +204,15 @@ def remove_back_whiskers(a):
     y0, y1, x0, x1 = ys.min() - 4, ys.max() + 5, xs.min() - 3, xs.max() + 10
     box = np.zeros(g.shape, bool)
     box[y0:y1, x0:x1] = True
-    wh = box & (a[..., 3] > 20) & (((h[..., 1] < 110) & (h[..., 2] > 80)) | (h[..., 2] < 70))
-    return erase(a, wh)
+    strokes = box & (a[..., 3] > 20) & (h[..., 1] < 110) & (h[..., 2] > 80)
+    dot = box & (a[..., 3] > 20) & (h[..., 2] < 70)
+    # the dot sits on the head's outline: paint it with that outline's colour, keeping the silhouette whole
+    ink = (a[..., 3] > 200) & (h[..., 0] >= 3) & (h[..., 0] <= 20) & (h[..., 1] > 180) & (h[..., 2] < 215) & ~dot
+    near = cv2.dilate(dot.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0
+    a = a.copy()
+    if (ink & near).any():
+        a[..., :3][cv2.dilate(dot.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = np.median(a[ink & near][:, :3], axis=0)
+    return erase(a, strokes)
 
 
 def closed_eye_y(a):
@@ -218,26 +225,27 @@ def closed_eye_y(a):
     return int(cen[j][1]), int(st[j, 0] + st[j, 2])
 
 
-def front_whisker_patch(a):
-    """Nose dot and whiskers of curled frame nap 03, as a patch anchored at the nose, which sits on the face's
-    edge level with the near closed eye."""
+def add_whiskers(a):
+    """Curled frames drawn without a nose and whiskers: draw them as the sheet does on the frames that have
+    them (a dark nose dot on the face's edge, level with the near closed eye, and three thin brownish-grey
+    whiskers fanning out), anti-aliased at 4x and laid over the drawing."""
     ey, ex = closed_eye_y(a)
     edge = right_edge(a, ey, ex)
-    y0, y1, x0 = ey - 18, ey + 24, edge - 6
-    m = line_marks(a)[y0:y1, x0:].copy()
-    m &= ~((hsv(a)[y0:y1, x0:, 1] > 150) & (hsv(a)[y0:y1, x0:, 2] > 110))
-    p = a[y0:y1, x0:].copy()
-    p[..., 3] = np.where(m, p[..., 3], 0)
-    return p, x0 - edge, y0 - ey
-
-
-def add_whiskers(a, wp):
-    """Put the nose and whiskers on the edge of the face, level with the near closed eye."""
-    p, dx, dy = wp
-    ey, ex = closed_eye_y(a)
-    edge = right_edge(a, ey, ex)
-    a, _ = paste(a, p, edge + dx, ey + dy)
-    return a
+    S = 4
+    pad = 24  # room on the right only: growing the canvas left or up would move the frame on its sheet
+    H, W = a.shape[:2]
+    layer = np.zeros((H * S, (W + pad) * S, 4), np.uint8)
+    nx, ny = edge - 1, ey + 1
+    for d0, d1, ln in ((-1.5, -6.5, 15), (0.5, 0.5, 16), (2.5, 7.5, 14)):
+        p0 = (int((nx - 2) * S), int((ny + d0) * S))
+        p1 = (int((nx + ln) * S), int((ny + d1) * S))
+        cv2.line(layer, p0, p1, (142, 158, 185, 235), int(1.3 * S), cv2.LINE_AA)
+    cv2.circle(layer, (int(nx * S), int(ny * S)), int(2.3 * S), (30, 26, 42, 255), -1, cv2.LINE_AA)
+    small = cv2.resize(layer, (W + pad, H), interpolation=cv2.INTER_AREA)
+    out, _ = paste(a, small, 0, 0)
+    xs = np.nonzero(out[..., 3].max(axis=0) > 0)[0]
+    out = out[:, :max(W, xs.max() + 4)]  # trim the unused room
+    return out
 
 
 def iris_yellow(a):
@@ -299,14 +307,14 @@ def fixes():
     T = {i: load('turn', i) for i in range(15)}
     T[0], T[1] = add_near_whiskers(T[0]), add_near_whiskers(T[1])
     T[2] = mirror_whiskers(T[2])
+    T[3], T[4] = add_near_whiskers(T[3]), add_near_whiskers(T[4])  # 3/4 left: the far cheek's whiskers, as in 0 and 1
     T[8] = add_near_whiskers(drop_marks(T[8]))
     order = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 10, 11, 12, 13]  # the sit-up row's crouch was cut last
     out['turn'] = [flower_outline(iris_yellow(T[i])) for i in order]
     N = {i: load('nap', i) for i in range(12)}
     N[7] = drop_marks(N[7])
-    wp = front_whisker_patch(N[3])
     for i in (4, 5, 6, 7):
-        N[i] = add_whiskers(N[i], wp)
+        N[i] = add_whiskers(N[i])
     out['nap'] = [flower_outline(iris_yellow(N[i])) for i in range(12)]
     J = {i: load('jump', i) for i in range(8)}
     J[2] = remove_back_whiskers(fix_eye(J[2]))

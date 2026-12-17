@@ -409,9 +409,11 @@ export function Empty({
   box?: boolean;
 }) {
   return (
-    <View style={{ alignItems: 'center', paddingVertical: 24, gap: 6 }}>
+    <View style={{ alignItems: 'center', paddingVertical: box ? 40 : 24, gap: 6 }}>
       {box ? (
-        <Sprite name="box" coat={coat} height={(210 * boxH('box')) / boxW('box')} playing={false} />
+        <View style={{ marginBottom: 10 }}>
+          <Sprite name="box" coat={coat} height={(240 * boxH('box')) / boxW('box')} playing={false} />
+        </View>
       ) : scene ? (
         <LottieCat scene={scene} width={230} />
       ) : (
