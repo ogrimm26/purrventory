@@ -30,6 +30,10 @@ test('category from a typed name: dairy goes to the fridge, spices beat their ve
     ['Namkeen', 'snacks'],
     ['दूध', 'dairy'],
     ['palak', 'produce'],
+    ['Potato chips', 'snacks'],
+    ['Banana chips', 'snacks'],
+    ['Garlic bread', 'bakery'],
+    ['Aloo paratha', 'bakery'],
     ['Washing powder', null],
     ['', null],
   ];
@@ -48,6 +52,8 @@ test('search finds other names of the same food', () => {
   assert.ok(searchTerms('दूध').includes('milk'));
   assert.ok(searchTerms('Coriander').includes('dhaniya'));
   assert.ok(searchTerms('eggs').includes('anda'));
+  assert.ok(searchTerms('gram flour').includes('besan'));
+  assert.ok(searchTerms('nariyal').includes('coconut'));
   assert.deepEqual(searchTerms('olive oil'), ['olive oil']);
   assert.deepEqual(searchTerms('  '), []);
 });
@@ -55,5 +61,5 @@ test('search finds other names of the same food', () => {
 import { matchStorage } from '../src/domain/foodMatch.ts';
 test('produce that lives on the counter', () => {
   for (const n of ['Aloo', 'Pyaaz', 'onions', 'Garlic', 'Bananas']) assert.equal(matchStorage(n), 'counter', n);
-  for (const n of ['Spinach', 'Milk', 'Tomato']) assert.equal(matchStorage(n), null, n);
+  for (const n of ['Spinach', 'Milk', 'Tomato', 'Potato chips', 'Garlic bread', 'Aloo paratha']) assert.equal(matchStorage(n), null, n);
 });

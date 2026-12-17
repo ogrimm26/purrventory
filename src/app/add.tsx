@@ -169,6 +169,7 @@ export default function AddScreen() {
     if (!bought) return fail(`${f.kind === 'prepped' ? 'Made' : 'Bought'} date should look like 15/12/2026.`);
     if (f.expiresOn.trim() && !expires) return fail('That expiry date isn’t a real date. Try DD/MM/YYYY.');
     if (expires && diffDays(t, expires) > MAX_DAYS) return fail('That expiry date is more than 15 years away. Typo?');
+    if (expires && diffDays(t, expires) < -2 * 366) return fail('That expiry date is years ago. Typo?');
     if (saving.current) return; // a double tap must not add it twice
     saving.current = true;
     const input: StockInput = {
@@ -378,6 +379,8 @@ export default function AddScreen() {
                   ? 'That isn’t a real date. Try DD/MM/YYYY.'
                   : diffDays(t, expires) > MAX_DAYS
                     ? 'That’s more than 15 years away. Typo?'
+                    : diffDays(t, expires) < -2 * 366
+                      ? 'That’s years ago. Typo?'
                     : diffDays(t, expires) < 0
                       ? `${formatDate(expires)} · already past. Typo, or adding something gone off?`
                       : `${formatDate(expires)} · ${describeDaysLeft(diffDays(t, expires))}`

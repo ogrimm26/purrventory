@@ -51,9 +51,9 @@ export default function Places() {
             </Squish>
             {/* things kept in the area itself, not on one of its shelves */}
             {(counts[p.id] ?? 0) > 0 && locs.some((c) => c.parent_id === p.id) ? (
-              <Squish onPress={() => router.push(`/place/${p.id}`)} scaleTo={0.97}>
+              <Squish onPress={() => router.push({ pathname: '/place/[id]', params: { id: p.id, loose: '1' } })} scaleTo={0.97}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 50, paddingVertical: 6 }}>
-                  <T>Loose in the {p.name.toLowerCase()}</T>
+                  <T>{p.storage === 'counter' || p.storage === 'shelf' ? 'Loose on the' : 'Loose in the'} {p.name.toLowerCase()}</T>
                   <Count n={counts[p.id] ?? 0} small />
                 </View>
               </Squish>

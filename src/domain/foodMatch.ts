@@ -115,12 +115,28 @@ const INDEX: { kw: string; icon: string; re: RegExp }[] = Object.entries(FOOD_KE
   .flatMap(([icon, kws]) => kws.map((kw) => ({ kw, icon, re: new RegExp(` ${kw.replace(/ /g, ' ')}(?:s|es)? `) })))
   .sort((a, b) => b.kw.length - a.kw.length);
 
+/**
+ * The food a name is about: of the keywords it contains, the one that ends
+ * last (the head noun: "potato chips" is chips, "garlic bread" is bread,
+ * "coconut oil" is oil), the longest on a tie ("dhaniya powder" over "dhaniya").
+ */
+function headMatch(n: string): (typeof INDEX)[number] | undefined {
+  let best: (typeof INDEX)[number] | undefined;
+  let bestEnd = -1;
+  for (const e of INDEX) {
+    const m = e.re.exec(n);
+    if (!m) continue;
+    const end = m.index + m[0].length;
+    if (end > bestEnd) [best, bestEnd] = [e, end]; // INDEX is longest-first, so ties keep the longer keyword
+  }
+  return best;
+}
+
 /** Best icon for an item name, or null (then the category icon is used). */
 export function matchFoodIcon(name: string): string | null {
   const n = norm(name);
   if (n.trim() === '') return null;
-  for (const e of INDEX) if (e.re.test(n)) return e.icon;
-  return null;
+  return headMatch(n)?.icon ?? null;
 }
 
 export const FOOD_ICON_NAMES = Object.keys(FOOD_KEYWORDS);
@@ -159,7 +175,9 @@ export function matchCategory(name: string): string | null {
   const n = norm(name);
   if (n.trim() === '') return null;
   // a name in another script or language (दूध, palak) is matched through its English synonym
-  const food = INDEX.find((e) => e.re.test(n)) ?? searchTerms(name).map((w) => INDEX.find((e) => e.re.test(norm(w)))).find(Boolean);
+  const food = headMatch(n) ?? searchTerms(name).map((w) => headMatch(norm(w))).find(Boolean);
+  // "leftover rajma" is about the leftovers, whatever the dish
+  if (/ (leftovers?|homemade|home made|cooked) /.test(n)) return 'prep';
   const spice = SPICES.filter((e) => e.re.test(n)).sort((a, b) => b.kw.length - a.kw.length)[0];
   if (spice && (!food || spice.kw.length >= food.kw.length)) return 'spices';
   return food ? (KEYWORD_CATEGORY[food.kw] ?? ICON_CATEGORY[food.icon] ?? null) : null;
@@ -198,6 +216,8 @@ const SYNONYMS: string[][] = [
   ['tea', 'chai', 'चाय'],
   ['bread', 'pav', 'double roti', 'ब्रेड'],
   ['jaggery', 'gur', 'gud', 'गुड़'],
+  ['besan', 'gram flour', 'chickpea flour', 'बेसन'],
+  ['coconut', 'nariyal', 'narial', 'नारियल'],
 ];
 
 /** The words to search for a query: the query itself, plus its other names if it's a known food. */

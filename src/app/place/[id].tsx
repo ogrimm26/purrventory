@@ -13,21 +13,23 @@ import { C } from '@/ui/theme';
 
 export default function Place() {
   useTheme();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, loose } = useLocalSearchParams<{ id: string; loose?: string }>();
   const db = useSQLiteContext();
   const router = useRouter();
   const { data: locs } = useDbQuery(listLocations, [], [] as Location[]);
-  const { data: items, loading } = useDbQuery((d) => listInLocation(d, id), [id], [] as StockView[]);
+  const { data: all, loading } = useDbQuery((d) => listInLocation(d, id), [id], [] as StockView[]);
+  // from a "Loose in the fridge" row: only what's in the area itself, not on its shelves
+  const items = loose ? all.filter((i) => i.location_id === id) : all;
   const loc = locs.find((l) => l.id === id);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: loc?.path ?? '' }} />
+      <Stack.Screen options={{ title: loc ? (loose ? `${loc.path} · loose` : loc.path) : '' }} />
       {loc ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Icon name={loc.storage} size={34} />
+          <Icon name={/store/i.test(loc.name) ? 'storeroom' : loc.storage} size={34} />
           <T size={15} color={C.inkSoft}>
             {STORAGE_INFO[loc.storage].nickname}
           </T>

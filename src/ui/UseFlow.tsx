@@ -58,7 +58,7 @@ export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Loc
       const where = locs.find((x) => x.id === to)?.path ?? 'its spot';
       fx.saved();
       const moved = locationId && locationId !== item.location_id;
-      shieldTaps(); // the sheet closes: the second tap of a double tap must not land on the page behind
+      shieldTaps(800); // the sheet closes: the second tap of a double tap must not land on the page behind
       toast(`Noted${p != null ? `: ${amountLabel(level, p).toLowerCase()}` : ''}, ${moved ? 'now in' : 'back in'} ${where}.`, { mood: 'happy' });
       setStep(0);
     } finally {
