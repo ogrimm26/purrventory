@@ -126,7 +126,7 @@ export default function Cats() {
       <SectionTitle icon="bell">Reminders</SectionTitle>
       <Card style={{ gap: 12 }}>
         <Toggle
-          label="Remind us at the time below when food needs eating"
+          label="Remind us when food needs eating"
           icon="bell"
           value={settings.remind}
           onChange={async (v) => {

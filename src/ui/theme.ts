@@ -24,6 +24,7 @@ const LIGHT = {
   catLine: '#3B2A2C',
   tabBar: '#FFFFFF',
   heroLine: '#F6A55B', // the Home card: warm accent, not the loudest ink line on the screen
+  focus: '#C26A1E', // 3.7:1 on bg (the accent was 1.9:1)
 };
 
 const DARK: typeof LIGHT = {
@@ -48,6 +49,7 @@ const DARK: typeof LIGHT = {
   catLine: '#F3E6D3',
   tabBar: '#211B26',
   heroLine: '#6B4A44',
+  focus: '#F6A55B',
 };
 
 export const PALETTES = { light: LIGHT, dark: DARK };

@@ -38,7 +38,7 @@ export const categoryById = (id: string | null | undefined): Category =>
 export const STORAGE_INFO: Record<Storage, { label: string; nickname: string; emoji: string }> = {
   fridge: { label: 'Fridge', nickname: 'The Cold Cave', emoji: '🧊' },
   freezer: { label: 'Freezer', nickname: 'The Igloo', emoji: '❄️' },
-  shelf: { label: 'Shelf', nickname: 'The High Shelf', emoji: '📦' },
+  shelf: { label: 'Shelves', nickname: 'The High Shelf', emoji: '📦' },
   counter: { label: 'Counter', nickname: 'Countertop Kingdom', emoji: '🍽️' },
 };
 

@@ -121,6 +121,8 @@ export default function ItemScreen() {
             <Button
               icon="trash"
               label="It’s gone off: toss it"
+              color={C.rose}
+              textColor={C.ink}
               sfx="none"
               onPress={async () => {
                 shieldTaps();
@@ -219,7 +221,7 @@ export default function ItemScreen() {
         </View>
       )}
 
-      <SectionTitle icon="clock">History</SectionTitle>
+      <SectionTitle icon="history">History</SectionTitle>
       {events.map((e, k) => (
         <Appear key={e.id} index={k}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

@@ -107,6 +107,7 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
     await run(
       Animated.parallel([
         ease(m.y, hJ * 1.1, 380, Easing.in(Easing.quad)), // straight down behind the tile's top edge
+        ease(m.x, -0.1 * size, 380, Easing.inOut(Easing.quad)), // and a little inward, so the nose stays inside the tile
         ease(m.rot, 30, 380, Easing.in(Easing.quad)), // tail goes last
       ]),
     );

@@ -282,7 +282,7 @@ export function Mascot({
     mo.sx.setValue(1.03);
     leapMix.setValue(0);
     setLeapF(null);
-    await run(Animated.sequence([squash(1, 1.02, 130), squash(1, 1, 90)]));
+    await run(Animated.sequence([Animated.parallel([tw(mo.sx, 1, 240, Easing.out(Easing.cubic)), tw(mo.sy, 1.015, 240, Easing.out(Easing.cubic))]), squash(1, 1, 100)])); // a slow rise from the feet, not a pop
   };
   /**
    * Tapped: the cat leaps away like a cat, drawn frame by frame (jump strip: 1
@@ -295,7 +295,7 @@ export function Mascot({
   const leapAway = async () => {
     if (reduce) return;
     const h = height;
-    const off = -2.4 * h; // far enough past the screen's left edge from where the card puts it
+    const off = -1.7 * h; // just past the screen's left edge from where the card puts it (no long invisible flight)
     fx.mrrp();
     leapMix.setValue(1); // hard cuts between the living cat and the drawings
     // 1. turn to the left (a ¾ drawing), then crouch and wiggle
@@ -323,7 +323,8 @@ export function Mascot({
         squash(1, 1, 120),
       ]),
     );
-    await new Promise((r) => setTimeout(r, 150)); // just out of sight
+    mo.x.setValue(-1.5 * h); // comes back from just past the edge
+    await new Promise((r) => setTimeout(r, 70)); // just out of sight
     // 4. bounds back in from the same edge, facing home, and lands on its spot
     setLeapF({ n: 'jump', f: 2 });
     mo.rot.setValue(-8);
@@ -350,7 +351,7 @@ export function Mascot({
     mo.sx.setValue(1.03);
     leapMix.setValue(0);
     setLeapF(null);
-    await run(Animated.sequence([squash(1, 1.02, 130), squash(1, 1, 90)]));
+    await run(Animated.sequence([Animated.parallel([tw(mo.sx, 1, 240, Easing.out(Easing.cubic)), tw(mo.sy, 1.015, 240, Easing.out(Easing.cubic))]), squash(1, 1, 100)])); // a slow rise from the feet, not a pop
   };
 
   /** Play a one-off animation to its end (or hold a single pose for `ms`). */

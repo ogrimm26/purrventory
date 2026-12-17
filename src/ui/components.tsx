@@ -292,7 +292,7 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
             backgroundColor: C.card,
             borderRadius: R.sm,
             borderWidth: 2,
-            borderColor: focus ? C.peachDeep : C.line,
+            borderColor: focus ? C.focus : C.line,
             outlineWidth: 0, // the warm border is the focus ring (no browser ring on top)
             paddingHorizontal: 12,
             paddingVertical: 10,

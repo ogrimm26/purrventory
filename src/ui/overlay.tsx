@@ -89,10 +89,10 @@ function Toast() {
         position: 'absolute',
         left: 16,
         right: 16,
-        bottom: 68 + insets.bottom + 12, // just above the tab bar: clear of the screen title and of the list
+        top: insets.top + 60, // under the header: over the top card, never over the title, the bottom actions or the list rows
         alignItems: 'center',
         opacity: y,
-        transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [50, 0] }) }, { scale: y.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }],
+        transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [-40, 0] }) }, { scale: y.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }],
       }}
     >
       <View

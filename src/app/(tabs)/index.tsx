@@ -123,6 +123,7 @@ export default function Home() {
       },
     });
   };
+  const spoilt = all.filter((i) => i.freshness === 'expired').length; // the tile counts the whole stash, like its neighbours
   const goneOff = items.filter((i) => i.freshness === 'expired');
 
   let n = 0; // stagger index across sections
@@ -185,7 +186,11 @@ export default function Home() {
         <Napper coat={coats[1]} style={{ marginTop: 40 }}>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Stat n={all.length} label="in the stash" color={C.lavender} />
-            <Stat n={all.filter((i) => ['soon', 'today'].includes(i.freshness)).length} label="eat soon" color={C.butter} />
+            <Stat
+              n={all.filter((i) => ['soon', 'today'].includes(i.freshness)).length}
+              label={spoilt ? `eat soon · ${spoilt} gone off` : 'eat soon'}
+              color={C.butter}
+            />
             <Stat n={all.filter((i) => i.opened_on).length} label="opened" color={C.mint} />
           </View>
         </Napper>

@@ -36,7 +36,8 @@ export const OPENMOJI_FOR = {
   moon: 'crescent-moon',
   sun: 'sun',
   speaker: 'speaker-high-volume',
-  storeroom: 'card-file-box',
+  storeroom: 'package',
+  history: 'scroll',
   archive: 'file-cabinet',
 } as const;
 
