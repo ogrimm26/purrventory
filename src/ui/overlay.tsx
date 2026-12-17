@@ -116,7 +116,7 @@ function Toast() {
         }}
       >
         {msg.icon ? <Icon name={msg.icon} size={34} /> : <CatFace coat={me?.coat ?? 'ginger'} mood={msg.mood ?? 'happy'} size={36} />}
-        <T weight="medium" style={{ flexShrink: 1 }}>
+        <T weight="medium" numberOfLines={2} style={{ flexShrink: 1 }}>
           {msg.text}
         </T>
         {msg.action ? (

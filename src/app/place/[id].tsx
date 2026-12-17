@@ -59,7 +59,8 @@ export default function Place() {
             <Button small label="Cancel" variant="ghost" onPress={() => setEditing(false)} />
           </View>
         </Card>
-      ) : (
+      ) : loose ? null : (
+        // the "loose" view isn't a spot of its own: no renaming or removing the whole area from here
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Button
             small

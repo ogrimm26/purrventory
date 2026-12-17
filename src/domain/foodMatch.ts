@@ -142,7 +142,7 @@ export function matchFoodIcon(name: string): string | null {
 export const FOOD_ICON_NAMES = Object.keys(FOOD_KEYWORDS);
 
 /** Words whose category differs from their icon's (curd shares the bowl with batter, but it's dairy). */
-const KEYWORD_CATEGORY: Record<string, string> = { curd: 'dairy', dahi: 'dairy', yogurt: 'dairy', yoghurt: 'dairy', raita: 'dairy', shrikhand: 'dairy' };
+const KEYWORD_CATEGORY: Record<string, string> = { 'coconut milk': 'sauces', 'coconut water': 'drinks', curd: 'dairy', dahi: 'dairy', yogurt: 'dairy', yoghurt: 'dairy', raita: 'dairy', shrikhand: 'dairy' };
 
 /** Category of each food icon (ids from domain/categories). */
 const ICON_CATEGORY: Record<string, string> = {
@@ -233,6 +233,8 @@ export function searchTerms(q: string): string[] {
 const COUNTER_ICONS = new Set(['onion', 'potato', 'garlic', 'banana', 'coconut', 'mango', 'pineapple', 'watermelon']);
 /** Where something usually lives, when that differs from its category's default; else null. */
 export function matchStorage(name: string): 'counter' | null {
-  const icon = matchFoodIcon(name) ?? searchTerms(name).map((w) => matchFoodIcon(w)).find(Boolean) ?? null;
-  return icon && COUNTER_ICONS.has(icon) ? 'counter' : null;
+  // only the plain vegetable or fruit: "coconut milk" or "aloo paratha" isn't kept in the basket
+  const n = norm(name);
+  const hit = headMatch(n) ?? searchTerms(name).map((w) => headMatch(norm(w))).find(Boolean);
+  return hit && !hit.kw.includes(' ') && COUNTER_ICONS.has(hit.icon) ? 'counter' : null;
 }

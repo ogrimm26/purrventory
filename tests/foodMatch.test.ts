@@ -61,5 +61,5 @@ test('search finds other names of the same food', () => {
 import { matchStorage } from '../src/domain/foodMatch.ts';
 test('produce that lives on the counter', () => {
   for (const n of ['Aloo', 'Pyaaz', 'onions', 'Garlic', 'Bananas']) assert.equal(matchStorage(n), 'counter', n);
-  for (const n of ['Spinach', 'Milk', 'Tomato', 'Potato chips', 'Garlic bread', 'Aloo paratha']) assert.equal(matchStorage(n), null, n);
+  for (const n of ['Spinach', 'Milk', 'Tomato', 'Potato chips', 'Garlic bread', 'Aloo paratha', 'Coconut milk']) assert.equal(matchStorage(n), null, n);
 });
