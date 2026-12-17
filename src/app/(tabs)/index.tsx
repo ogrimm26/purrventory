@@ -176,11 +176,9 @@ export default function Home() {
               {line}
             </T>
             {/* a pet gets a reply under the status line, never instead of it */}
-            {petLine ? (
-              <T size={13} color={C.inkSoft} style={{ fontStyle: 'italic' }}>
-                {petLine}
-              </T>
-            ) : null}
+            <T size={13} color={C.inkSoft} numberOfLines={1} style={{ opacity: petLine ? 1 : 0 }}>
+              {petLine ?? ' '}
+            </T>
           </View>
         </Card>
 

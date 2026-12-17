@@ -336,7 +336,7 @@ export default function AddScreen() {
         {locs
           .filter((l) => allSpots || !l.parent_id || l.id === locationId)
           .map((l) => (
-            <Chip key={l.id} label={l.parent_id ? l.path : l.name} icon={l.parent_id ? undefined : l.storage} selected={locationId === l.id} color={C.lavender} onPress={() => set({ locationId: l.id })} />
+            <Chip key={l.id} label={l.parent_id ? l.path : l.name} icon={l.parent_id ? undefined : /store/i.test(l.name) ? 'storeroom' : l.storage} selected={locationId === l.id} color={C.lavender} onPress={() => set({ locationId: l.id })} />
           ))}
         {!allSpots && locs.some((l) => l.parent_id) ? <Chip label="More spots…" onPress={() => setAllSpots(true)} /> : null}
       </ChipRow>

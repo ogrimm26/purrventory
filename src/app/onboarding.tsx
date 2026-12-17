@@ -55,7 +55,7 @@ export default function Onboarding() {
       </ChipRow>
 
       <Card>
-        <Toggle label="Remind us at 7 pm when food needs eating" icon="clock" value={remind} onChange={setRemind} />
+        <Toggle label="Remind us at 7 pm when food needs eating" icon="bell" value={remind} onChange={setRemind} />
       </Card>
 
       <Button
@@ -69,7 +69,10 @@ export default function Onboarding() {
           const idB = b.name.trim() ? await upsertMember(db, b) : null;
           await setSetting(db, 'me', meIsA ? idA : idB);
           // reminders are on unless switched off here; the phone asks for permission now, once
-          if (remind && remindersSupported && (await askReminderPermission())) update('remind', true);
+          if (remind && remindersSupported) {
+            if (await askReminderPermission()) update('remind', true);
+            else toast('Reminders are blocked. Turn on notifications for Purrventory in your phone settings.', { mood: 'sad' });
+          }
           fx.finished();
           toast(`Welcome home, ${(meIsA ? a : b).name.trim()}!`);
           router.replace('/');

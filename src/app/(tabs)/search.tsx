@@ -42,7 +42,7 @@ export default function Search() {
         />
       </Peeker>
       <ChipRow>
-        <Chip label="Include finished & thrown out" icon="clock" selected={showGone} onPress={() => setShowGone((v) => !v)} />
+        <Chip label="Include finished & thrown out" icon="archive" selected={showGone} onPress={() => setShowGone((v) => !v)} />
       </ChipRow>
 
       {!term ? (

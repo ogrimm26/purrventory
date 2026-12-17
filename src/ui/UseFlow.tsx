@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -7,6 +7,7 @@ import { amountLabel, levelFromPct, STORAGE_INFO, type Storage } from '@/domain/
 import { Button, Chip, ChipRow, Icon, shieldTaps, T } from './components';
 import { fx } from './feedback';
 import { toast } from './overlay';
+import { sheetOpen } from './companions';
 import { useTheme } from './settings';
 import { C, R } from './theme';
 
@@ -24,13 +25,19 @@ const LEFT: [string, number][] = [
  * it?" asks for the new spot first. Every use still records where the item
  * lives. A double tap can't log it twice.
  */
-export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]; who: string | null }) {
+export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Location[]; who: string | null; /** a secondary button (when something else leads) */ quiet?: boolean }) {
   useTheme();
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [pct, setPct] = useState<number | null>(null);
   const busy = useRef(false);
+  const open = step !== 0;
+  useEffect(() => {
+    if (!open) return;
+    sheetOpen(true);
+    return () => sheetOpen(false);
+  }, [open]);
   const tracked = item.level !== 'na';
 
   const current = locs.find((l) => l.id === item.location_id);
@@ -84,6 +91,7 @@ export function UseFlow({ item, locs, who }: { item: StockView; locs: Location[]
       <Button
         label="I used some"
         icon="paw"
+        variant={quiet ? 'soft' : undefined}
         sfx="open"
         onPress={() => {
           setPct(null);

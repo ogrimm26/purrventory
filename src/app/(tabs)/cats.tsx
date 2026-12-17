@@ -93,14 +93,14 @@ export default function Cats() {
             onChange={(v) => update('theme', v)}
             options={[
               { value: 'system', label: 'Auto' },
-              { value: 'light', label: 'Day', icon: 'sparkle' },
-              { value: 'dark', label: 'Night', icon: 'clock' },
+              { value: 'light', label: 'Day', icon: 'sun' },
+              { value: 'dark', label: 'Night', icon: 'moon' },
             ]}
           />
         </View>
         <Toggle
           label="Sounds"
-          icon="sparkle"
+          icon="speaker"
           value={settings.sound}
           onChange={(v) => {
             update('sound', v);
@@ -123,11 +123,11 @@ export default function Cats() {
         </View>
       </Card>
 
-      <SectionTitle icon="clock">Reminders</SectionTitle>
+      <SectionTitle icon="bell">Reminders</SectionTitle>
       <Card style={{ gap: 12 }}>
         <Toggle
-          label="Remind me when food needs eating"
-          icon="clock"
+          label="Remind us at the time below when food needs eating"
+          icon="bell"
           value={settings.remind}
           onChange={async (v) => {
             if (!v) return update('remind', false);
@@ -167,7 +167,7 @@ export default function Cats() {
                 const ok = await sendTestReminder();
                 if (ok) {
                   fx.saved();
-                  toast('Test on its way!', { icon: 'clock' });
+                  toast('Test on its way!', { icon: 'bell' });
                 } else {
                   fx.error();
                   toast('Notifications are off for Purrventory.', { mood: 'sad' });
@@ -197,7 +197,7 @@ export default function Cats() {
         </T>
       </Card>
 
-      <SectionTitle icon="clock">Coming soon</SectionTitle>
+      <SectionTitle icon="sparkle">Coming soon</SectionTitle>
       <Card style={{ gap: 6 }}>
         <T>Sharing the list between phones (no cloud)</T>
         <T>Barcode scanning</T>

@@ -12,7 +12,8 @@ export type IconName =
   | 'dairy' | 'produce' | 'grains' | 'spices' | 'sauces' | 'snacks' | 'bakery' | 'meat'
   | 'frozen' | 'drinks' | 'prep' | 'other'
   | 'fridge' | 'freezer' | 'shelf' | 'counter'
-  | 'home' | 'search' | 'places' | 'cats' | 'paw' | 'gear' | 'pin' | 'clock' | 'sparkle' | 'trash' | 'move' | 'edit' | 'open' | 'cart';
+  | 'home' | 'search' | 'places' | 'cats' | 'paw' | 'gear' | 'pin' | 'clock' | 'sparkle' | 'trash' | 'move' | 'edit' | 'open' | 'cart'
+  | 'calendar' | 'hourglass' | 'bell' | 'moon' | 'sun' | 'speaker' | 'storeroom' | 'archive';
 
 
 const FACE_INK = '#3B2A2C';
@@ -37,7 +38,8 @@ function make(line: string) {
   return { shape, fillOnly, st, dot, face };
 }
 
-const BODIES: Record<IconName, (k: ReturnType<typeof make>, line: string) => string> = {
+/** Hand-drawn bodies; names that come from OpenMoji only may be missing here. */
+const BODIES: Partial<Record<IconName, (k: ReturnType<typeof make>, line: string) => string>> = {
   dairy: ({ shape, fillOnly, st, face }) =>
     shape('M13 42V19l5-10h12l5 10v23z', '#FFFFFF') +
     fillOnly('M13 26h22v10H13z', '#9CCFEA') +
@@ -163,12 +165,12 @@ export function iconSvg(name: IconName, line: string, muted = false): string {
     // OpenMoji art sits inside a ~10% margin; crop a little so it matches our sizing
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 64 64"><g opacity="${muted ? 0.45 : 1}">${body}</g></svg>`;
   }
-  const body = BODIES[name](make(line), line);
+  const body = (BODIES[name] ?? BODIES.paw)!(make(line), line);
   const g = muted ? `<g opacity="0.45">${body}</g>` : body;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">${g}</svg>`;
 }
 
-export const ICON_NAMES = Object.keys(BODIES) as IconName[];
+export const ICON_NAMES = [...new Set([...Object.keys(BODIES), ...Object.keys(OPENMOJI_FOR)])] as IconName[];
 
 /** The add button: a cat head with a plus nose. viewBox 0 0 64 64. */
 export function fabSvg(fill: string, line: string): string {

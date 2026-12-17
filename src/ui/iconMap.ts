@@ -8,7 +8,7 @@ export const OPENMOJI_FOR = {
   dairy: 'glass-of-milk',
   produce: 'leafy-green',
   grains: 'sheaf-of-rice',
-  spices: 'hot-pepper',
+  spices: 'salt', // a shaker, not a chilli (jeera isn't a chilli)
   sauces: 'jar-with-red-content',
   snacks: 'cookie',
   bakery: 'bread',
@@ -29,6 +29,15 @@ export const OPENMOJI_FOR = {
   edit: 'pencil',
   open: 'bottle-with-popping-cork',
   cart: 'shopping-cart',
+  // one meaning per icon (visual review)
+  calendar: 'spiral-calendar',
+  hourglass: 'hourglass-not-done',
+  bell: 'bell',
+  moon: 'crescent-moon',
+  sun: 'sun',
+  speaker: 'speaker-high-volume',
+  storeroom: 'card-file-box',
+  archive: 'file-cabinet',
 } as const;
 
 const S = 'fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';

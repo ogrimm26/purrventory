@@ -277,9 +277,12 @@ export function Mascot({
     await run(squash(1.03, 0.96, 90));
     setLeapF({ n: 'sit_up', f: 2 });
     await new Promise((r) => setTimeout(r, 90));
+    // the living cat sits taller than the drawn sit: it starts at the drawing's height and rises from the feet
+    mo.sy.setValue(0.84);
+    mo.sx.setValue(1.03);
     leapMix.setValue(0);
     setLeapF(null);
-    await run(Animated.sequence([squash(0.95, 1.05, 90), squash(1, 1, 110)]));
+    await run(Animated.sequence([squash(1, 1.02, 130), squash(1, 1, 90)]));
   };
   /**
    * Tapped: the cat leaps away like a cat, drawn frame by frame (jump strip: 1
@@ -342,9 +345,12 @@ export function Mascot({
     await run(squash(1.01, 0.98, 80));
     setLeapF({ n: 'sit_up', f: 2 });
     await run(squash(0.99, 1.01, 90));
+    // the living cat sits taller than the drawn sit: it starts at the drawing's height and rises from the feet
+    mo.sy.setValue(0.84);
+    mo.sx.setValue(1.03);
     leapMix.setValue(0);
     setLeapF(null);
-    await run(Animated.sequence([squash(0.98, 1.03, 90), squash(1, 1, 100)]));
+    await run(Animated.sequence([squash(1, 1.02, 130), squash(1, 1, 90)]));
   };
 
   /** Play a one-off animation to its end (or hold a single pose for `ms`). */

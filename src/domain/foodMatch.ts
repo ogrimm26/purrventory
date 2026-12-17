@@ -8,7 +8,7 @@
  */
 export const FOOD_KEYWORDS: Record<string, string[]> = {
   // dairy
-  'glass-of-milk': ['milk', 'doodh', 'dudh', 'buttermilk', 'chaas', 'chhaas', 'lassi', 'curd', 'dahi', 'yogurt', 'yoghurt', 'cream', 'malai'],
+  'glass-of-milk': ['milk', 'doodh', 'dudh', 'buttermilk', 'chaas', 'chhaas', 'lassi', 'cream', 'malai'],
   'cheese-wedge': ['paneer', 'cheese', 'cheddar', 'mozzarella', 'khoya', 'mawa', 'tofu'],
   butter: ['butter', 'makhan', 'makkhan', 'ghee', 'margarine'],
   egg: ['egg', 'anda', 'ande'],
@@ -30,7 +30,7 @@ export const FOOD_KEYWORDS: Record<string, string[]> = {
   'cooked-rice': ['rice', 'chawal', 'basmati', 'sona masoori', 'poha', 'idli rice'],
   'sheaf-of-rice': ['atta', 'flour', 'maida', 'besan', 'wheat', 'gehun', 'sooji', 'suji', 'rava', 'semolina', 'oats', 'ragi', 'bajra', 'jowar', 'millet', 'dalia', 'cornflour'],
   beans: ['dal', 'daal', 'lentil', 'toor', 'arhar', 'moong', 'masoor', 'urad', 'chana', 'chole', 'chickpea', 'rajma', 'kidney bean', 'beans', 'lobia', 'soya chunks'],
-  'bowl-with-spoon': ['batter', 'dosa batter', 'idli batter', 'soup', 'khichdi', 'porridge', 'cereal', 'muesli', 'upma', 'halwa', 'kheer', 'custard'],
+  'bowl-with-spoon': ['curd', 'dahi', 'yogurt', 'yoghurt', 'raita', 'shrikhand', 'batter', 'dosa batter', 'idli batter', 'soup', 'khichdi', 'porridge', 'cereal', 'muesli', 'upma', 'halwa', 'kheer', 'custard'],
   // vegetables
   tomato: ['tomato', 'tamatar'],
   onion: ['onion', 'pyaz', 'pyaaz', 'kanda', 'shallot', 'spring onion'],
@@ -125,6 +125,9 @@ export function matchFoodIcon(name: string): string | null {
 
 export const FOOD_ICON_NAMES = Object.keys(FOOD_KEYWORDS);
 
+/** Words whose category differs from their icon's (curd shares the bowl with batter, but it's dairy). */
+const KEYWORD_CATEGORY: Record<string, string> = { curd: 'dairy', dahi: 'dairy', yogurt: 'dairy', yoghurt: 'dairy', raita: 'dairy', shrikhand: 'dairy' };
+
 /** Category of each food icon (ids from domain/categories). */
 const ICON_CATEGORY: Record<string, string> = {
   'glass-of-milk': 'dairy', 'cheese-wedge': 'dairy', butter: 'dairy',
@@ -159,7 +162,7 @@ export function matchCategory(name: string): string | null {
   const food = INDEX.find((e) => e.re.test(n)) ?? searchTerms(name).map((w) => INDEX.find((e) => e.re.test(norm(w)))).find(Boolean);
   const spice = SPICES.filter((e) => e.re.test(n)).sort((a, b) => b.kw.length - a.kw.length)[0];
   if (spice && (!food || spice.kw.length >= food.kw.length)) return 'spices';
-  return food ? (ICON_CATEGORY[food.icon] ?? null) : null;
+  return food ? (KEYWORD_CATEGORY[food.kw] ?? ICON_CATEGORY[food.icon] ?? null) : null;
 }
 
 /** English ↔ Hindi (Roman and Devanagari) names for the same food, so "doodh" or "दूध" finds Milk. */

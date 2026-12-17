@@ -82,12 +82,12 @@ export default function ItemScreen() {
       <Card style={{ gap: 10 }}>
         <Row icon="pin" k="Where" v={item.location_path ?? 'Somewhere…'} />
         <Row icon={item.kind === 'prepped' ? 'prep' : 'cart'} k={item.kind === 'prepped' ? 'Made' : 'Bought'} v={`${formatDate(item.bought_on)} (${describeAgo(item.bought_on, t)})`} />
-        {item.expires_on ? <Row icon="clock" k="Pack date" v={formatDate(item.expires_on)} /> : null}
+        {item.expires_on ? <Row icon="calendar" k="Best before" v={formatDate(item.expires_on)} /> : null}
         {item.kind === 'bought' ? <Row icon="open" k="Opened" v={item.opened_on ? `${formatDate(item.opened_on)} (${describeAgo(item.opened_on, t)})` : 'Still sealed'} /> : null}
         {item.open_life_days != null ? (
-          <Row icon="clock" k="Keeps for" v={`${item.open_life_days} day${item.open_life_days === 1 ? '' : 's'} ${item.kind === 'prepped' ? 'after making' : 'once opened'}`} />
+          <Row icon="hourglass" k="Keeps for" v={`${item.open_life_days} day${item.open_life_days === 1 ? '' : 's'} ${item.kind === 'prepped' ? 'after making' : 'once opened'}`} />
         ) : null}
-        <Row icon="sparkle" k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left)}`} bold />
+        <Row icon="calendar" k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left)}`} bold />
         <View style={{ gap: 4 }}>
           <Row
             icon="paw"
@@ -116,7 +116,21 @@ export default function ItemScreen() {
       {active ? (
         <>
           <SectionTitle icon="paw">Quick paws</SectionTitle>
-          <UseFlow item={item} locs={locs} who={who} />
+          {/* gone off: tossing it is the likely job, so it leads */}
+          {item.freshness === 'expired' ? (
+            <Button
+              icon="trash"
+              label="It’s gone off: toss it"
+              sfx="none"
+              onPress={async () => {
+                shieldTaps();
+                await act(db, id, { type: 'discarded' }, who);
+                fx.discarded();
+                toast(`${item.name} is out. Bye!`, { mood: 'sad' });
+              }}
+            />
+          ) : null}
+          <UseFlow item={item} locs={locs} who={who} quiet={item.freshness === 'expired'} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {item.kind === 'bought' && !item.opened_on ? (
               <Button

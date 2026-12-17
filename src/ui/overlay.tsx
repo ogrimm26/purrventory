@@ -10,6 +10,7 @@ import { fx } from './feedback';
 import { Button, CatFace, FreshBadge, Icon, ItemIcon, T } from './components';
 import type { IconName } from './icons';
 import { useMe } from './useMe';
+import { sheetOpen } from './companions';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const NATIVE = Platform.OS !== 'web';
@@ -88,10 +89,10 @@ function Toast() {
         position: 'absolute',
         left: 16,
         right: 16,
-        top: insets.top + 10, // at the top, so it never covers the buttons you just pressed or the tab bar
+        bottom: 68 + insets.bottom + 12, // just above the tab bar: clear of the screen title and of the list
         alignItems: 'center',
         opacity: y,
-        transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [-50, 0] }) }, { scale: y.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }],
+        transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [50, 0] }) }, { scale: y.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }],
       }}
     >
       <View
@@ -189,6 +190,12 @@ function ItemSheet() {
   const { data: me } = useMe();
   const [item, setItem] = useState<StockView | null>(null);
   const [y] = useState(() => new Animated.Value(0));
+  const shown = !!item;
+  useEffect(() => {
+    if (!shown) return;
+    sheetOpen(true); // the companion cats step aside while the sheet is up
+    return () => sheetOpen(false);
+  }, [shown]);
 
   useEffect(() => {
     L.sheet = (it) => {

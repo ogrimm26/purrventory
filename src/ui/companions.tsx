@@ -35,8 +35,27 @@ export function useHouseholdCoats(): (string | undefined)[] {
   return [me.coat, ...(others.length ? others : ['grey'])];
 }
 
+let sheets = 0;
+const sheetListeners = new Set<() => void>();
+/** A sheet or modal opened (true) or closed (false): the companion cats step aside meanwhile. */
+export function sheetOpen(open: boolean) {
+  sheets = Math.max(0, sheets + (open ? 1 : -1));
+  sheetListeners.forEach((f) => f());
+}
+function useNoSheet(): boolean {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const f = () => bump((n) => n + 1);
+    sheetListeners.add(f);
+    return () => {
+      sheetListeners.delete(f);
+    };
+  }, []);
+  return sheets === 0;
+}
 export function useCompanions(): boolean {
-  return useSettings().settings.companions;
+  const noSheet = useNoSheet();
+  return useSettings().settings.companions && noSheet;
 }
 
 /**

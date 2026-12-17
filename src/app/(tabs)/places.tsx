@@ -37,7 +37,7 @@ export default function Places() {
           <Card style={{ gap: 4 }}>
             <Squish onPress={() => router.push(`/place/${p.id}`)} scaleTo={0.97}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Icon name={p.storage} size={40} />
+                <Icon name={/store/i.test(p.name) ? 'storeroom' : p.storage} size={40} />
                 <View style={{ flex: 1 }}>
                   <T weight="bold" size={18}>
                     {p.name}

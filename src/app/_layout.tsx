@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BackButton, QuickBar } from '@/ui/QuickBar';
 import { Stack } from 'expo-router';
@@ -54,6 +54,13 @@ function Shell() {
       <OverlayHost />
     </View>
   );
+}
+
+// In the browser preview: our warm border is the focus ring, so drop the browser's own black-and-white ring.
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const st = document.createElement('style');
+  st.textContent = 'input:focus, textarea:focus, input:focus-visible, textarea:focus-visible { outline: none !important; box-shadow: none !important; }';
+  document.head.appendChild(st);
 }
 
 export default function RootLayout() {
