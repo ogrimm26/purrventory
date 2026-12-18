@@ -57,7 +57,8 @@
     ],
     "scheme": "purrventory",
     "experiments": {
-      "typedRoutes": true
+      "typedRoutes": true,
+      "baseUrl": "/purrventory"
     }
   }
 }
