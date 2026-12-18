@@ -52,6 +52,7 @@ __pycache__/
 dist-preview/
 dist-preview-files.json
 e2e-shots/
+art/cat-motion-review.html
 
 # copied from canvaskit-wasm by `npm install` (setup-skia-web)
 public/canvaskit.wasm
