@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { boxH, boxW, CatHead, Mascot, Sprite } from './SpriteCat';
 import { useSwipeGuard } from './SwipeAway';
 import { LottieCat } from './LottieCat';
@@ -18,6 +18,7 @@ import {
   type TextInputProps,
   type TextStyle,
   type ViewStyle,
+  type AccessibilityState,
 } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useRouter } from 'expo-router';
@@ -31,6 +32,8 @@ import { fx } from './feedback';
 import { iconSvg, type IconName } from './icons';
 import { matchFoodIcon } from '@/domain/foodMatch';
 import { FOOD_ICON_BODIES, FOOD_ICON_SIZE } from './foodIcons.generated';
+import { useReducedMotion } from './motion';
+import { companionInteraction } from './companionState';
 
 const NATIVE = Platform.OS !== 'web';
 
@@ -89,7 +92,14 @@ export function Screen({ children, scroll = true, style }: { children: ReactNode
   const pad: ViewStyle = { padding: 16, gap: 12 };
   if (!scroll) return <View style={[{ flex: 1, backgroundColor: C.bg }, pad, style]}>{children}</View>;
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={[pad, { paddingBottom: 130 }, style]} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      style={{ flex: 1, backgroundColor: C.bg }}
+      contentContainerStyle={[pad, { paddingBottom: 130 }, style]}
+      keyboardShouldPersistTaps="handled"
+      onScrollBeginDrag={() => companionInteraction(true)}
+      onScrollEndDrag={() => companionInteraction(false)}
+      onMomentumScrollEnd={() => companionInteraction(false)}
+    >
       {children}
     </ScrollView>
   );
@@ -117,7 +127,7 @@ export function shieldTaps(ms = 450) {
   tapsBlockedUntil = Date.now() + ms;
 }
 
-export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 'tap', scaleTo = 0.94, accessibilityLabel, accessibilityRole = 'button' }: {
+export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 'tap', scaleTo = 0.94, accessibilityLabel, accessibilityRole = 'button', accessibilityState }: {
   children: ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
@@ -127,7 +137,9 @@ export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 
   scaleTo?: number;
   accessibilityLabel?: string;
   accessibilityRole?: 'button' | 'checkbox' | 'radio' | 'switch' | 'tab' | 'adjustable';
+  accessibilityState?: AccessibilityState;
 }) {
+  const reducedMotion = useReducedMotion();
   const [scale] = useState(() => new Animated.Value(1));
   // Layout props that position the pressable among its siblings must live on the
   // outer Pressable, or `flex: 1` / margins silently stop working.
@@ -136,13 +148,19 @@ export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 
   const outer: ViewStyle = { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, position, top, left, right, bottom };
   const grows = flex != null || flexGrow != null;
   // a soft press: sink a little, ease back (no wobble)
-  const to = (v: number, release = false) =>
+  const to = (v: number, release = false) => {
+    if (reducedMotion) {
+      scale.setValue(1);
+      return;
+    }
     Animated.timing(scale, { toValue: v === 1 ? 1 : Math.max(v, 0.96), duration: release ? 200 : 90, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start();
+  };
   return (
     <Pressable
       style={outer}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityState}
       disabled={disabled}
       onPressIn={() => to(scaleTo)}
       onPressOut={() => to(1, true)}
@@ -234,6 +252,7 @@ export function Chip({ label, selected, onPress, color, icon }: { label: string;
       onPress={onPress}
       sfx="select"
       accessibilityRole="radio"
+      accessibilityState={{ selected: !!selected }}
       scaleTo={0.9}
       style={{
         borderRadius: R.pill,
@@ -269,6 +288,13 @@ export function ChipRow({ children, scroll }: { children: ReactNode; scroll?: bo
 export function Field({ label, hint, ...props }: TextInputProps & { label: string; hint?: string }) {
   useTheme();
   const [focus, setFocus] = useState(false);
+  const quiet = useRef(false);
+  useEffect(
+    () => () => {
+      if (quiet.current) companionInteraction(false);
+    },
+    [],
+  );
   return (
     <View style={{ marginBottom: 12 }}>
       {label ? (
@@ -281,10 +307,18 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
         {...props}
         onFocus={(e) => {
           setFocus(true);
+          if (!quiet.current) {
+            quiet.current = true;
+            companionInteraction(true);
+          }
           props.onFocus?.(e);
         }}
         onBlur={(e) => {
           setFocus(false);
+          if (quiet.current) {
+            quiet.current = false;
+            companionInteraction(false);
+          }
           props.onBlur?.(e);
         }}
         style={[
@@ -340,10 +374,15 @@ export function FreshBadge({ item }: { item: StockView }) {
 
 /** Slides and fades in on first mount, staggered by index. */
 export function Appear({ children, index = 0, style }: { children: ReactNode; index?: number; style?: StyleProp<ViewStyle> }) {
+  const reducedMotion = useReducedMotion();
   const [v] = useState(() => new Animated.Value(0));
   useEffect(() => {
+    if (reducedMotion) {
+      v.setValue(1);
+      return;
+    }
     Animated.timing(v, { toValue: 1, duration: 380, delay: Math.min(index, 8) * 40, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
-  }, [v, index]);
+  }, [v, index, reducedMotion]);
   return (
     <Animated.View
       style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}

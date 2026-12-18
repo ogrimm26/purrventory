@@ -17,6 +17,7 @@ export function CoatPicker({ value, onChange }: { value: string; onChange: (coat
             key={id}
             accessibilityLabel={c.label}
             accessibilityRole="radio"
+            accessibilityState={{ selected: sel }}
             sfx="select"
             scaleTo={0.88}
             onPress={() => {
@@ -25,7 +26,7 @@ export function CoatPicker({ value, onChange }: { value: string; onChange: (coat
             }}
             style={{
               alignItems: 'center',
-              width: 78,
+              width: 80,
               paddingVertical: 6,
               borderRadius: 14,
               borderWidth: 2,
@@ -40,7 +41,7 @@ export function CoatPicker({ value, onChange }: { value: string; onChange: (coat
             ) : (
               <CatFace coat={id} mood="happy" size={56} />
             )}
-            <T size={11} weight={sel ? 'bold' : 'regular'} numberOfLines={1}>
+            <T size={12} weight={sel ? 'bold' : 'regular'} numberOfLines={1}>
               {c.label}
             </T>
           </Squish>

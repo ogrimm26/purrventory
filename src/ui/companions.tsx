@@ -11,6 +11,9 @@ import { fx } from './feedback';
 import { useSettings, useTheme } from './settings';
 import { useMe } from './useMe';
 import { C } from './theme';
+import { useReducedMotion } from './motion';
+import { useCompanionStage } from './companionState';
+export { sheetOpen } from './companionState';
 
 /**
  * Cats that live in the interface: one naps on top of a card, one peeks over a
@@ -35,27 +38,10 @@ export function useHouseholdCoats(): (string | undefined)[] {
   return [me.coat, ...(others.length ? others : ['grey'])];
 }
 
-let sheets = 0;
-const sheetListeners = new Set<() => void>();
-/** A sheet or modal opened (true) or closed (false): the companion cats step aside meanwhile. */
-export function sheetOpen(open: boolean) {
-  sheets = Math.max(0, sheets + (open ? 1 : -1));
-  sheetListeners.forEach((f) => f());
-}
-function useNoSheet(): boolean {
-  const [, bump] = useState(0);
-  useEffect(() => {
-    const f = () => bump((n) => n + 1);
-    sheetListeners.add(f);
-    return () => {
-      sheetListeners.delete(f);
-    };
-  }, []);
-  return sheets === 0;
-}
 export function useCompanions(): boolean {
-  const noSheet = useNoSheet();
-  return useSettings().settings.companions && noSheet;
+  const stageIsClear = useCompanionStage();
+  const reducedMotion = useReducedMotion();
+  return useSettings().settings.companions && stageIsClear && !reducedMotion;
 }
 
 /**
@@ -81,62 +67,75 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
   const [mix] = useState(() => new Animated.Value(0)); // 1: a drawn pose is showing
   const [m] = useState(() => ({ x: new Animated.Value(0), y: new Animated.Value(0), rot: new Animated.Value(0), sx: new Animated.Value(1), sy: new Animated.Value(1) }));
   const away = useRef(false);
+  const generation = useRef(0);
   useEffect(() => {
     if (coat) warm(coatId(coat), ['wake', 'curl', 'leap']); // first cut must not show an empty frame while a strip loads
   }, [coat]);
-  const frames = async (n: SpriteName, seq: number[], ms: number[]) => {
+  useEffect(() => {
+    if (on) return;
+    generation.current += 1;
+    away.current = false;
+    m.x.stopAnimation(); m.y.stopAnimation(); m.rot.stopAnimation(); m.sx.stopAnimation(); m.sy.stopAnimation();
+    m.x.setValue(0); m.y.setValue(0); m.rot.setValue(0); m.sx.setValue(1); m.sy.setValue(1);
+    mix.setValue(0);
+  }, [on, m, mix]);
+  const frames = async (n: SpriteName, seq: number[], ms: number[], current: () => boolean) => {
     for (let i = 0; i < seq.length; i++) {
+      if (!current()) return false;
       setPose({ n, f: seq[i] });
       await sleep(ms[i]);
     }
+    return current();
   };
   const squash = (sx: number, sy: number, ms: number) => Animated.parallel([ease(m.sx, sx, ms, Easing.out(Easing.quad)), ease(m.sy, sy, ms, Easing.out(Easing.quad))]);
   const disturb = async () => {
-    if (away.current || !coat) return;
+    if (away.current || !coat || !on) return;
     away.current = true;
+    const g = ++generation.current;
+    const current = () => on && generation.current === g;
     fx.pet('purr');
     // wakes the way a cat does: a stir, an ear twitches, the eyes half open, the head comes up
-    await run(squash(1.04, 0.95, 90)); // a stir…
+    await run(squash(1.04, 0.95, 90)); if (!current()) return;
     setPose({ n: 'wake', f: 0 });
     mix.setValue(1); // …under which the living curl hands over to the drawn one (same pose, same size)
-    await run(squash(1, 1, 120));
-    await frames('wake', [1, 2, 3], [300, 380, 260]);
+    await run(squash(1, 1, 120)); if (!current()) return;
+    if (!(await frames('wake', [1, 2, 3], [300, 380, 260], current))) return;
     // slips down behind its tile, nose first, never upward: lying with its head up, tip forward, sink past the edge
     setPose({ n: 'curl', f: 1 });
-    await run(squash(1.04, 0.94, 110));
-    await run(Animated.parallel([ease(m.rot, 12, 120, Easing.inOut(Easing.quad)), squash(1, 1, 120)])); // tips forward, eyes open
+    await run(squash(1.04, 0.94, 110)); if (!current()) return;
+    await run(Animated.parallel([ease(m.rot, 12, 120, Easing.inOut(Easing.quad)), squash(1, 1, 120)])); if (!current()) return;
     await run(
       Animated.parallel([
         ease(m.y, hJ * 1.1, 380, Easing.in(Easing.quad)), // straight down behind the tile's top edge
         ease(m.x, -0.1 * size, 380, Easing.inOut(Easing.quad)), // and a little inward, so the nose stays inside the tile
         ease(m.rot, 26, 380, Easing.in(Easing.quad)), // tail goes last
       ]),
-    );
+    ); if (!current()) return;
     // gone; a while later the ears and eyes come up over the edge
-    await sleep(rand(4000, 8000));
+    await sleep(rand(4000, 8000)); if (!current()) return;
     m.x.setValue(0);
     m.rot.setValue(0);
     m.y.setValue(hJ * 1.05);
     setPose({ n: 'curl', f: 0 });
-    await run(ease(m.y, hJ * 0.72, 300, Easing.out(Easing.quad))); // ear tips
-    await run(ease(m.y, hJ * 0.36, 380, Easing.inOut(Easing.quad))); // eyes over the edge
-    await sleep(450); // looks about
+    await run(ease(m.y, hJ * 0.72, 300, Easing.out(Easing.quad))); if (!current()) return;
+    await run(ease(m.y, hJ * 0.36, 380, Easing.inOut(Easing.quad))); if (!current()) return;
+    await sleep(450); if (!current()) return;
     // coast clear: front paws onto the ledge, a low scramble up, the hind legs land
     setPose({ n: 'leap', f: 5 });
-    await run(Animated.parallel([ease(m.y, hJ * 0.2, 160, Easing.out(Easing.quad)), squash(0.97, 1.04, 160)]));
-    await run(Animated.parallel([ease(m.y, -0.04 * hJ, 150, Easing.out(Easing.quad)), squash(1, 1, 150)])); // clear of the card above
+    await run(Animated.parallel([ease(m.y, hJ * 0.2, 160, Easing.out(Easing.quad)), squash(0.97, 1.04, 160)])); if (!current()) return;
+    await run(Animated.parallel([ease(m.y, -0.04 * hJ, 150, Easing.out(Easing.quad)), squash(1, 1, 150)])); if (!current()) return;
     setPose({ n: 'leap', f: 6 });
-    await run(Animated.parallel([ease(m.y, 0, 110, Easing.in(Easing.quad)), squash(1.06, 0.92, 110)]));
-    await run(squash(1, 1, 150));
-    await sleep(250);
+    await run(Animated.parallel([ease(m.y, 0, 110, Easing.in(Easing.quad)), squash(1.06, 0.92, 110)])); if (!current()) return;
+    await run(squash(1, 1, 150)); if (!current()) return;
+    await sleep(250); if (!current()) return;
     // settles back to sleep, staying low: lies down and curls up, tail last
-    await frames('curl', [0, 1, 2, 3, 4], [320, 240, 240, 260, 320]);
+    if (!(await frames('curl', [0, 1, 2, 3, 4], [320, 240, 240, 260, 320], current))) return;
     mix.setValue(0);
     setPose(null);
     away.current = false;
   };
   return (
-    <View style={[{ position: 'relative' }, on ? style : undefined]}>
+    <View style={[{ position: 'relative' }, style]}>
       {children}
       {on && coat ? (
         // the window it lives in ends at the card's top edge, so it can drop out of sight behind the card
@@ -150,9 +149,9 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
                 transform: [{ translateX: m.x }, { translateY: m.y }, { rotate: m.rot.interpolate({ inputRange: [-90, 90], outputRange: ['-90deg', '90deg'] }) }, { scaleX: m.sx }, { scaleY: m.sy }],
               }}
             >
-              <Pressable accessibilityLabel="Sleeping cat" onPress={disturb} style={{ alignItems: 'center', justifyContent: 'flex-end' }}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Sleeping cat" accessibilityHint="Wakes the cat briefly" onPress={disturb} style={{ alignItems: 'center', justifyContent: 'flex-end' }}>
                 <Animated.View style={{ opacity: mix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
-                  <RigCat key={coat} rig="sleep" coat={coat} height={h} temper="sleepy" seed={coat.length * 13 + 5} fallback={<Sprite name="curl" coat={coat} height={h} playing={false} />} />
+                  <RigCat key={coat} rig="sleep" coat={coat} height={h} temper="sleepy" paused={!on} seed={coat.length * 13 + 5} fallback={<Sprite name="curl" coat={coat} height={h} playing={false} />} />
                 </Animated.View>
                 {pose ? (
                   <Animated.View pointerEvents="none" style={{ position: 'absolute', bottom: 0, opacity: mix }}>
@@ -197,7 +196,11 @@ export function Peeker({
   const WIN = size * 0.92; // ears, eyes and cheeks show when it's fully up
 
   useEffect(() => {
-    if (!on) return;
+    if (!on) {
+      gen.current += 1;
+      y.stopAnimation(); y.setValue(0);
+      return;
+    }
     let alive = true;
     (async () => {
       await sleep(rand(2500, 5000));
@@ -241,10 +244,10 @@ export function Peeker({
         // a window tall enough to show the eyes, above the label (zIndex 2) so taps reach the cat, ending at the box's top edge
         <View pointerEvents="box-none" style={{ position: 'absolute', right, top: edge - WIN, width: size, height: WIN, overflow: 'hidden', zIndex: 2 }}>
           <Animated.View style={{ transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [WIN + 8, 0] }) }] }}>
-            <Pressable accessibilityLabel="Peeking cat" onPress={duck}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Peeking cat" accessibilityHint="Makes the cat duck away" onPress={duck}>
               <View style={{ height: WIN, width: size, overflow: 'hidden' }}>
                 <View style={{ position: 'absolute', top: 2, left: -size * 0.18 }}>
-                  <RigCat key={coat} rig="sit" coat={coat} height={size * 2.0} temper={blink ? 'content' : 'alert'} seed={coat.length * 3 + 11} fallback={<CatHead coat={coat} size={size} face="face_curious" />} />
+                  <RigCat key={coat} rig="sit" coat={coat} height={size * 2.0} temper={blink ? 'content' : 'alert'} paused={!on} seed={coat.length * 3 + 11} fallback={<CatHead coat={coat} size={size} face="face_curious" />} />
                 </View>
               </View>
             </Pressable>
@@ -276,7 +279,10 @@ export function BatPaw({ coat, children, every = [14000, 30000] }: { coat?: stri
   const H = 56;
 
   useEffect(() => {
-    if (!on) return;
+    if (!on) {
+      reach.stopAnimation(); nudge.stopAnimation(); reach.setValue(0); nudge.setValue(0);
+      return;
+    }
     let alive = true;
     (async () => {
       await sleep(rand(5000, 9000));
@@ -314,15 +320,9 @@ export function BatPaw({ coat, children, every = [14000, 30000] }: { coat?: stri
             transform: [{ translateX: reach.interpolate({ inputRange: [0, 1], outputRange: [0, -W * 0.82] }) }],
           }}
         >
-          <Pressable
-            accessibilityLabel="A cat's paw"
-            onPress={() => {
-              fx.mrrp();
-              Animated.parallel([ease(reach, 0, 380), ease(nudge, 0, 300)]).start(() => setShown(false));
-            }}
-          >
+          <View pointerEvents="none" accessible={false}>
             <SvgXml xml={paw} width={W} height={H} />
-          </Pressable>
+          </View>
         </Animated.View>
       ) : null}
     </View>

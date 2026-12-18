@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { RIG_SCALE } from '@/cats/spriteScale';
 import { Canvas, Group, ImageShader, Path, Skia, useImage, Vertices, type SkPoint } from '@shopify/react-native-skia';
 import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
@@ -18,6 +18,8 @@ export default function RigCatImpl({
   height,
   temper = 'calm',
   seed = 1,
+  paused = false,
+  fallback,
 }: {
   rig?: RigName;
   coat?: string;
@@ -25,6 +27,8 @@ export default function RigCatImpl({
   height: number;
   temper?: Temper;
   seed?: number;
+  paused?: boolean;
+  fallback?: ReactNode;
 }) {
   const walking = name === 'walk';
   const rig = RIGS[name];
@@ -43,9 +47,13 @@ export default function RigCatImpl({
   const rest = useMemo(() => textures.map((p) => ({ x: p.x * k, y: p.y * k })), [textures, k]);
 
   const temperSv = useSharedValue<Temper>(temper);
+  const pausedSv = useSharedValue(paused);
   useEffect(() => {
     temperSv.set(temper);
   }, [temper, temperSv]);
+  useEffect(() => {
+    pausedSv.set(paused);
+  }, [paused, pausedSv]);
   const state = useSharedValue<CatState | null>(null);
   const verts = useSharedValue<SkPoint[]>(rest);
   const lid = useSharedValue(0);
@@ -53,6 +61,7 @@ export default function RigCatImpl({
 
   useFrameCallback((f) => {
     'worklet';
+    if (pausedSv.value) return;
     let s = state.value;
     if (!s) {
       s = createCat(rig, seed);
@@ -107,7 +116,7 @@ export default function RigCatImpl({
   const lashA = useDerivedValue(() => lids.value.a);
   const lashW = Math.max(1.2, 3.2 * k);
 
-  if (!image) return <Canvas style={{ width: W, height: H, margin: -rig.pad * k }} />;
+  if (!image || !skinImg) return <>{fallback ?? <Canvas style={{ width: W, height: H, margin: -rig.pad * k }} />}</>;
   return (
     <Canvas style={{ width: W, height: H, margin: -rig.pad * k }}>
       {rig.under.length ? (

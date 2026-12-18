@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, View } from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, View } from 'react-native';
 import type { Mood } from '@/cats/catSvg';
 import { SPRITES, SPRITE_SRC, type CoatId, type SpriteName } from '@/cats/sprites';
 import { FRAME_LIFT, FRAME_SCALE } from '@/cats/spriteScale';
 import { fx } from './feedback';
 import { useMe } from './useMe';
 import { RigCat } from './RigCat';
+import { useReducedMotion } from './motion';
 import type { Temper } from '@/cats/behaviour';
 
 /**
@@ -19,20 +20,6 @@ const NATIVE = Platform.OS !== 'web';
 
 export function coatId(coat: string | null | undefined): CoatId {
   return coat && coat in SPRITE_SRC ? (coat as CoatId) : 'ginger';
-}
-
-function useReduceMotion() {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((v) => alive && setReduce(v));
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-  return reduce;
 }
 
 /** Warm the image cache (matters on web, where each strip is a separate download). */
@@ -74,7 +61,7 @@ export function Sprite({
   onEnd?: () => void;
 }) {
   const s = SPRITES[name];
-  const reduce = useReduceMotion();
+  const reduce = useReducedMotion();
   // the frame, tagged with the animation it belongs to (a new animation starts at 0)
   const [at, setAt] = useState({ name, f: 0 });
   const end = useRef(onEnd);
@@ -214,7 +201,7 @@ export function Mascot({
   const { data: me, loading: meLoading } = useMe();
   const c = coatId(coat ?? me?.coat);
   const known = coat !== undefined || !meLoading; // whose cat this is; until then, draw nothing rather than a stranger
-  const reduce = useReduceMotion();
+  const reduce = useReducedMotion();
   const r0 = REST[mood];
   const [shown, setShown] = useState<SpriteName | null>(isRig(r0) ? null : r0);
   const [rigOn, setRigOn] = useState<'rig' | 'rig_sleep' | null>(isRig(r0) ? r0 : null);
@@ -461,6 +448,7 @@ export function Mascot({
               coat={c}
               height={rigH}
               temper={TEMPER[mood]}
+              paused={reduce}
               seed={c.length * 7 + 3}
               fallback={<Sprite name={RIG_OF[rigOn].box} coat={c} height={rigH} playing={false} />}
             />

@@ -6,6 +6,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Icon, T } from './components';
 import { fx } from './feedback';
 import { C, R } from './theme';
+import { companionInteraction } from './companionState';
 
 /** Drag bookkeeping, kept outside render: when the last drag ended, and whether one is under way. */
 function makeGuard(setShield: (on: boolean) => void) {
@@ -62,9 +63,11 @@ export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = tr
     .failOffsetY([-12, 12])
     .onStart(() => {
       scheduleOnRN(shieldOn);
+      scheduleOnRN(companionInteraction, true);
     })
     .onFinalize(() => {
       scheduleOnRN(shieldOff);
+      scheduleOnRN(companionInteraction, false);
     })
     .onUpdate((e) => {
       // left only; a little give to the right

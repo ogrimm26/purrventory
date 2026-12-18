@@ -8,6 +8,7 @@ import { tabIconLayers } from './icons';
 import { C } from './theme';
 import { useTheme } from './settings';
 import { Squish } from './components';
+import { useReducedMotion } from './motion';
 
 const NATIVE = Platform.OS !== 'web';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -24,12 +25,21 @@ const pct = ([x, y]: [number, number]) => `${x}% ${y}%`;
  */
 export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' | 'places' | 'cats'; focused: boolean; size?: number }) {
   const scheme = useTheme();
+  const reducedMotion = useReducedMotion();
   const [blink, setBlink] = useState(false);
   const [a] = useState(() => ({ e1: new Animated.Value(0), e2: new Animated.Value(0), x: new Animated.Value(0), pop: new Animated.Value(focused ? 1 : 0), t: [0, 1, 2, 3, 4].map(() => new Animated.Value(0)) }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const L = useMemo(() => tabIconLayers(name, C.catLine, !focused, blink), [name, focused, blink, scheme]);
 
   useEffect(() => {
+    if (reducedMotion) {
+      a.e1.setValue(0);
+      a.e2.setValue(0);
+      a.x.setValue(0);
+      a.pop.setValue(focused ? 1 : 0);
+      a.t.forEach((v) => v.setValue(0));
+      return;
+    }
     let alive = true;
     const go = async () => {
       if (!focused) {
@@ -59,7 +69,7 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
     return () => {
       alive = false;
     };
-  }, [focused, name, a]);
+  }, [focused, name, a, reducedMotion]);
 
   const fill: ViewStyle = { position: 'absolute', left: 0, top: 0, width: size, height: size };
   const svg = (xml: string) => <SvgXml xml={xml} width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} />;
@@ -117,11 +127,17 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
  */
 export function CatFab({ onPress, size = 54 }: { onPress: () => void; size?: number }) {
   useTheme();
+  const reducedMotion = useReducedMotion();
   const { data: me } = useMe();
   const [face, setFace] = useState<SpriteName>('face_neutral');
   const [a] = useState(() => ({ pop: new Animated.Value(0), bob: new Animated.Value(0) }));
 
   useEffect(() => {
+    if (reducedMotion) {
+      a.pop.setValue(1);
+      a.bob.setValue(0);
+      return;
+    }
     let alive = true;
     t(a.pop, 1, 420, Easing.out(Easing.cubic)).start();
     (async () => {
@@ -144,7 +160,7 @@ export function CatFab({ onPress, size = 54 }: { onPress: () => void; size?: num
     return () => {
       alive = false;
     };
-  }, [a]);
+  }, [a, reducedMotion]);
 
   const plus = size * 0.3;
   return (
@@ -152,7 +168,7 @@ export function CatFab({ onPress, size = 54 }: { onPress: () => void; size?: num
       <Squish onPress={onPress} sfx="open" accessibilityLabel="Add item" scaleTo={0.96}>
         <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.card, borderWidth: 2.5, borderColor: C.catLine, overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' }}>
           <Animated.View style={{ transformOrigin: '50% 90%', transform: [{ rotate: a.bob.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-7deg'] }) }] }}>
-            {me ? <CatHead coat={me.coat} size={size * 0.86} face={face} /> : null}
+            {me ? <CatHead coat={me.coat} size={size * 0.86} face={reducedMotion ? 'face_neutral' : face} /> : null}
           </Animated.View>
         </View>
         <View style={{ position: 'absolute', right: -2, top: -2, width: plus, height: plus, borderRadius: plus / 2, backgroundColor: C.card, borderWidth: 2, borderColor: C.catLine, alignItems: 'center', justifyContent: 'center' }}>
