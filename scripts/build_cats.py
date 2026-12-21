@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cat_coats import COATS, PALE_BELOW, WINDOWS, define, over, recolour, whisker_mask  # noqa: E402
+from cat_coats import COATS, PALE_BELOW, WINDOWS, define, drop_shadow, over, recolour, whisker_mask  # noqa: E402
 
 try:
     import imagequant
@@ -78,6 +78,9 @@ for n in UNUSED:
 # Single-frame faces share one image per coat (one file instead of nine); each keeps its own name.
 FACE_GROUP = [n for n in A if n.startswith('face_')]
 A['faces'] = dict(frames=[A[n]['frames'][0] for n in FACE_GROUP], ms=[0] * len(FACE_GROUP), loop=False, anchor='scarf')
+
+# sheet frames with a grey ground shadow drawn under the paws (the jump's two landing frames)
+SHADOWED = {23, 24}
 
 # picture frames whose non-cat parts (the cardboard box) must keep their colours in every coat
 KEEP_OUTSIDE_CAT = {131}
@@ -146,6 +149,8 @@ def main():
         key = (i, coat)
         if key not in up:
             src = cv2.imread(os.path.join(UP, f'{i:02d}.png'), cv2.IMREAD_UNCHANGED)
+            if i in SHADOWED:
+                src = drop_shadow(src)
             rc = recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i), UPPAD)
             d = define(rc, coat, K)
             if i >= 100:  # the second sheets' long whiskers cross the cheek's outline: keep them whole, over the line

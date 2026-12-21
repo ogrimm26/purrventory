@@ -176,6 +176,13 @@ const TALLEST = Math.max(
   ...(Object.keys(SPRITES) as SpriteName[]).filter((n) => !n.startsWith('face_') && n !== 'box' && n !== 'leap').map(boxH), // the box picture and the leap's arc are not standing poses
 );
 const FADE = 60;
+/**
+ * The hop's drawings beside the living cat (ginger, measured on the strips: same flower, but the jump and sit-up
+ * bodies are drawn ~13% shorter than the idle drawing the living cat is made from). The sit-up's last frame is
+ * brought to the living cat's full height so the hand-over has no growth; the jump frames go part of the way.
+ */
+const HOP_K = 1.07;
+const SIT_K = 1.15;
 
 /**
  * The mascot: the bendable cat for most moods, drawn poses for moments. Changes
@@ -207,7 +214,7 @@ export function Mascot({
   const [rigOn, setRigOn] = useState<'rig' | 'rig_sleep' | null>(isRig(r0) ? r0 : null);
   const [mix] = useState(() => new Animated.Value(isRig(r0) ? 0 : 1)); // 0 = rig, 1 = sprite
   const busy = useRef(false);
-  const [leapF, setLeapF] = useState<{ n: SpriteName; f: number; flip?: boolean } | null>(null); // a drawn frame while leaping or hopping
+  const [leapF, setLeapF] = useState<{ n: SpriteName; f: number; flip?: boolean; k?: number } | null>(null); // a drawn frame while leaping or hopping
   const [leapMix] = useState(() => new Animated.Value(0)); // 1 = the leap's frames are showing
   const notLeap = leapMix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const lastPet = useRef(0);
@@ -250,28 +257,33 @@ export function Mascot({
     await run(squash(1, 1, 220));
     await swap;
   };
-  /** Tapped (now and then): a happy straight-up hop, drawn from the jump frames, low enough to stay in view. */
+  /**
+   * Tapped (now and then): a happy straight-up hop, drawn from the jump frames, low enough to stay in view.
+   * The sheet draws the jump and sit-up cats smaller than the living cat (same flower, smaller body), so the
+   * hop's drawings are shown a little bigger (HOP_K) and its last drawing, the cat sitting up tall, at the
+   * living cat's full height (SIT_K): the living cat then takes over at its own size, with no growing.
+   */
   const popUp = async () => {
     if (reduce) return;
     const h = height;
-    setLeapF({ n: 'jump', f: 4 });
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    setLeapF({ n: 'jump', f: 4, k: HOP_K }); // crouch, weight down
     leapMix.setValue(1); // a hard cut: a fade would show two cats at once
     await run(Animated.parallel([tw(mo.sx, 1.08, 140, Easing.out(Easing.cubic)), tw(mo.sy, 0.86, 140, Easing.out(Easing.cubic))]));
-    setLeapF({ n: 'jump', f: 1 });
+    setLeapF({ n: 'jump', f: 1, k: HOP_K }); // springs up, legs tucked
     await run(Animated.parallel([tw(mo.y, -0.24 * h, 120, Easing.out(Easing.quad)), tw(mo.sx, 0.95, 90, Easing.out(Easing.quad)), tw(mo.sy, 1.08, 90, Easing.out(Easing.quad))]));
-    await new Promise((r) => setTimeout(r, 50));
+    await wait(40); // hangs at the top
+    setLeapF({ n: 'jump', f: 5, k: HOP_K }); // falling: legs reach down for the floor
     await run(Animated.parallel([tw(mo.y, 0, 110, Easing.in(Easing.quad)), squash(1, 1, 110)]));
-    setLeapF({ n: 'jump', f: 3 });
+    setLeapF({ n: 'jump', f: 3, k: HOP_K }); // lands: squash, eyes shut
     await run(Animated.parallel([tw(mo.sx, 1.15, 70, Easing.out(Easing.quad)), tw(mo.sy, 0.85, 70, Easing.out(Easing.quad))]));
     await run(squash(1.03, 0.96, 90));
-    setLeapF({ n: 'sit_up', f: 2 });
-    await new Promise((r) => setTimeout(r, 90));
-    // the living cat sits a little taller than the drawn sit: it starts just below and settles up from the feet
-    mo.sy.setValue(0.96);
-    mo.sx.setValue(1.01);
+    setLeapF({ n: 'sit_up', f: 3, k: SIT_K }); // sits up…
+    await run(squash(1, 1, 90));
+    setLeapF({ n: 'sit_up', f: 4, k: SIT_K }); // …tall, as tall as the living cat
+    await wait(110);
     leapMix.setValue(0);
     setLeapF(null);
-    await run(Animated.parallel([tw(mo.sx, 1, 200, Easing.out(Easing.cubic)), tw(mo.sy, 1, 200, Easing.out(Easing.cubic))]));
   };
   /**
    * Tapped: the cat leaps away like a cat, drawn frame by frame. It turns round
@@ -461,7 +473,7 @@ export function Mascot({
         ) : null}
         {leapF !== null ? (
           <Animated.View pointerEvents="none" style={{ position: 'absolute', bottom: 0, opacity: leapMix }}>
-            <Sprite name={leapF.n} coat={c} height={(height * boxH(leapF.n)) / TALLEST} frame={leapF.f} flip={leapF.flip} grounded />
+            <Sprite name={leapF.n} coat={c} height={((height * boxH(leapF.n)) / TALLEST) * (leapF.k ?? 1)} frame={leapF.f} flip={leapF.flip} grounded />
           </Animated.View>
         ) : null}
       </Animated.View>

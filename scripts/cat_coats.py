@@ -256,3 +256,25 @@ def over(top, weight, bottom):
     oa = ta + ba * (1 - ta)
     oc = (top[..., :3].astype(np.float32) * ta + bottom[..., :3].astype(np.float32) * ba * (1 - ta)) / np.maximum(oa, 1e-4)
     return np.dstack([np.clip(oc, 0, 255), np.clip(oa[..., 0] * 255, 0, 255)]).astype(np.uint8)
+
+
+def drop_shadow(src):
+    """Remove a grey ground shadow drawn under the paws: low-saturation pixels in the bottom eighth of the
+    drawing that have no fur above them in their column. (The ink line is drawn afterwards, so the bottom edge
+    comes out smooth.)"""
+    a = src[..., 3]
+    hsv = cv2.cvtColor(src[..., :3], cv2.COLOR_BGR2HSV).astype(int)
+    ys = np.nonzero(a > 128)[0]
+    if not len(ys):
+        return src
+    y0, y1 = ys.min(), ys.max()
+    band = np.zeros(a.shape, bool)
+    band[int(y1 - 0.12 * (y1 - y0)):, :] = True
+    grey = (a > 0) & (hsv[..., 1] < 70) & (hsv[..., 2] > 100) & (hsv[..., 2] < 240)
+    fur = (a > 128) & (hsv[..., 1] >= 70)
+    rows = np.arange(a.shape[0])[:, None]
+    lowest = np.where(fur.any(0), a.shape[0] - 1 - np.argmax(fur[::-1], 0), -1)  # lowest fur pixel per column
+    below = rows >= (lowest[None, :] - 2)
+    out = src.copy()
+    out[grey & band & below, 3] = 0
+    return out
