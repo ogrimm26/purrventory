@@ -79,7 +79,7 @@ export default function Cats() {
           </Card>
         </Appear>
       ) : (
-        <Button label="Add a cat" icon="paw" variant="soft" onPress={() => setEditing({ name: '', coat: 'grey' })} />
+        <Button label="Add a cat" icon="cats" variant="soft" onPress={() => setEditing({ name: '', coat: 'grey' })} />
       )}
 
       <SectionTitle icon="gear">Settings</SectionTitle>
@@ -107,7 +107,7 @@ export default function Cats() {
             if (v) setTimeout(() => sound('mrrp'), 50);
           }}
         />
-        <Toggle label="Haptics (little buzzes)" icon="paw" value={settings.haptics} onChange={(v) => update('haptics', v)} />
+        <Toggle label="Haptics (little buzzes)" icon="haptics" value={settings.haptics} onChange={(v) => update('haptics', v)} />
         <Toggle label="Cats around the app (napping, peeking, batting)" icon="cats" value={settings.companions} onChange={(v) => update('companions', v)} />
         <View style={{ gap: 4 }}>
           <T weight="medium" size={14} color={C.inkSoft}>
@@ -178,7 +178,7 @@ export default function Cats() {
         ) : null}
       </Card>
 
-      <SectionTitle icon="paw">About</SectionTitle>
+      <SectionTitle icon="info">About</SectionTitle>
       <Card style={{ gap: 6 }}>
         <T size={14}>Purrventory: made with love for one kitchen and two cats.</T>
         <T size={13} color={C.inkSoft}>

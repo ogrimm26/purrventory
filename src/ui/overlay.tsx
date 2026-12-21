@@ -257,7 +257,7 @@ function ItemSheet() {
           <FreshBadge item={item} />
         </View>
         {item.location_id
-          ? row('paw', 'Used some · back in the same spot', () =>
+          ? row('used', 'Used some · back in the same spot', () =>
               doIt(
                 () => act(db, item.id, { type: 'used', locationId: item.location_id! }, who),
                 () => (fx.saved(), toast(`Noted! Back in ${item.location_path ?? 'its spot'}.`)),

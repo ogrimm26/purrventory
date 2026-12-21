@@ -90,7 +90,7 @@ export default function ItemScreen() {
         <Row icon="calendar" k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left)}`} bold />
         <View style={{ gap: 4 }}>
           <Row
-            icon="paw"
+            icon="amount"
             k="Amount"
             v={[formatSize(item.size_qty, item.size_unit), item.level === 'na' ? '' : amountLabel(item.level, item.pct), item.count != null ? `${item.count} left` : ''].filter(Boolean).join(' · ') || 'Not tracked'}
           />

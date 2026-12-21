@@ -90,7 +90,7 @@ export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Loc
     <>
       <Button
         label="I used some"
-        icon="paw"
+        icon="used"
         variant={quiet ? 'soft' : undefined}
         sfx="open"
         onPress={() => {

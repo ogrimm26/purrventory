@@ -197,7 +197,7 @@ export default function Home() {
 
         {storages.length > 1 ? (
           <ChipRow scroll>
-            <Chip label="Everywhere" icon="paw" selected={filter === 'all'} onPress={() => setFilter('all')} />
+            <Chip label="Everywhere" icon="everywhere" selected={filter === 'all'} onPress={() => setFilter('all')} />
             {storages.map((s) => (
               <Chip key={s} label={STORAGE_INFO[s].label} icon={s} selected={filter === s} onPress={() => setFilter(s)} color={C.lavender} />
             ))}

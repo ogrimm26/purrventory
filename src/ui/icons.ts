@@ -13,7 +13,8 @@ export type IconName =
   | 'frozen' | 'drinks' | 'prep' | 'other'
   | 'fridge' | 'freezer' | 'shelf' | 'counter'
   | 'home' | 'search' | 'places' | 'cats' | 'paw' | 'gear' | 'pin' | 'clock' | 'sparkle' | 'trash' | 'move' | 'edit' | 'open' | 'cart'
-  | 'calendar' | 'hourglass' | 'bell' | 'moon' | 'sun' | 'speaker' | 'storeroom' | 'archive' | 'history';
+  | 'calendar' | 'hourglass' | 'bell' | 'moon' | 'sun' | 'speaker' | 'storeroom' | 'archive' | 'history'
+  | 'amount' | 'haptics' | 'info' | 'used' | 'more' | 'done' | 'everywhere';
 
 
 const FACE_INK = '#3B2A2C';

@@ -422,7 +422,7 @@ export default function AddScreen() {
       <Field label="Note (optional)" placeholder="e.g. for Sunday's biryani" value={f.note} onChangeText={(note) => set({ note })} />
         </>
       ) : (
-        <Chip label="More details: amount, pack size, count, how long it keeps, note" icon="paw" onPress={() => setShowMore(true)} />
+        <Chip label="More details: amount, pack size, count, how long it keeps, note" icon="more" onPress={() => setShowMore(true)} />
       )}
 
       <Card style={{ backgroundColor: C.peach, borderColor: C.ink, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -441,7 +441,7 @@ export default function AddScreen() {
           {error}
         </T>
       ) : null}
-      <Button label={editingId ? 'Save changes' : 'Add it'} icon="paw" onPress={save} sfx="none" />
+      <Button label={editingId ? 'Save changes' : 'Add it'} icon="done" onPress={save} sfx="none" />
     </Screen>
   );
 }
