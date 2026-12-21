@@ -195,6 +195,9 @@ export function Peeker({
   const hideUntil = useRef(0);
   const size = 46;
   const WIN = size * 0.92; // ears, eyes and cheeks show when it's fully up
+  // the living cat's head, whiskers included, is ~1.1 × size wide: the window is wide enough for all of it, so
+  // its outline is never cut off on the left (it was 1 × size with the head shifted left, clipping its cheek)
+  const WIDE = size * 1.22;
 
   useEffect(() => {
     if (!on) {
@@ -243,11 +246,11 @@ export function Peeker({
       {on && coat ? (
         // the head is clipped by a window that ends at the wrapped element's top edge
         // a window tall enough to show the eyes, above the label (zIndex 2) so taps reach the cat, ending at the box's top edge
-        <View pointerEvents="box-none" style={{ position: 'absolute', right, top: edge - WIN, width: size, height: WIN, overflow: 'hidden', zIndex: 2 }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', right, top: edge - WIN, width: WIDE, height: WIN, overflow: 'hidden', zIndex: 2 }}>
           <Animated.View style={{ transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [WIN + 8, 0] }) }] }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Peeking cat" accessibilityHint="Makes the cat duck away" onPress={duck}>
-              <View style={{ height: WIN, width: size, overflow: 'hidden' }}>
-                <View style={{ position: 'absolute', top: 2, left: -size * 0.18 }}>
+              <View style={{ height: WIN, width: WIDE, overflow: 'hidden' }}>
+                <View style={{ position: 'absolute', top: 2, left: size * 0.06 }}>
                   <RigCat key={coat} rig="sit" coat={coat} height={size * 2.0} temper={blink ? 'content' : 'alert'} paused={!on} seed={coat.length * 3 + 11} fallback={<CatHead coat={coat} size={size} face="face_curious" />} />
                 </View>
               </View>
