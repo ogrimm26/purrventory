@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { boxH, boxW, CatHead, Mascot, Sprite } from './SpriteCat';
 import { useSwipeGuard } from './SwipeAway';
 import { LottieCat } from './LottieCat';
@@ -89,6 +89,18 @@ export function T({ children, style, size = 16, weight = 'regular', color, numbe
 
 export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: ViewStyle }) {
   useTheme();
+  const who = useId() + ':scroll';
+  const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // held from the finger going down until the page stops: through the fling, released once
+  const hold = () => {
+    clearTimeout(later.current);
+    companionInteraction(true, who);
+  };
+  const release = () => {
+    clearTimeout(later.current);
+    companionInteraction(false, who);
+  };
+  useEffect(() => release, []); // eslint-disable-line react-hooks/exhaustive-deps
   const pad: ViewStyle = { padding: 16, gap: 12 };
   if (!scroll) return <View style={[{ flex: 1, backgroundColor: C.bg }, pad, style]}>{children}</View>;
   return (
@@ -96,9 +108,14 @@ export function Screen({ children, scroll = true, style }: { children: ReactNode
       style={{ flex: 1, backgroundColor: C.bg }}
       contentContainerStyle={[pad, { paddingBottom: 130 }, style]}
       keyboardShouldPersistTaps="handled"
-      onScrollBeginDrag={() => companionInteraction(true)}
-      onScrollEndDrag={() => companionInteraction(false)}
-      onMomentumScrollEnd={() => companionInteraction(false)}
+      onScrollBeginDrag={hold}
+      onMomentumScrollBegin={hold}
+      onScrollEndDrag={() => {
+        // a fling's momentum starts just after the drag ends; without one, the page has stopped
+        clearTimeout(later.current);
+        later.current = setTimeout(release, 150);
+      }}
+      onMomentumScrollEnd={release}
     >
       {children}
     </ScrollView>
@@ -289,11 +306,12 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
   useTheme();
   const [focus, setFocus] = useState(false);
   const quiet = useRef(false);
+  const who = useId() + ':field';
   useEffect(
     () => () => {
-      if (quiet.current) companionInteraction(false);
+      if (quiet.current) companionInteraction(false, who);
     },
-    [],
+    [who],
   );
   return (
     <View style={{ marginBottom: 12 }}>
@@ -309,7 +327,7 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
           setFocus(true);
           if (!quiet.current) {
             quiet.current = true;
-            companionInteraction(true);
+            companionInteraction(true, who);
           }
           props.onFocus?.(e);
         }}
@@ -317,7 +335,7 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
           setFocus(false);
           if (quiet.current) {
             quiet.current = false;
-            companionInteraction(false);
+            companionInteraction(false, who);
           }
           props.onBlur?.(e);
         }}

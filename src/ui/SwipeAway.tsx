@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -39,6 +39,8 @@ export const useSwipeGuard = () => useContext(Guard);
  * the swipe only starts on a clearly sideways drag.
  */
 export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = true }: { children: ReactNode; onSwipe: () => void; label?: string; enabled?: boolean }) {
+  const who = useId() + ':swipe'; // its own hold on the cats' quiet moment, let go if the row leaves mid-swipe
+  useEffect(() => () => companionInteraction(false, who), [who]);
   const { width } = useWindowDimensions();
   const x = useSharedValue(0);
   const h = useSharedValue(-1); // -1: natural height; after a swipe it folds from `hm` to 0
@@ -63,11 +65,11 @@ export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = tr
     .failOffsetY([-12, 12])
     .onStart(() => {
       scheduleOnRN(shieldOn);
-      scheduleOnRN(companionInteraction, true);
+      scheduleOnRN(companionInteraction, true, who);
     })
     .onFinalize(() => {
       scheduleOnRN(shieldOff);
-      scheduleOnRN(companionInteraction, false);
+      scheduleOnRN(companionInteraction, false, who);
     })
     .onUpdate((e) => {
       // left only; a little give to the right
