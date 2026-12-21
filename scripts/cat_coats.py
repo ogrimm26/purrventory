@@ -228,3 +228,31 @@ def define(rgba, coat, scale=3.0, ink_w=1.45, rim_w=1.0, sharpen=0.55):
     fa = np.clip(A + o, 0, 1)
     fc = (col * A + out_c * o) / np.maximum(A + o, 1e-4)
     return np.dstack([np.clip(fc, 0, 255), np.clip(fa[..., 0] * 255, 0, 255)]).astype(np.uint8)
+
+
+def whisker_mask(src, scale=3.0):
+    """Thin grey whisker strokes in a source frame (BGRA, before recolouring), as a 0..1 weight.
+    `define` darkens the drawing's edge band and lays the ink line over it, which cuts whiskers that cross the
+    cheek's outline into dashes and leaves grey specks on the line; laying these strokes back on top keeps them
+    whole, as drawn."""
+    hsv = cv2.cvtColor(src[..., :3], cv2.COLOR_BGR2HSV).astype(int)
+    g = ((src[..., 3] > 40) & (hsv[..., 1] < 60) & (hsv[..., 2] > 110) & (hsv[..., 2] < 215)).astype(np.uint8)
+    kk = int(round(2.6 * scale)) | 1
+    g = g & (1 - cv2.morphologyEx(g, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kk, kk))))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(g, connectivity=8)
+    keep = np.zeros(n, bool)
+    for j in range(1, n):
+        area, L = st[j, 4], max(st[j, 2], st[j, 3])
+        # a stroke: long and thin, and grey on average (a pale edge of the scarf or the box is not)
+        keep[j] = area >= 4 * scale and L >= 4 * scale and area <= 2.6 * scale * L and hsv[..., 1][lab == j].mean() < 40
+    m = keep[lab].astype(np.float32)
+    return np.clip(cv2.GaussianBlur(cv2.dilate(m, np.ones((3, 3), np.uint8)), (0, 0), 0.7), 0, 1)
+
+
+def over(top, weight, bottom):
+    """Lay `top` (BGRA) over `bottom` (BGRA) with extra opacity `weight` (0..1), premultiplied."""
+    ta = top[..., 3:4].astype(np.float32) / 255 * weight[..., None]
+    ba = bottom[..., 3:4].astype(np.float32) / 255
+    oa = ta + ba * (1 - ta)
+    oc = (top[..., :3].astype(np.float32) * ta + bottom[..., :3].astype(np.float32) * ba * (1 - ta)) / np.maximum(oa, 1e-4)
+    return np.dstack([np.clip(oc, 0, 255), np.clip(oa[..., 0] * 255, 0, 255)]).astype(np.uint8)

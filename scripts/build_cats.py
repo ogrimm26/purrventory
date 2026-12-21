@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cat_coats import COATS, PALE_BELOW, WINDOWS, define, recolour  # noqa: E402
+from cat_coats import COATS, PALE_BELOW, WINDOWS, define, over, recolour, whisker_mask  # noqa: E402
 
 try:
     import imagequant
@@ -36,9 +36,11 @@ SCALE = 0.8  # final size, relative to art/up: a sitting cat ends up about 250 p
 
 # name: frames (sheet sprite indices), per-frame milliseconds, loop?, anchor
 A = {}
-def anim(name, frames, ms, loop=False, anchor='scarf'):
+def anim(name, frames, ms, loop=False, anchor='scarf', ground=None):
+    """`ground`: index of the frame whose lowest point is the floor; every frame is moved up or down onto it
+    (for poses that stay on the floor: the paws or the body never bob or float between drawings)."""
     ms = ms if isinstance(ms, list) else [ms] * len(frames)
-    A[name] = dict(frames=frames, ms=ms, loop=loop, anchor=anchor)
+    A[name] = dict(frames=frames, ms=ms, loop=loop, anchor=anchor, ground=ground)
 
 anim('idle', [0, 1, 0, 2, 0, 3], [1600, 900, 1200, 140, 1400, 1100], loop=True)  # look, glance, blink, look aside
 anim('walk', [4, 5, 12, 6, 7, 10, 11, 9], 95, loop=True)
@@ -59,12 +61,12 @@ for k, n in enumerate(PROPS):
     anim(n, [67 + k], 0)
 
 # Second sheets (art/source/sheet2-*.png, repaired by fix_sheet2.py; frames 100+)
-anim('turn', [100, 101, 102, 103, 104, 105], [90, 70, 70, 70, 70, 120])  # 3/4 right → front → left profile
+anim('turn', [100, 101, 102, 103, 104, 105], [90, 70, 70, 70, 70, 120], ground=0)  # 3/4 right → front → left profile; paws stay planted
 anim('sit_l', [106, 107, 106, 108, 106, 109], [1600, 140, 1300, 1100, 1200, 1200], loop=True)  # facing left: look, blink, glance back, tail
-anim('sit_up_l', [110, 111, 112, 113, 114], [220, 120, 120, 120, 380])  # facing left: crouch → sitting tall
-anim('curl', [120, 121, 122, 123, 124, 125], [260, 200, 200, 220, 260, 400])  # lying → curled asleep
+anim('sit_up_l', [110, 111, 112, 113, 114], [220, 120, 120, 120, 380], ground=4)  # facing left: crouch → sitting tall
+anim('curl', [120, 121, 122, 123, 124, 125], [260, 200, 200, 220, 260, 400], ground=5)  # lying → curled asleep (the sleeping rig is the last frame)
 anim('curl_sleep', [124, 125], [1600, 1600], loop=True, anchor='body')  # breathing
-anim('wake', [126, 127, 128, 129, 130], [400, 260, 320, 260, 600], anchor='body')
+anim('wake', [126, 127, 128, 129, 130], [400, 260, 320, 260, 600], anchor='body', ground=0)
 anim('box', [131], 0, anchor='body')  # the empty-state picture: asleep in a box
 anim('leap', [140, 141, 142, 143, 144, 145, 146, 147], [200, 110, 70, 90, 90, 80, 150, 400])
 
@@ -110,10 +112,10 @@ def info(i):
     sc = al & (hsv[..., 0] >= 150) & (hsv[..., 0] <= 172) & (hsv[..., 1] > 80)
     ys, xs = np.nonzero(al)
     sx = np.nonzero(sc)[1]
-    return dict(x=x, y=y, w=a.shape[1], h=a.shape[0], cx=x + xs.mean(), scx=(x + sx.mean()) if len(sx) > 30 else None)
+    return dict(x=x, y=y, w=a.shape[1], h=a.shape[0], bot=y + ys.max(), cx=x + xs.mean(), scx=(x + sx.mean()) if len(sx) > 30 else None)
 
 
-def layout(frames, anchor):
+def layout(frames, anchor, ground=None):
     """Each frame's offset on the shared canvas (sheet pixels) and the canvas size."""
     D = [info(i) for i in frames]
     ax = [d['scx'] if anchor == 'scarf' and d['scx'] is not None else d['cx'] for d in D]
@@ -121,7 +123,11 @@ def layout(frames, anchor):
     x1 = max(d['x'] + d['w'] - a for d, a in zip(D, ax)) + 1
     y0 = min(d['y'] for d in D) - 1
     y1 = max(d['y'] + d['h'] for d in D) + 1
-    offs = [(d['x'] - a - x0, d['y'] - y0) for d, a in zip(D, ax)]
+    ys = [d['y'] for d in D]
+    if ground is not None:  # onto one floor; the canvas keeps its size (other code sizes cats by it)
+        ys = [d['y'] + D[ground]['bot'] - d['bot'] for d in D]
+        y0, y1 = min(y0, min(ys) - 1), max(y1, max(y + d['h'] for y, d in zip(ys, D)) + 1)
+    offs = [(d['x'] - a - x0, y - y0) for d, a, y in zip(D, ax, ys)]
     return offs, (x1 - x0), (y1 - y0)
 
 
@@ -129,6 +135,8 @@ def quantised_png(bgra, path):
     img = Image.fromarray(bgra[..., [2, 1, 0, 3]], 'RGBA')
     if imagequant:
         img = imagequant.quantize_pil_image(img, dithering_level=0.6, max_colors=128)
+    else:  # without libimagequant: Pillow's own palette, so the files stay small
+        img = img.quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
     img.save(path)
 
 
@@ -140,6 +148,8 @@ def main():
             src = cv2.imread(os.path.join(UP, f'{i:02d}.png'), cv2.IMREAD_UNCHANGED)
             rc = recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i), UPPAD)
             d = define(rc, coat, K)
+            if i >= 100:  # the second sheets' long whiskers cross the cheek's outline: keep them whole, over the line
+                d = over(rc, whisker_mask(src, K), d)
             if i in KEEP_OUTSIDE_CAT:  # the box keeps its own colours and ginger-brown outline in every coat
                 cat = cat_only(src)[..., None]
                 d = np.where(cat, d, define(src, 'ginger', K))
@@ -152,7 +162,7 @@ def main():
         for name, a in A.items():
             if name in FACE_GROUP:
                 continue  # drawn into 'faces'
-            offs, W, H = layout(a['frames'], a['anchor'])
+            offs, W, H = layout(a['frames'], a['anchor'], a.get('ground'))
             fw, fh = int(np.ceil(W * K)) + 2 * UPPAD, int(np.ceil(H * K)) + 2 * UPPAD
             strip = np.zeros((fh, fw * len(a['frames']), 4), np.uint8)
             for j, (i, (ox, oy)) in enumerate(zip(a['frames'], offs)):

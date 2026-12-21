@@ -115,10 +115,11 @@ export function Napper({ coat, children, side = 'right', size = 100, style, on: 
     await sleep(rand(4000, 8000)); if (!current()) return;
     m.x.setValue(0);
     m.rot.setValue(0);
-    m.y.setValue(hJ * 1.05);
+    // the curl's first frames now sit on the floor like the rest (were drawn ~0.04 hJ higher), so its peek rises 0.04 hJ more
+    m.y.setValue(hJ * 1.01);
     setPose({ n: 'curl', f: 0 });
-    await run(ease(m.y, hJ * 0.72, 300, Easing.out(Easing.quad))); if (!current()) return;
-    await run(ease(m.y, hJ * 0.36, 380, Easing.inOut(Easing.quad))); if (!current()) return;
+    await run(ease(m.y, hJ * 0.68, 300, Easing.out(Easing.quad))); if (!current()) return;
+    await run(ease(m.y, hJ * 0.32, 380, Easing.inOut(Easing.quad))); if (!current()) return;
     await sleep(450); if (!current()) return;
     // coast clear: front paws onto the ledge, a low scramble up, the hind legs land
     setPose({ n: 'leap', f: 5 });
