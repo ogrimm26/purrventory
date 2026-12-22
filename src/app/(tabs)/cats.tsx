@@ -26,7 +26,7 @@ export default function Cats() {
   const [editing, setEditing] = useState<(Partial<Member> & { name: string; coat: string }) | null>(null);
 
   return (
-    <Screen>
+    <Screen style={{ paddingTop: 4 }}>
       {members.map((m, k) => (
         <Appear key={m.id} index={k}>
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} onPress={() => setEditing({ ...m })}>
@@ -185,11 +185,11 @@ export default function Cats() {
         </T>
         <T size={13} color={C.inkSoft}>
           Food and app icons by{' '}
-          <T size={13} color={C.peachDeep} weight="medium" onPress={() => Linking.openURL('https://openmoji.org')}>
+          <T size={13} color={C.link} weight="medium" onPress={() => Linking.openURL('https://openmoji.org')}>
             OpenMoji
           </T>
           , the open-source emoji and icon project. License:{' '}
-          <T size={13} color={C.peachDeep} weight="medium" onPress={() => Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/')}>
+          <T size={13} color={C.link} weight="medium" onPress={() => Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/')}>
             CC BY-SA 4.0
           </T>
           . Outline colours adapted.

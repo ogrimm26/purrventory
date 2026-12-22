@@ -25,6 +25,14 @@ const LIGHT = {
   tabBar: '#FFFFFF',
   heroLine: '#F6A55B', // the Home card: warm accent, not the loudest ink line on the screen
   focus: '#C26A1E', // 3.7:1 on bg (the accent was 1.9:1)
+  link: '#A8560F', // 5:1 on a card (the accent was 2:1)
+  buttonEdge: '#3D2C2E',
+  // the outlines and hard edges of tinted tiles: a deeper shade of each tint
+  edgeLavender: '#C9B5DE',
+  edgeRose: '#F2A9B5',
+  edgeToday: '#EFA57C',
+  edgeButter: '#E9D27E',
+  edgeMint: '#A3D3BE',
 };
 
 const DARK: typeof LIGHT = {
@@ -33,7 +41,7 @@ const DARK: typeof LIGHT = {
   raised: '#30283A',
   ink: '#F6EADB',
   inkSoft: '#BBAAB2',
-  line: '#3C3344',
+  line: '#4A4054',
   track: '#342C38',
   peach: '#4A2F3A', // was #4B3330 (read brown)
   peachDeep: '#F6A55B',
@@ -50,6 +58,13 @@ const DARK: typeof LIGHT = {
   tabBar: '#211B26',
   heroLine: '#6B4A44',
   focus: '#F6A55B',
+  link: '#F6A55B',
+  buttonEdge: '#A08C82', // cream (the ink) glared round every button
+  edgeLavender: '#4A4054', // the dark tints are quiet: they keep the plain line
+  edgeRose: '#4A4054',
+  edgeToday: '#4A4054',
+  edgeButter: '#4A4054',
+  edgeMint: '#4A4054',
 };
 
 export const PALETTES = { light: LIGHT, dark: DARK };

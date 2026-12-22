@@ -27,7 +27,8 @@ export function CoatPicker({ value, onChange }: { value: string; onChange: (coat
             }}
             style={{
               alignItems: 'center',
-              width: 80,
+              flexBasis: '30%', // three to a row, filling it
+              flexGrow: 1,
               paddingVertical: 6,
               borderRadius: 14,
               borderWidth: 2,

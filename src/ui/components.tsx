@@ -22,7 +22,7 @@ import {
 import { SvgXml } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import type { Mood } from '@/cats/catSvg';
-import { amountLabel, categoryById } from '@/domain/categories';
+import { amountLabel, categoryById, type Storage } from '@/domain/categories';
 import { describeDaysLeft } from '@/domain/expiry';
 import type { StockView } from '@/db/repo';
 import { C, EDGE, F, R, freshStyle, sticker } from './theme';
@@ -44,10 +44,11 @@ export const CatFace = memo(function CatFace({ coat, mood = 'neutral', size = 48
   return <CatHead coat={coat} mood={mood} size={size} />;
 });
 
-export const Icon = memo(function Icon({ name, size = 28, muted }: { name: IconName; size?: number; muted?: boolean }) {
+/** `line`: the outline colour, for an icon on a colour that is light in both themes (an orange button). */
+export const Icon = memo(function Icon({ name, size = 28, muted, line }: { name: IconName; size?: number; muted?: boolean; line?: string }) {
   const scheme = useTheme();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const xml = useMemo(() => iconSvg(name, C.catLine, muted), [name, muted, scheme]);
+  const xml = useMemo(() => iconSvg(name, line ?? C.catLine, muted, scheme === 'dark' && !line), [name, muted, line, scheme]);
   return <SvgXml xml={xml} width={size} height={size} />;
 });
 
@@ -136,6 +137,18 @@ const stickerCard = (style?: StyleProp<ViewStyle>): ViewStyle => {
   return { ...flat, boxShadow: sticker(String(flat.borderColor)) };
 };
 
+/** An area's icon on a disc in its own tint, like the food icons on the rows. */
+export function PlaceDisc({ name, storage, size = 46 }: { name: string; storage: Storage; size?: number }) {
+  useTheme();
+  const store = /store/i.test(name);
+  const tint = store ? C.butter : { fridge: C.mint, freezer: C.lavender, shelf: C.butter, counter: C.peach }[storage];
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={store ? 'storeroom' : storage} size={size * 0.7} />
+    </View>
+  );
+}
+
 // ------------------------------------------------------------------ pressables
 
 type FxName = 'tap' | 'select' | 'tick' | 'open' | 'none';
@@ -152,11 +165,13 @@ export function shieldTaps(ms = 450) {
  * (cards 0.98), small ones more (chips 0.94). With an `edge`, the face drops onto
  * its hard sticker edge instead.
  */
-export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 'tap', scaleTo = 0.96, edge, popOn, accessibilityLabel, accessibilityRole = 'button', accessibilityState }: {
+export function Squish({ children, onPress, onLongPress, disabled, dims = true, style, sfx = 'tap', scaleTo = 0.96, edge, popOn, accessibilityLabel, accessibilityRole = 'button', accessibilityState }: {
   children: ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
   disabled?: boolean;
+  /** false: `disabled` doesn't fade it (it has its own disabled look) */
+  dims?: boolean;
   style?: StyleProp<ViewStyle>;
   sfx?: FxName;
   scaleTo?: number;
@@ -195,7 +210,7 @@ export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 
   };
   return (
     <Pressable
-      style={[outer, edge ? { paddingBottom: EDGE } : null, { opacity: disabled ? 0.6 : 1 }]}
+      style={[outer, edge ? { paddingBottom: EDGE } : null, { opacity: disabled && dims ? 0.6 : 1 }]}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={accessibilityState}
@@ -262,14 +277,17 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
   sfx?: FxName;
 }) {
   useTheme();
-  const bg = color ?? (variant === 'primary' ? C.peachDeep : variant === 'soft' ? C.lavender : C.card);
-  const fg = textColor ?? (variant === 'primary' ? C.onAccent : C.ink);
+  const primary = variant === 'primary';
+  const bg = disabled ? C.track : color ?? (primary ? C.peachDeep : variant === 'soft' ? C.lavender : C.card);
+  const fg = disabled ? C.inkSoft : textColor ?? (primary ? C.onAccent : C.ink);
   return (
     <Squish
       disabled={disabled}
+      dims={false}
       onPress={onPress}
       sfx={sfx}
-      edge={variant === 'primary' ? C.ink : undefined}
+      // a disabled one is flat, but keeps the edge's room so nothing shifts when it wakes up
+      edge={primary ? (disabled ? 'transparent' : C.buttonEdge) : undefined}
       style={[
         {
           borderRadius: R.pill,
@@ -280,13 +298,13 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
           flexDirection: 'row',
           gap: 6,
           borderWidth: 2,
-          borderColor: variant === 'primary' ? C.ink : C.line,
+          borderColor: disabled ? C.track : primary ? C.buttonEdge : C.line,
           backgroundColor: bg,
         },
         style,
       ]}
     >
-      {icon ? <Icon name={icon} size={small ? 18 : 22} /> : null}
+      {icon ? <Icon name={icon} size={small ? 20 : 26} muted={disabled} line={primary && !color && !disabled ? C.onAccent : undefined} /> : null}
       <T weight="bold" size={small ? 14 : 17} color={fg}>
         {label}
       </T>
@@ -420,12 +438,18 @@ export function SectionTitle({ children, right, icon, coat, mood }: { children: 
   );
 }
 
-export function FreshBadge({ item }: { item: StockView }) {
+/** `hero`: bigger, on a plain face with an outline, for the item page's scene. */
+export function FreshBadge({ item, hero }: { item: StockView; hero?: boolean }) {
   useTheme();
   const st = freshStyle(item.freshness);
   return (
-    <View style={{ borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: st.bg }}>
-      <T size={12} weight="bold" color={st.fg}>
+    <View
+      style={[
+        { borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: st.bg },
+        hero && { paddingHorizontal: 12, paddingVertical: 4, backgroundColor: C.card, borderWidth: 2, borderColor: st.fg },
+      ]}
+    >
+      <T size={hero ? 16 : 12} weight="bold" color={st.fg}>
         {describeDaysLeft(item.days_left)}
       </T>
     </View>
@@ -460,7 +484,8 @@ function Flash({ id }: { id: number }) {
   return <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: R.md - 2, backgroundColor: C.butter, opacity: v }} />;
 }
 
-export function StockRowCard({ item, index = 0, enter = true, flash = 0, onLongPress }: {
+/** Memoised: a page redraws often (a pet line, a filter) and most of its rows are the same. */
+export const StockRowCard = memo(function StockRowCard({ item, index = 0, enter = true, flash = 0, onLongPress }: {
   item: StockView;
   index?: number;
   /** false: already part of the screen, don't slide in */
@@ -480,6 +505,7 @@ export function StockRowCard({ item, index = 0, enter = true, flash = 0, onLongP
         onPress={() => {
           if (swiped()) return;
           keepStock(item);
+          shieldTaps(350); // a double tap's second tap must not press something on the item's page
           router.push(`/item/${item.id}`);
         }}
         onLongPress={onLongPress ? () => !swiped() && onLongPress(item) : undefined}
@@ -490,27 +516,27 @@ export function StockRowCard({ item, index = 0, enter = true, flash = 0, onLongP
           <ItemIcon name={item.name} category={item.category} size={38} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <T weight="bold" size={17} numberOfLines={1}>
-            {item.name}
-          </T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <T weight="bold" size={17} numberOfLines={1} style={{ flex: 1 }}>
+              {item.name}
+            </T>
+            <FreshBadge item={item} />
+          </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
             <Icon name="pin" size={13} />
-            <T size={13} color={C.inkSoft} numberOfLines={1} style={{ flexShrink: 1 }}>
+            <T size={13} color={C.inkSoft} numberOfLines={1} style={{ flex: 1 }}>
               {item.location_path ?? 'Somewhere…'}
               {item.kind === 'prepped' ? ' · made' : item.opened_on ? ' · opened' : ''}
               {size ? ` · ${size}` : ''}
               {level ? ` · ${level}` : ''}
             </T>
+            {item.last_used_coat ? <CatFace coat={item.last_used_coat} size={22} /> : null}
           </View>
-        </View>
-        <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <FreshBadge item={item} />
-          {item.last_used_coat ? <CatFace coat={item.last_used_coat} size={22} /> : null}
         </View>
       </Card>
     </Appear>
   );
-}
+});
 
 export function Empty({
   title,

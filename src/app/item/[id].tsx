@@ -19,6 +19,7 @@ import { useTheme } from '@/ui/settings';
 import { useMe } from '@/ui/useMe';
 import type { IconName } from '@/ui/icons';
 import { Peeker, useHouseholdCoats } from '@/ui/companions';
+import { HeroScene } from '@/ui/HeroScene';
 import { C } from '@/ui/theme';
 
 const NATIVE = Platform.OS !== 'web';
@@ -64,31 +65,36 @@ export default function ItemScreen() {
 
   const t = today();
   const active = item.status === 'active';
+  const fill = amountFill(item.level, item.pct);
+  const longName = item.name.length > 15;
   const pathOf = (locId: string | null) => locs.find((l) => l.id === locId)?.path;
+  const buyAgain = () => {
+    shieldTaps(350); // a double tap's second tap must not press something on the form
+    router.push({ pathname: '/add', params: { name: item.name } });
+  };
 
   return (
     <WithTabBar>
       <Screen>
         <Stack.Screen options={{ title: '' }} />
-        <View style={{ height: 18 }} />
+        {/* the name, up in the empty space beside the peeking cat (the padding is the cat's) */}
+        <View style={{ minHeight: 36, marginTop: -14, paddingRight: 112, justifyContent: 'center' }}>
+          <T weight="bold" size={longName ? 22 : 28} numberOfLines={2} style={{ lineHeight: longName ? 26 : 34 }}>
+            {item.name}
+          </T>
+        </View>
         <Peeker coat={coats[1]} right={30}>
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.peach, borderColor: C.heroLine }}>
+            <HeroScene />
             <Mascot mood={active ? (item.freshness === 'expired' ? 'neutral' : moodFor(item.freshness)) : item.status === 'finished' ? 'happy' : 'neutral'} height={88} cue={isNew ? HELLO : undefined} />
-            <View style={{ flex: 1, gap: 6 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <PopIn on={isNew}>
-                  <ItemIcon name={item.name} category={item.category} size={40} />
-                </PopIn>
-                <T weight="bold" size={21} style={{ flexShrink: 1 }}>
-                  {item.name}
-                </T>
-              </View>
+            <View style={{ flex: 1, gap: 4, alignItems: 'center' }}>
+              <PopIn on={isNew}>
+                <ItemIcon name={item.name} category={item.category} size={56} />
+              </PopIn>
               {active ? (
-                <View style={{ alignSelf: 'flex-start' }}>
-                  <FreshBadge item={item} />
-                </View>
+                <FreshBadge item={item} hero />
               ) : (
-                <T color={C.inkSoft}>{item.status === 'finished' ? 'Finished. Nicely done!' : 'Thrown out'}</T>
+                <T weight="medium">{item.status === 'finished' ? 'Finished. Nicely done!' : 'Thrown out'}</T>
               )}
             </View>
           </Card>
@@ -99,19 +105,18 @@ export default function ItemScreen() {
           <Row icon={item.kind === 'prepped' ? 'prep' : 'cart'} k={item.kind === 'prepped' ? 'Made' : 'Bought'} v={`${formatDate(item.bought_on)} (${describeAgo(item.bought_on, t)})`} />
           {item.expires_on ? <Row icon="calendar" k="Best before" v={formatDate(item.expires_on)} /> : null}
           {item.kind === 'bought' ? <Row icon="open" k="Opened" v={item.opened_on ? `${formatDate(item.opened_on)} (${describeAgo(item.opened_on, t)})` : 'Still sealed'} /> : null}
-          {item.open_life_days != null ? (
+          {/* gone: how long it keeps and when to eat it no longer matter */}
+          {active && item.open_life_days != null ? (
             <Row icon="hourglass" k="Keeps for" v={`${item.open_life_days} day${item.open_life_days === 1 ? '' : 's'} ${item.kind === 'prepped' ? 'after making' : 'once opened'}`} />
           ) : null}
-          <Row icon="calendar" k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left)}`} bold />
+          {active ? <Row icon="calendar" k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left)}`} bold /> : null}
           <View style={{ gap: 4 }}>
             <Row
               icon="amount"
               k="Amount"
-              v={[formatSize(item.size_qty, item.size_unit), item.level === 'na' ? '' : amountLabel(item.level, item.pct), item.count != null ? `${item.count} left` : ''].filter(Boolean).join(' · ') || 'Not tracked'}
+              v={active ? [formatSize(item.size_qty, item.size_unit), item.level === 'na' ? '' : amountLabel(item.level, item.pct), item.count != null ? `${item.count} left` : ''].filter(Boolean).join(' · ') || 'Not tracked' : 'None left'}
             />
-            {amountFill(item.level, item.pct) != null ? (
-              <AmountBar fill={amountFill(item.level, item.pct) ?? 0} />
-            ) : null}
+            {active && fill != null ? <AmountBar fill={fill} /> : null}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -162,7 +167,7 @@ export default function ItemScreen() {
                 />
               ) : null}
               <Button small icon="move" label="Move" variant="ghost" onPress={() => setMoving((m) => !m)} />
-              <Button small icon="edit" label="Edit" variant="ghost" onPress={() => router.push({ pathname: '/add', params: { id } })} />
+              <Button small icon="edit" label="Edit" variant="ghost" onPress={() => (shieldTaps(350), router.push({ pathname: '/add', params: { id } }))} />
             </View>
             {moving ? (
               <Appear>
@@ -216,13 +221,14 @@ export default function ItemScreen() {
                 }}
               />
             </View>
-            <Button small icon="cart" label="Bought another" variant="ghost" onPress={() => router.push({ pathname: '/add', params: { name: item.name } })} />
+            <Button small icon="cart" label="Bought another" variant="ghost" onPress={buyAgain} />
           </>
         ) : (
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button
               label="Oops, put it back"
               variant="ghost"
+              style={{ flex: 1, paddingHorizontal: 10 }}
               sfx="none"
               onPress={async () => {
                 await act(db, id, { type: 'restored' }, who);
@@ -230,7 +236,7 @@ export default function ItemScreen() {
                 toast('Back in the stash!');
               }}
             />
-            <Button label="Bought it again" icon="cart" onPress={() => router.push({ pathname: '/add', params: { name: item.name } })} />
+            <Button label="Bought again" icon="cart" style={{ flex: 1, paddingHorizontal: 10 }} onPress={buyAgain} />
           </View>
         )}
 
@@ -270,14 +276,15 @@ function PopIn({ on, children }: { on: boolean; children: React.ReactNode }) {
   return <Animated.View style={{ transform: [{ scale: s }] }}>{children}</Animated.View>;
 }
 
-/** How much is left. It drains (slides out to the left inside its track) when some is used, and warms to amber at a quarter. */
+/** How much is left. It drains (slides out to the left inside its track) when some is used,
+ * a moment late so the closing sheet doesn't hide it, and warms to amber at a quarter. */
 function AmountBar({ fill }: { fill: number }) {
   const reducedMotion = useReducedMotion();
   const [w, setW] = useState(0);
   const [v] = useState(() => new Animated.Value(fill));
   useEffect(() => {
     if (reducedMotion) v.setValue(fill);
-    else Animated.timing(v, { toValue: fill, duration: 450, easing: EASE.in, useNativeDriver: NATIVE }).start();
+    else Animated.timing(v, { toValue: fill, duration: 450, delay: 160, easing: EASE.in, useNativeDriver: NATIVE }).start();
   }, [fill, v, reducedMotion]);
   const layer = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 5 } as const;
   return (

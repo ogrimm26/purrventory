@@ -37,7 +37,7 @@ export const OPENMOJI_FOR = {
   sun: 'sun',
   speaker: 'speaker-high-volume',
   storeroom: 'package',
-  history: 'scroll',
+  history: 'spiral-notepad',
   archive: 'file-cabinet',
   // the paw stays the brand's own mark (slider thumb, toggle knob, paw-print trail, loading, "Let's go", Quick paws);
   // these used to borrow it too (round 7 visual review: one meaning per icon)

@@ -5,7 +5,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { deleteLocation, listInLocation, listLocations, renameLocation, type Location, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { STORAGE_INFO } from '@/domain/categories';
-import { Button, Card, Empty, Field, Icon, Screen, StockRowCard, T } from '@/ui/components';
+import { Button, Card, Empty, Field, PlaceDisc, Screen, StockRowCard, T } from '@/ui/components';
 import { fx } from '@/ui/feedback';
 import { openItemSheet, toast } from '@/ui/overlay';
 import { WithTabBar } from '@/ui/QuickBar';
@@ -32,7 +32,7 @@ export default function Place() {
         <Stack.Screen options={{ title: loc ? (loose ? `${loc.path} · loose` : loc.path) : '' }} />
         {loc ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Icon name={/store/i.test(loc.name) ? 'storeroom' : loc.storage} size={34} />
+            <PlaceDisc name={loc.name} storage={loc.storage} size={40} />
             <T size={15} color={C.inkSoft}>
               {STORAGE_INFO[loc.storage].nickname}
             </T>
