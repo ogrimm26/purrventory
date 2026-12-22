@@ -276,6 +276,7 @@ export function Chip({ label, selected, onPress, color, icon }: { label: string;
         paddingLeft: icon ? 6 : 12,
         paddingRight: 12,
         paddingVertical: icon ? 4 : 7,
+        minHeight: 44, // a comfortable thumb target (round 5 review: chips were 34–38 pt)
         borderWidth: 2,
         flexDirection: 'row',
         alignItems: 'center',

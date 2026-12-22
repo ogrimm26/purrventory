@@ -127,7 +127,6 @@ export default function Cats() {
       <Card style={{ gap: 12 }}>
         <Toggle
           label="Remind us when food needs eating"
-          icon="bell"
           value={settings.remind}
           onChange={async (v) => {
             if (!v) return update('remind', false);

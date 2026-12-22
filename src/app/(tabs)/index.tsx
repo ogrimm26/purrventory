@@ -3,6 +3,7 @@ import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Easing, Platform, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { act, listActive, type StockView } from '@/db/repo';
+import { addSampleFood, DEMO } from '@/db/demo';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SwipeAway } from '@/ui/SwipeAway';
 import { fx } from '@/ui/feedback';
@@ -206,6 +207,19 @@ export default function Home() {
 
         {!loading && all.length === 0 ? (
           <Empty box title="Nothing here yet" subtitle="Purr-fectly organised… because there's nothing to organise. Start with what's in the fridge." coat={coat} />
+        ) : null}
+        {DEMO && !loading && all.length === 0 ? (
+          <View style={{ alignItems: 'center' }}>
+            <Button
+              label="Fill with sample food (demo)"
+              icon="more"
+              variant="soft"
+              onPress={async () => {
+                const n = await addSampleFood(db, me?.id ?? null);
+                toast(`Added ${n} sample items. Some have gone off on purpose.`, { mood: 'happy' });
+              }}
+            />
+          </View>
         ) : null}
 
         {section('Eat me first', urgent, null, 'shocked')}
