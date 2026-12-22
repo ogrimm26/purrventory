@@ -14,7 +14,7 @@ import type { Mood } from '@/cats/catSvg';
 import { Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
 import { openItemSheet, toast } from '@/ui/overlay';
 import type { IconName } from '@/ui/icons';
-import { BatPaw, Napper, useHouseholdCoats } from '@/ui/companions';
+import { BatPaw, useHouseholdCoats } from '@/ui/companions';
 import { useMe } from '@/ui/useMe';
 import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
@@ -184,17 +184,16 @@ export default function Home() {
           </View>
         </Card>
 
-        <Napper coat={coats[1]} on={all.length > 0} style={{ marginTop: 40 }}>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Stat n={all.length} label="in the stash" color={C.lavender} />
-            <Stat
-              n={all.filter((i) => ['soon', 'today'].includes(i.freshness)).length}
-              label={spoilt ? `eat soon\n${spoilt} gone off` : 'eat soon'}
-              color={C.butter}
-            />
-            <Stat n={all.filter((i) => i.opened_on).length} label="opened" color={C.mint} />
-          </View>
-        </Napper>
+        {/* no napping cat on the tiles: it didn't fit, and its drop behind the tile read as falling off (owner, 22 Dec) */}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Stat n={all.length} label="in the stash" color={C.lavender} />
+          <Stat
+            n={all.filter((i) => ['soon', 'today'].includes(i.freshness)).length}
+            label={spoilt ? `eat soon\n${spoilt} gone off` : 'eat soon'}
+            color={C.butter}
+          />
+          <Stat n={all.filter((i) => i.opened_on).length} label="opened" color={C.mint} />
+        </View>
 
         {storages.length > 1 ? (
           <ChipRow scroll>
