@@ -108,7 +108,7 @@ export default function Cats() {
           }}
         />
         <Toggle label="Haptics (little buzzes)" icon="haptics" value={settings.haptics} onChange={(v) => update('haptics', v)} />
-        <Toggle label="Cats around the app (napping, peeking, batting)" icon="cats" value={settings.companions} onChange={(v) => update('companions', v)} />
+        <Toggle label="Cats around the app (peeking, batting)" icon="cats" value={settings.companions} onChange={(v) => update('companions', v)} />
         <View style={{ gap: 4 }}>
           <T weight="medium" size={14} color={C.inkSoft}>
             Warn me before things go off

@@ -25,11 +25,50 @@ COATS={
  'peach':   dict(ramp=['#e08469','#ee9d84','#f7b8a2','#f9c3b0','#fbd2c3','#fee4da'], scarf=78),
 }
 def _L(rgb): return cv2.cvtColor(np.array(rgb,np.float32).reshape(-1,1,3)/255,cv2.COLOR_RGB2Lab)[:,0,0]
+LASH={'midnight':'#85859a','tuxedo':'#85859a'}  # closed-eye and mouth lines on the black coats (flat drawings)
 G_L=_L([hexc(h) for h in GINGER])
-def recolour(rgba, coat, window=None, scale=1.0, pale_below=None, margin=0):
+# Base fur (Lab) of the first sheet, and of each of the second sheets (sprites 100+). The second sheets' orange is
+# lighter and yellower, just at the step of the ramps where a tuxedo turns white, so its paper grain came out as
+# grey blotches; and the ginger cat changed colour between sheets.
+BASE_1 = (70.5, 34.3, 68.7)
+BASE_2 = {range(100, 120): (74.0, 25.4, 70.8), range(120, 131): (71.6, 31.2, 70.0), range(131, 132): (71.8, 31.0, 70.0),
+          range(140, 150): (73.1, 27.8, 69.8)}
+
+# how far each second sheet's scarf is from the turn sheet's (= the first sheet's) purple, Lab
+SCARF_SHIFT = {range(120, 132): (8.5, -4.0, 6.0), range(140, 150): (3.8, -7.0, -1.0)}
+
+
+def match_sheet(src, i, where=None):
+    """Bring a second-sheet sprite's fur and scarf to the first sheet's colours (BGRA → BGRA). Of the fur, only the base tone moves, by a
+    smooth curve over lightness: outlines and stripes (darker) and inner ears and irises (paler) stay as drawn, and
+    the grain around the base tone is flattened. `where`: mask to stay inside (the cat in a picture with a box)."""
+    base = next((b for r, b in BASE_2.items() if i in r), None)
+    if base is None:
+        return src
+    hsv = cv2.cvtColor(src[..., :3], cv2.COLOR_BGR2HSV).astype(int)
+    m = (src[..., 3] > 0) & (hsv[..., 0] >= 3) & (hsv[..., 0] <= 28) & (hsv[..., 1] >= 60)
+    if where is not None:
+        m &= where
+    lab = cv2.cvtColor(src[..., :3].astype(np.float32) / 255, cv2.COLOR_BGR2Lab)
+    L = lab[..., 0]
+    g, k = 1.6, 0.4  # grain within ±g of the base shrinks to ±g·k
+    w = np.interp(L, [60, base[0] - g, base[0] + g, 81], [0, 1, 1, 0])
+    new = np.dstack([np.interp(L, [0, 60, base[0] - g, base[0] + g, 81, 100], [0, 60, BASE_1[0] - g * k, BASE_1[0] + g * k, 81, 100]),
+                     lab[..., 1] + w * (BASE_1[1] - base[1]), lab[..., 2] + w * (BASE_1[2] - base[2])]).astype(np.float32)
+    out = src.copy()
+    out[m, :3] = np.clip(cv2.cvtColor(new, cv2.COLOR_Lab2BGR)[m] * 255 + 0.5, 0, 255).astype(np.uint8)
+    d = next((v for r, v in SCARF_SHIFT.items() if i in r), None)
+    if d is not None:
+        sc = (src[..., 3] > 0) & (hsv[..., 0] >= 138) & (hsv[..., 0] <= 179) & (hsv[..., 1] >= 55)
+        out[sc, :3] = np.clip(cv2.cvtColor(lab + np.float32(d), cv2.COLOR_Lab2BGR)[sc] * 255 + 0.5, 0, 255).astype(np.uint8)
+    return out
+
+
+def recolour(rgba, coat, window=None, scale=1.0, pale_below=None, margin=0, flat=False):
     """rgba: uint8 BGRA. Fur (orange family) is remapped by lightness onto the coat's ramp; pale yellow fur
     (inner ears, muzzle) joins the ramp's top, but irises (pale yellow beside a black pupil) are kept.
-    The purple scarf and props are hue-rotated per coat. Flower, eyes, mouth and other props stay."""
+    The purple scarf and props are hue-rotated per coat. Flower, eyes, mouth and other props stay.
+    `flat`: a second-sheet drawing, whose eyes are wider and stand clear of any other pale fur."""
     c=COATS[coat]
     if c['ramp'] is None: return rgba.copy()
     bgr=rgba[...,:3]; a=rgba[...,3]
@@ -71,11 +110,14 @@ def recolour(rgba, coat, window=None, scale=1.0, pale_below=None, margin=0):
     for j in range(1,n):
         comp=lab==j; ys,xs=np.nonzero(comp)
         if flower[int(ys.mean()),int(xs.mean())]: iris|=comp; continue  # the flower's centre
+        if flat:  # only eyes touch the dark of a pupil (or of a half-closed lid); the other pale fur is the ear's
+            if (near&comp).any() and max(np.ptp(xs),np.ptp(ys))<=24*scale: iris|=comp
+            continue
         box=dark[ys.min():ys.max()+1,xs.min():xs.max()+1]
         kk=int(round(5*scale)) | 1
         ring=(cv2.dilate(comp.astype(np.uint8),np.ones((kk,kk),np.uint8))>0)&~comp
-        if box.sum()>=6*scale*scale and (near&comp).any():          # an eye: pale around a pupil, no further
-            iris|=comp&(dpup<=4.5*scale)
+        if (box.sum()>=6*scale*scale and (near&comp).any()) or (dpup[comp]<=1.5*scale).sum()>=4*scale:          # an eye: pale around a pupil, no further
+            iris|=comp&(dpup<=8*scale)
         elif ring.sum() and white[ring].mean()>0.6: iris|=comp     # the flower's centre: ringed by petals
     pale=pale&~iris
     if pale_below is not None: pale[margin+int(pale_below*(pale.shape[0]-2*margin)):]=False
@@ -89,21 +131,44 @@ def recolour(rgba, coat, window=None, scale=1.0, pale_below=None, margin=0):
     ext=vis&win&near_fur&~iris&(H>=2)&(H<=24)&(S>=45)&~(V<70)
     if pale_below is not None: ext[margin+int(pale_below*(ext.shape[0]-2*margin)):]=False
     fur=fur|ext
+    body=cv2.morphologyEx((a>128).astype(np.uint8),cv2.MORPH_OPEN,np.ones((13,13),np.uint8))>0  # without the whiskers
+    if flat: fur|=vis&win&(H<=24)&(S>=90)&(V>=70)&~iris&~pale&body  # flat drawings: whatever else is orange is fur too
     out=bgr.astype(np.float32).copy()
     m=(fur|pale)&~(flower>0)  # nothing inside the flower changes (a faint centre can read as fur)
+    if flat:
+        whisker=vis_all&~(cv2.dilate(body.astype(np.uint8),np.ones((5,5),np.uint8))>0)&~(flower>0)
+        m&=~whisker; vis_all=vis_all&~whisker
     if m.any():
         L=cv2.cvtColor(bgr.astype(np.float32)/255,cv2.COLOR_BGR2Lab)[...,0][m]
         L=np.where(pale[m],np.maximum(L,G_L[-1]),L)
+        if flat:
+            # the inner ear is the one large pale patch; other light specks (beside lines and pupils) are not pale
+            # fur, and the base fur is one tone: its grain would straddle two ramp colours (blotches)
+            light=((fur|pale)&~iris&(cv2.cvtColor(bgr.astype(np.float32)/255,cv2.COLOR_BGR2Lab)[...,0]>75.5)).astype(np.uint8)
+            n3,lab3,st3,_=cv2.connectedComponentsWithStats(cv2.morphologyEx(light,cv2.MORPH_OPEN,np.ones((5,5),np.uint8)),connectivity=8)
+            ear=np.isin(lab3,[j for j in range(1,n3) if st3[j,4]>=9*scale*scale])
+            by_ear=cv2.dilate(ear.astype(np.uint8),np.ones((9,9),np.uint8))>0
+            L=np.interp(L,[0,62,68.8,72,81,100],[0,62,G_L[2],G_L[2],81,100])
+            L=np.where(ear[m],np.maximum(L,G_L[4]),np.where(by_ear[m],L,np.minimum(L,G_L[2])))
         ramp=np.array([hexc(h) for h in c['ramp']])  # RGB
         cols=np.stack([np.interp(L,G_L,ramp[:,k]) for k in range(3)],-1)
         out[m]=cols[:,::-1]
     sc=vis_all&(H>=138)&(H<=178)&(S>=55)
     if sc.any() and c['scarf'] is not None:
-        h2=hsv.copy(); h2[...,0]=np.where(sc,(c['scarf']+(H-163))%180,H)
+        h2=hsv.copy(); h2[...,0]=np.where(sc,(c['scarf']+(0 if flat else H-163))%180,H)  # flat drawings: one hue
         rot=cv2.cvtColor(h2.astype(np.uint8),cv2.COLOR_HSV2BGR).astype(np.float32)
         out[sc]=rot[sc]
+    if flat:
+        # whiskers: one neutral grey (some were drawn brownish, or tinted by the cheek they start from)
+        out[whisker]=np.clip(V[whisker],150,200)[:,None]*np.array([.93,.96,1.0],np.float32)
+        if coat in LASH:  # closed eyes and the mouth, black on black otherwise
+            lines=[j for j in range(1,nd) if max(std[j,2],std[j,3])>=5*scale]  # not the nose, a dot
+            thin=dark&~pup&body&np.isin(labd,lines)&~(cv2.dilate(pup.astype(np.uint8),np.ones((7,7),np.uint8))>0)
+            out[thin]=hexc(LASH[coat])[::-1]
     cls=np.zeros(a.shape,np.uint8); cls[m]=1; cls[sc&(c['scarf'] is not None)]=2
-    out=_soften(bgr.astype(np.float32),out,cls,a,scale)
+    drawn=out
+    out=_soften(bgr.astype(np.float32),out,cls,a,scale,0.0 if flat else 0.5)
+    if flat: out[whisker]=drawn[whisker]
     return np.dstack([np.clip(out,0,255).astype(np.uint8),a])
 
 
@@ -116,11 +181,12 @@ def _nearest(mask):
     return d,ly[lab],lx[lab]
 
 
-def _soften(orig,hard,cls,a,scale):
+def _soften(orig,hard,cls,a,scale,keep=0.5):
     """Blend at class borders instead of switching per pixel. A border pixel is a mix of two neighbouring
     pure colours (say orange fur and the purple scarf, or fur and the dark outline); find the mix and rebuild
     it from the same two colours after recolouring. Edge pixels against transparency take their nearest
-    pure colour, so no orange fringe is left around a recoloured cat."""
+    pure colour, so no orange fringe is left around a recoloured cat. `keep`: how much of what the mix does not
+    explain is kept (texture in the painted sheet; only odd tints in the flat drawings)."""
     if not (cls>0).any(): return hard
     vis=a>0
     k=np.ones((3,3),np.uint8)
@@ -156,7 +222,7 @@ def _soften(orig,hard,cls,a,scale):
             res=P-(al*O1+(1-al)*O2)
             e=np.where(ok,(res**2).sum(1),1e18)
             upd=e<best_err; best_err[upd]=e[upd]
-            best[upd]=(al*R1+(1-al)*R2)[upd]+0.5*res[upd]
+            best[upd]=(al*R1+(1-al)*R2)[upd]+keep*res[upd]
     # pixels with no nearby pure colours keep the hard result
     out=hard.copy(); out[by,bx]=best
     return out
@@ -256,6 +322,22 @@ def over(top, weight, bottom):
     oa = ta + ba * (1 - ta)
     oc = (top[..., :3].astype(np.float32) * ta + bottom[..., :3].astype(np.float32) * ba * (1 - ta)) / np.maximum(oa, 1e-4)
     return np.dstack([np.clip(oc, 0, 255), np.clip(oa[..., 0] * 255, 0, 255)]).astype(np.uint8)
+
+
+# first-sheet sprites whose flower was cut out with see-through petals (white on the sheet's white paper)
+SEE_THROUGH = {20, 48, 50, 59}
+
+
+def fill_petals(src):
+    """Paint the see-through holes enclosed by the flower white again."""
+    a = src[..., 3]
+    n, lab, st, _ = cv2.connectedComponentsWithStats((a < 250).astype(np.uint8), connectivity=4)
+    h, w = a.shape
+    hole = np.isin(lab, [j for j in range(1, n) if st[j, 0] > 0 and st[j, 1] > 0 and st[j, 0] + st[j, 2] < w and st[j, 1] + st[j, 3] < h
+                         and st[j, 1] + st[j, 3] < 0.6 * h])
+    A = a[..., None].astype(np.float32) / 255
+    white = np.dstack([src[..., :3] * A + 254 * (1 - A), np.full(a.shape, 255.0)]).astype(np.uint8)
+    return np.where(hole[..., None], white, src)
 
 
 def drop_shadow(src):

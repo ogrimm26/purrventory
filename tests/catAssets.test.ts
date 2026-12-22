@@ -25,7 +25,7 @@ function pngSize(file: string) {
 }
 
 test('every cat sprite sheet has every declared frame for every coat', () => {
-  assert.equal(sprites.length, 43, 'sprite metadata was parsed');
+  assert.equal(sprites.length, 45, 'sprite metadata was parsed');
   for (const coat of coats) {
     for (const sprite of sprites) {
       const filename = sprite.name.startsWith('face_') ? 'faces.png' : `${sprite.name}.png`;

@@ -8,6 +8,8 @@ import { STORAGE_INFO } from '@/domain/categories';
 import { Button, Card, Empty, Field, Icon, Screen, StockRowCard, T } from '@/ui/components';
 import { fx } from '@/ui/feedback';
 import { openItemSheet, toast } from '@/ui/overlay';
+import { WithTabBar } from '@/ui/QuickBar';
+import { Cell } from '@/ui/Reflow';
 import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
 
@@ -25,74 +27,80 @@ export default function Place() {
   const [name, setName] = useState('');
 
   return (
-    <Screen>
-      <Stack.Screen options={{ title: loc ? (loose ? `${loc.path} · loose` : loc.path) : '' }} />
-      {loc ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Icon name={/store/i.test(loc.name) ? 'storeroom' : loc.storage} size={34} />
-          <T size={15} color={C.inkSoft}>
-            {STORAGE_INFO[loc.storage].nickname}
-          </T>
+    <WithTabBar>
+      <Screen>
+        <Stack.Screen options={{ title: loc ? (loose ? `${loc.path} · loose` : loc.path) : '' }} />
+        {loc ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Icon name={/store/i.test(loc.name) ? 'storeroom' : loc.storage} size={34} />
+            <T size={15} color={C.inkSoft}>
+              {STORAGE_INFO[loc.storage].nickname}
+            </T>
+          </View>
+        ) : null}
+        {!loading && items.length === 0 ? <Empty title="Empty spot" subtitle="A cat could nap here." coat="midnight" /> : null}
+        <View>
+          {items.map((i, k) => (
+            <Cell key={i.id}>
+              <StockRowCard item={i} index={k} onLongPress={openItemSheet} />
+            </Cell>
+          ))}
         </View>
-      ) : null}
-      {!loading && items.length === 0 ? <Empty title="Empty spot" subtitle="A cat could nap here." coat="midnight" /> : null}
-      {items.map((i, k) => (
-        <StockRowCard key={i.id} item={i} index={k} onLongPress={openItemSheet} />
-      ))}
 
-      <View style={{ height: 16 }} />
-      {editing ? (
-        <Card>
-          <Field label="Rename" value={name} onChangeText={setName} autoFocus />
+        <View style={{ height: 16 }} />
+        {editing ? (
+          <Card>
+            <Field label="Rename" value={name} onChangeText={setName} autoFocus />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Button
+                small
+                label="Save"
+                disabled={!name.trim()}
+                sfx="none"
+                onPress={async () => {
+                  await renameLocation(db, id, name);
+                  fx.saved();
+                  setEditing(false);
+                }}
+              />
+              <Button small label="Cancel" variant="ghost" onPress={() => setEditing(false)} />
+            </View>
+          </Card>
+        ) : loose ? null : (
+          // the "loose" view isn't a spot of its own: no renaming or removing the whole area from here
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button
               small
-              label="Save"
-              disabled={!name.trim()}
-              sfx="none"
-              onPress={async () => {
-                await renameLocation(db, id, name);
-                fx.saved();
-                setEditing(false);
+              label="Rename"
+              icon="edit"
+              variant="ghost"
+              onPress={() => {
+                setName(loc?.name ?? '');
+                setEditing(true);
               }}
             />
-            <Button small label="Cancel" variant="ghost" onPress={() => setEditing(false)} />
+            <Button
+              small
+              label="Remove spot"
+              icon="trash"
+              color={C.rose}
+              textColor={C.ink}
+              sfx="none"
+              onPress={async () => {
+                const ok = await deleteLocation(db, id);
+                if (ok) {
+                  fx.saved();
+                  toast('Spot removed.', { icon: 'trash' });
+                  router.back();
+                } else {
+                  fx.error();
+                  toast('Move or finish the items here first.', { mood: 'smug' });
+                }
+              }}
+            />
           </View>
-        </Card>
-      ) : loose ? null : (
-        // the "loose" view isn't a spot of its own: no renaming or removing the whole area from here
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button
-            small
-            label="Rename"
-            icon="edit"
-            variant="ghost"
-            onPress={() => {
-              setName(loc?.name ?? '');
-              setEditing(true);
-            }}
-          />
-          <Button
-            small
-            label="Remove spot"
-            icon="trash"
-            color={C.rose}
-            textColor={C.ink}
-            sfx="none"
-            onPress={async () => {
-              const ok = await deleteLocation(db, id);
-              if (ok) {
-                fx.saved();
-                toast('Spot removed.', { icon: 'trash' });
-                router.back();
-              } else {
-                fx.error();
-                toast('Move or finish the items here first.', { mood: 'smug' });
-              }
-            }}
-          />
-        </View>
-      )}
-    </Screen>
+        )}
+      </Screen>
+    </WithTabBar>
   );
 }

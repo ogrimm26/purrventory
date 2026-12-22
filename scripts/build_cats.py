@@ -16,9 +16,10 @@ import sys
 
 import cv2
 import numpy as np
+from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cat_coats import COATS, PALE_BELOW, WINDOWS, define, drop_shadow, over, recolour, whisker_mask  # noqa: E402
+from cat_coats import COATS, PALE_BELOW, SEE_THROUGH, WINDOWS, define, drop_shadow, fill_petals, match_sheet, over, recolour, whisker_mask  # noqa: E402
 
 try:
     import imagequant
@@ -36,11 +37,13 @@ SCALE = 0.8  # final size, relative to art/up: a sitting cat ends up about 250 p
 
 # name: frames (sheet sprite indices), per-frame milliseconds, loop?, anchor
 A = {}
-def anim(name, frames, ms, loop=False, anchor='scarf', ground=None):
+def anim(name, frames, ms, loop=False, anchor='scarf', ground=None, scale=1.0, shift=0):
     """`ground`: index of the frame whose lowest point is the floor; every frame is moved up or down onto it
-    (for poses that stay on the floor: the paws or the body never bob or float between drawings)."""
+    (for poses that stay on the floor: the paws or the body never bob or float between drawings).
+    `scale`: draw this strip bigger or smaller, to match another. `shift`: move the drawings sideways in their box
+    (strip px; the box widens on one side, and code centres boxes), so the cat stays put when strips swap."""
     ms = ms if isinstance(ms, list) else [ms] * len(frames)
-    A[name] = dict(frames=frames, ms=ms, loop=loop, anchor=anchor, ground=ground)
+    A[name] = dict(frames=frames, ms=ms, loop=loop, anchor=anchor, ground=ground, scale=scale, shift=shift)
 
 anim('idle', [0, 1, 0, 2, 0, 3], [1600, 900, 1200, 140, 1400, 1100], loop=True)  # look, glance, blink, look aside
 anim('walk', [4, 5, 12, 6, 7, 10, 11, 9], 95, loop=True)
@@ -62,37 +65,47 @@ for k, n in enumerate(PROPS):
 
 # Second sheets (art/source/sheet2-*.png, repaired by fix_sheet2.py; frames 100+)
 anim('turn', [100, 101, 102, 103, 104, 105], [90, 70, 70, 70, 70, 120], ground=0)  # 3/4 right → front → left profile; paws stay planted
-anim('sit_l', [106, 107, 106, 108, 106, 109], [1600, 140, 1300, 1100, 1200, 1200], loop=True)  # facing left: look, blink, glance back, tail
+anim('sit_l', [106, 107, 106, 108, 106, 109], [1600, 140, 1300, 1100, 1200, 1200], loop=True, ground=0, scale=1.02, shift=9.6)  # the last turn frame's size and place; facing left: look, blink, glance back, tail
 anim('sit_up_l', [110, 111, 112, 113, 114], [220, 120, 120, 120, 380], ground=4)  # facing left: crouch → sitting tall
-anim('curl', [120, 121, 122, 123, 124, 125], [260, 200, 200, 220, 260, 400], ground=5)  # lying → curled asleep (the sleeping rig is the last frame)
+anim('curl', [120, 121, 122, 123, 124, 125], [260, 200, 200, 220, 260, 400], ground=5, shift=-26.5)  # the sleeper sits mid-box; lying → curled asleep (the sleeping rig is the last frame)
 anim('curl_sleep', [124, 125], [1600, 1600], loop=True, anchor='body')  # breathing
-anim('wake', [126, 127, 128, 129, 130], [400, 260, 320, 260, 600], anchor='body', ground=0)
+anim('wake', [126, 127, 128, 129, 130], [400, 260, 320, 260, 600], anchor='body', ground=0, scale=1.02, shift=23.1)  # starts exactly on the curl's last frame
+anim('yarn', [150], 0, anchor='body')  # a ball to bat (draw_yarn.py), the size of the one in 'swat'
 anim('box', [131], 0, anchor='body')  # the empty-state picture: asleep in a box
 anim('leap', [140, 141, 142, 143, 144, 145, 146, 147], [200, 110, 70, 90, 90, 80, 150, 400])
 
 # Not used by the app: left out of the build (the art stays in art/up). The preview host takes at most 512 files.
 UNUSED = ['face_excited', 'face_confused', 'face_determined', 'face_annoyed', 'face_angry', 'face_teary',
-          'pounce', 'sit_back', 'hood', 'sit_l', 'curl_sleep']
+          'pounce', 'sit_back', 'hood', 'curl_sleep']
 for n in UNUSED:
     del A[n]
 # Single-frame faces share one image per coat (one file instead of nine); each keeps its own name.
 FACE_GROUP = [n for n in A if n.startswith('face_')]
-A['faces'] = dict(frames=[A[n]['frames'][0] for n in FACE_GROUP], ms=[0] * len(FACE_GROUP), loop=False, anchor='scarf')
+anim('faces', [A[n]['frames'][0] for n in FACE_GROUP], 0)
 
 # sheet frames with a grey ground shadow drawn under the paws (the jump's two landing frames)
 SHADOWED = {23, 24}
 
-# picture frames whose non-cat parts (the cardboard box) must keep their colours in every coat
-KEEP_OUTSIDE_CAT = {131}
+# the second sheets' flat drawings: one tone of fur, matched to the first sheet's orange (match_sheet)
+FLAT = 100
+
+# picture frames whose non-cat parts (the cardboard box) must keep their colours in every coat (131: see draw)
+KEEP_OUTSIDE_CAT = {70, 71}
+# the face in the box's opening (sprite 70), by hand: the box around it has the fur's own colours
+PEEKING_FACE = [(63, 112), (66, 98), (74, 86), (86, 79), (88, 74), (100, 75), (110, 73), (222, 73), (221, 95), (225, 108), (223, 118), (219, 127), (68, 126)]
 
 
-def cat_only(src):
-    """Mask of the cat in a picture with other orange things (the box): its saturated fur, closed and filled."""
+def cat_only(src, i):
+    """Mask of the cat in the first sheet's pictures with a box: its saturated fur (head, paws), closed and filled."""
+    if i == 70:
+        m = np.zeros(src.shape[:2], np.uint8)
+        cv2.fillPoly(m, [np.array(PEEKING_FACE, np.int32)], 1)
+        return m > 0
     hsv = cv2.cvtColor(src[..., :3], cv2.COLOR_BGR2HSV).astype(int)
     m = ((src[..., 3] > 200) & (hsv[..., 0] >= 5) & (hsv[..., 0] <= 21) & (hsv[..., 1] >= 170)).astype(np.uint8)
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     k, lab, st, _ = cv2.connectedComponentsWithStats(m)
-    m = (lab == 1 + int(np.argmax(st[1:, 4]))).astype(np.uint8)
+    m = np.isin(lab, [j for j in range(1, k) if st[j, 4] > 250]).astype(np.uint8)
     # close only small gaps (stripes, eyes, scarf): a wide closing bridges onto the box's dark inside
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
     k, lab, st, _ = cv2.connectedComponentsWithStats((m == 0).astype(np.uint8), connectivity=4)
@@ -101,7 +114,35 @@ def cat_only(src):
         if x > 0 and y > 0 and x + w < m.shape[1] and y + h < m.shape[0] and area < 0.08 * m.size:
             m[lab == j] = 1
     m |= ((hsv[..., 0] >= 135) & (hsv[..., 0] <= 175) & (hsv[..., 1] > 60) & (src[..., 3] > 100)).astype(np.uint8)  # the scarf
-    return cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0  # its outline
+    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0  # its outline
+    m &= (hsv[..., 0] < 21) | (hsv[..., 0] > 130)  # not the pale card beside the paws
+    m[:int(0.48 * m.shape[0])] = True  # above the box there is only cat
+    return m
+
+
+# the cat asleep in its box (art/up/131): its shape, roughly, by hand (the box's inside is as brown as its outline),
+# and the box's front rim, which hides what is below
+BOX_CAT = [(212, 320), (209, 270), (212, 235), (222, 205), (238, 182), (262, 155), (290, 135), (320, 124), (352, 120), (385, 124), (414, 130),
+           (412, 112), (420, 96), (438, 90), (446, 92), (450, 80), (470, 73), (490, 80), (498, 98), (515, 104), (523, 118), (535, 122), (556, 138),
+           (580, 136), (600, 142), (609, 160), (608, 185), (600, 215), (604, 235), (599, 262), (585, 285), (583, 320)]
+BOX_RIM = 302
+
+
+def box_cat(src):
+    """The sleeping cat cut out of its box (BGRA), going on a little below the box's rim so it has no edge there."""
+    m = np.zeros(src.shape[:2], np.uint8)
+    cv2.fillPoly(m, [np.array(BOX_CAT, np.int32)], 1)
+    # follow the drawn outline where the light back panel is behind it
+    g = np.where(cv2.erode(m, np.ones((13, 13))) > 0, cv2.GC_FGD, np.where(cv2.dilate(m, np.ones((11, 11))) == 0, cv2.GC_BGD, cv2.GC_PR_FGD)).astype(np.uint8)
+    cv2.grabCut(cv2.cvtColor(src[..., :3], cv2.COLOR_BGR2Lab), g, None, np.zeros((1, 65)), np.zeros((1, 65)), 6, cv2.GC_INIT_WITH_MASK)
+    cut = ((g == cv2.GC_FGD) | (g == cv2.GC_PR_FGD)).astype(np.uint8)
+    m[:172] = cut[:172]
+    m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2.2)
+    out = src.copy()
+    out[BOX_RIM - 3:] = src[BOX_RIM - 4]
+    out[..., 3] = np.clip((m - 0.5) * 1.6 + 0.5, 0, 1) * 255
+    out[BOX_RIM + 16:] = 0
+    return out
 
 
 POS = json.load(open(os.path.join(CUT, 'pos.json')))
@@ -134,32 +175,93 @@ def layout(frames, anchor, ground=None):
     return offs, (x1 - x0), (y1 - y0)
 
 
-def quantised_png(bgra, path):
+def quantised_png(bgra, path, colors=128):
     img = Image.fromarray(bgra[..., [2, 1, 0, 3]], 'RGBA')
     if imagequant:
-        img = imagequant.quantize_pil_image(img, dithering_level=0.6, max_colors=128)
-    else:  # without libimagequant: Pillow's own palette, so the files stay small
-        img = img.quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    img.save(path)
+        img = imagequant.quantize_pil_image(img, dithering_level=0.6, max_colors=colors)
+    else:
+        img = palette_image(bgra[..., [2, 1, 0, 3]], colors)
+    img.save(path, optimize=True)
+
+
+def palette_image(rgba, colors):
+    """Without libimagequant: a k-means palette. (Pillow's own octree steps the outlines' soft edges.)"""
+    px = rgba.reshape(-1, 4).astype(np.float32)
+    px[:, :3] *= px[:, 3:] / 255  # compare colours as they show
+    seen, inv, count = np.unique(px.round().astype(np.uint8), axis=0, return_inverse=True, return_counts=True)
+    rng = np.random.default_rng(1)
+    w = count ** 0.5  # flat areas matter, soft edges too
+    sample = seen[rng.choice(len(seen), min(len(seen) * 4, 24000), p=w / w.sum())].astype(np.float32)
+    cv2.setRNGSeed(1)
+    k = min(colors - 1, len(seen))
+    _, _, cen = cv2.kmeans(sample, k, None, (cv2.TERM_CRITERIA_MAX_ITER + cv2.TERM_CRITERIA_EPS, 20, 0.3), 1, cv2.KMEANS_PP_CENTERS)
+    cen = np.vstack([np.zeros((1, 4), np.float32), cen])  # clear pixels stay exactly clear
+    idx = cKDTree(cen).query(seen.astype(np.float32))[1]
+    pal = cen.copy()
+    pal[:, :3] = np.clip(pal[:, :3] * 255 / np.maximum(pal[:, 3:], 1), 0, 255)
+    pal = pal.round().clip(0, 255).astype(np.uint8)
+    img = Image.fromarray(idx[inv.ravel()].astype(np.uint8).reshape(rgba.shape[:2]), 'P')
+    img.putpalette(pal.tobytes(), 'RGBA')
+    return img
+
+
+def source(i):
+    """Sprite i's drawing (art/up), mended and brought to the first sheet's colours."""
+    src = cv2.imread(os.path.join(UP, f'{i:02d}.png'), cv2.IMREAD_UNCHANGED)
+    if i in SHADOWED:
+        src = drop_shadow(src)
+    if i in SEE_THROUGH:
+        src = fill_petals(src)
+    if i == 102:  # the front view's right whiskers hang clear of the cheek: move them in to it
+        hang = src[125:176, 253:300].copy()
+        src[125:176, 253:300] = 0
+        src[125:176, 246:293][hang[..., 3] > 0] = hang[hang[..., 3] > 0]
+    return src if i == 131 else match_sheet(src, i)
+
+
+def draw(i, coat, src=None):
+    """Sprite i in a coat, with its ink line and rim (BGRA, art/up size)."""
+    src = source(i) if src is None else src
+    if i == 131:  # the box as drawn, in every coat, and over it the cat with its own ink line, down to the box's rim
+        cat = match_sheet(box_cat(src), i)
+        cat = define(recolour(cat, coat, scale=K, margin=UPPAD, flat=True), coat, K, rim_w=0)
+        cat[BOX_RIM:] = 0
+        return over(cat, np.ones(cat.shape[:2], np.float32), define(src, 'ginger', K))
+    rc = recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i), UPPAD, flat=i >= FLAT)
+    d = define(rc, coat, K)
+    if i >= FLAT:  # the second sheets' long whiskers cross the cheek's outline: keep them whole, over the line
+        d = over(rc, whisker_mask(src, K), d)
+    if i in KEEP_OUTSIDE_CAT:  # the box keeps its own colours and ginger-brown outline in every coat
+        d = np.where(cat_only(src, i)[..., None], d, define(src, 'ginger', K))
+    return d
+
+
+def canvas(name):
+    """A strip's frame canvas in art/up px: each drawing's offset, and the canvas's width and height."""
+    a = A[name]
+    s, sh = a['scale'], a['shift'] / SCALE
+    offs, W, H = layout(a['frames'], a['anchor'], a['ground'])
+    fw, fh = int(np.ceil(W * K * s + abs(2 * sh))) + 2 * UPPAD, int(np.ceil(H * K * s)) + 2 * UPPAD
+    offs = [(ox * K * s + max(0, 2 * sh) + UPPAD * (1 - s), oy * K * s + UPPAD * (1 - s)) for ox, oy in offs]
+    if a['ground'] is not None and a['frames'][0] >= FLAT:  # every flat cat on the floor at one height, to the pixel
+        offs = [(ox, fh - UPPAD - FLOOR - s * lowest(i)) for (ox, _), i in zip(offs, a['frames'])]
+    return offs, fw, fh
+
+
+FLOOR = 13  # the floor's height above a flat strip's box bottom, art/up px (the ink line and rim go under it)
+
+
+def lowest(i):
+    a = cv2.imread(os.path.join(UP, f'{i:02d}.png'), cv2.IMREAD_UNCHANGED)[..., 3]
+    return int(np.nonzero(a > 128)[0].max())
 
 
 def main():
     up = {}
     def frame(i, coat):
-        key = (i, coat)
-        if key not in up:
-            src = cv2.imread(os.path.join(UP, f'{i:02d}.png'), cv2.IMREAD_UNCHANGED)
-            if i in SHADOWED:
-                src = drop_shadow(src)
-            rc = recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i), UPPAD)
-            d = define(rc, coat, K)
-            if i >= 100:  # the second sheets' long whiskers cross the cheek's outline: keep them whole, over the line
-                d = over(rc, whisker_mask(src, K), d)
-            if i in KEEP_OUTSIDE_CAT:  # the box keeps its own colours and ginger-brown outline in every coat
-                cat = cat_only(src)[..., None]
-                d = np.where(cat, d, define(src, 'ginger', K))
-            up[key] = d
-        return up[key]
+        if (i, coat) not in up:
+            up[i, coat] = draw(i, coat)
+        return up[i, coat]
 
     meta = {}
     for coat in COATS:
@@ -167,12 +269,11 @@ def main():
         for name, a in A.items():
             if name in FACE_GROUP:
                 continue  # drawn into 'faces'
-            offs, W, H = layout(a['frames'], a['anchor'], a.get('ground'))
-            fw, fh = int(np.ceil(W * K)) + 2 * UPPAD, int(np.ceil(H * K)) + 2 * UPPAD
+            offs, fw, fh = canvas(name)
             strip = np.zeros((fh, fw * len(a['frames']), 4), np.uint8)
             for j, (i, (ox, oy)) in enumerate(zip(a['frames'], offs)):
                 f = frame(i, coat)
-                M = np.float32([[1, 0, ox * K + j * fw], [0, 1, oy * K]])
+                M = np.float32([[a['scale'], 0, ox + j * fw], [0, a['scale'], oy]])
                 # premultiply so the shift blends colour and alpha together
                 pm = f.astype(np.float32)
                 pm[..., :3] *= pm[..., 3:4] / 255

@@ -5,7 +5,7 @@ import { addStock, listLocations, type StockInput } from './repo';
 
 /**
  * Demo builds only (EXPO_PUBLIC_DEMO=1 at build time, e.g. the private preview pages): an empty Home offers
- * to fill the kitchen with sample food, so every cat mood, the napper, swipe-to-toss and "Throw out all"
+ * to fill the kitchen with sample food, so every cat mood, swipe-to-toss and "Throw out all"
  * can be tried at once. Real builds never show it.
  */
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';

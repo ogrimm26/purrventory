@@ -69,6 +69,13 @@ export const F = {
 
 export const R = { sm: 10, md: 16, lg: 24, pill: 999 };
 
+/** How far a sticker's hard edge shows below it, pt; leave this much room under anything that has one. */
+export const EDGE = 3;
+export const sticker = (color: string) => `0px ${EDGE}px 0px ${color}`;
+
+/** Height of the tab bar, without the phone's bottom inset. */
+export const TAB_BAR = 68;
+
 const FRESH = {
   light: {
     fresh: { bg: '#CDEBDD', fg: '#2E6B52' },

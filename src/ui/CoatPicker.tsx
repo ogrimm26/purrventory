@@ -19,7 +19,8 @@ export function CoatPicker({ value, onChange }: { value: string; onChange: (coat
             accessibilityRole="radio"
             accessibilityState={{ selected: sel }}
             sfx="select"
-            scaleTo={0.88}
+            scaleTo={0.94}
+            popOn={sel}
             onPress={() => {
               if (!sel) sound('mrrp');
               onChange(id);

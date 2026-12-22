@@ -1,11 +1,12 @@
+import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { usePathname, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CatFab, TabIcon } from './animatedIcons';
+import { CatFab, TabBarIcon } from './animatedIcons';
 import { T } from './components';
 import { fx } from './feedback';
 import { useTheme } from './settings';
-import { C } from './theme';
+import { C, TAB_BAR } from './theme';
 
 const TABS = [
   { name: 'home', label: 'Home', href: '/' },
@@ -14,23 +15,28 @@ const TABS = [
   { name: 'cats', label: 'Cats', href: '/cats' },
 ] as const;
 
-/** Screens outside the tabs (an item, a place) that keep the tab bar at the bottom. */
-export const wantsQuickBar = (path: string) => path.startsWith('/item/') || path.startsWith('/place/');
-
 /**
- * The tab bar, kept at the bottom of item and place screens too, so you can
- * jump anywhere without going back to Home first. Same look as the real one.
+ * A screen outside the tabs (an item, a place) with the tab bar kept at the bottom, so you can jump anywhere
+ * without going back to Home first. It belongs to the screen, so it comes and goes with it and nothing resizes.
  */
-export function QuickBar() {
+export function WithTabBar({ children }: { children: ReactNode }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>{children}</View>
+      <QuickBar />
+    </View>
+  );
+}
+
+/** Same look as the real tab bar, with no tab chosen. */
+function QuickBar() {
   useTheme();
   const router = useRouter();
-  const path = usePathname();
   const insets = useSafeAreaInsets();
-  if (!wantsQuickBar(path)) return null;
   return (
     <View
       accessibilityRole="tablist"
-      style={{ flexDirection: 'row', backgroundColor: C.tabBar, borderTopColor: C.line, borderTopWidth: 2, height: 68 + insets.bottom, paddingTop: 6, paddingBottom: insets.bottom }}
+      style={{ flexDirection: 'row', backgroundColor: C.tabBar, borderTopColor: C.line, borderTopWidth: 2, height: TAB_BAR + insets.bottom, paddingTop: 6, paddingBottom: insets.bottom }}
     >
       {TABS.map((t, i) => [
         i === 2 ? (
@@ -47,9 +53,9 @@ export function QuickBar() {
             if (router.canDismiss()) router.dismissAll();
             router.navigate(t.href);
           }}
-          style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 }}
+          style={{ flex: 1, alignItems: 'center', padding: 5 }}
         >
-          <TabIcon name={t.name} focused={false} />
+          <TabBarIcon name={t.name} active={false} />
           <T size={12} weight="medium" color={C.inkSoft}>
             {t.label}
           </T>

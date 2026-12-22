@@ -27,6 +27,7 @@ import { PawSlider, Segmented, Stepper, Toggle } from '@/ui/controls';
 import { fx } from '@/ui/feedback';
 import { toast } from '@/ui/overlay';
 import { useTheme } from '@/ui/settings';
+import { keepStock, markAdded } from '@/ui/stockCache';
 import { useMe } from '@/ui/useMe';
 import type { IconName } from '@/ui/icons';
 import { C } from '@/ui/theme';
@@ -206,6 +207,9 @@ export default function AddScreen() {
     } else {
       const id = await addStock(db, input, me?.id ?? null);
       fx.added();
+      markAdded(id);
+      const saved = await getStock(db, id).catch(() => null);
+      if (saved) keepStock(saved); // its page opens with it, not blank
       toast(`${f.name.trim()} is in the stash!`, { icon: categoryById(f.category).id as IconName });
       router.replace(`/item/${id}`);
     }
@@ -239,7 +243,7 @@ export default function AddScreen() {
                   key={p.name}
                   onPress={() => applyPreset(p)}
                   sfx="select"
-                  scaleTo={0.88}
+                  scaleTo={0.94}
                   style={{ width: 74, alignItems: 'center', paddingVertical: 6, borderRadius: 14, backgroundColor: C.bg, borderWidth: 2, borderColor: C.line }}
                 >
                   <ItemIcon name={p.name} category={p.category} size={38} />
@@ -289,7 +293,7 @@ export default function AddScreen() {
       {showSuggestions ? (
         <Card style={{ marginTop: -8, paddingVertical: 4 }}>
           {suggestions.map((s) => (
-            <Squish key={s.name} onPress={() => applySuggestion(s)} sfx="select" scaleTo={0.97}>
+            <Squish key={s.name} onPress={() => applySuggestion(s)} sfx="select" scaleTo={0.98}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
                 <ItemIcon name={s.name} category={s.category} size={28} />
                 <T>{s.name}</T>
@@ -306,7 +310,7 @@ export default function AddScreen() {
             <View style={{ flex: 1, gap: 2 }}>
               <T weight="bold">Psst, you already have {dupes.length === 1 ? 'one' : dupes.length}:</T>
               {dupes.map((d) => (
-                <T key={d.id} size={14} onPress={() => router.push(`/item/${d.id}`)}>
+                <T key={d.id} size={14} onPress={() => (keepStock(d), router.push(`/item/${d.id}`))}>
                   {d.location_path ?? 'somewhere'} · {amountLabel(d.level, d.pct).toLowerCase()} · {describeDaysLeft(d.days_left)}
                 </T>
               ))}

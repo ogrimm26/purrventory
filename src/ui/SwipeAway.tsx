@@ -5,7 +5,8 @@ import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue,
 import { scheduleOnRN } from 'react-native-worklets';
 import { Icon, T } from './components';
 import { fx } from './feedback';
-import { C, R } from './theme';
+import { D, SPRING, useReducedMotion } from './motion';
+import { C, EDGE, R } from './theme';
 import { companionInteraction } from './companionState';
 
 /** Drag bookkeeping, kept outside render: when the last drag ended, and whether one is under way. */
@@ -34,17 +35,18 @@ export const useSwipeGuard = () => useContext(Guard);
 
 /**
  * Swipe a row to the left to throw it out. The bin shows underneath as the row
- * slides; past a third of the width (or with a quick flick) the row slides off
- * and folds away, otherwise it springs back. Vertical scrolling still works:
- * the swipe only starts on a clearly sideways drag.
+ * slides; past a third of the width (or with a quick flick) letting go throws it
+ * out: `onSwipe` runs at once, so it is saved even if you leave straight away,
+ * and `onGone` when the row has slid off the screen, for the list to close up.
+ * Otherwise it springs back. Vertical scrolling still works: the swipe only
+ * starts on a clearly sideways drag.
  */
-export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = true }: { children: ReactNode; onSwipe: () => void; label?: string; enabled?: boolean }) {
+export function SwipeAway({ children, onSwipe, onGone, label = 'Throw out', enabled = true }: { children: ReactNode; onSwipe: () => void; onGone: () => void; label?: string; enabled?: boolean }) {
   const who = useId() + ':swipe'; // its own hold on the cats' quiet moment, let go if the row leaves mid-swipe
   useEffect(() => () => companionInteraction(false, who), [who]);
   const { width } = useWindowDimensions();
   const x = useSharedValue(0);
-  const h = useSharedValue(-1); // -1: natural height; after a swipe it folds from `hm` to 0
-  const hm = useSharedValue(0); // last real (non-zero) height
+  const reducedMotion = useReducedMotion();
   const armed = useSharedValue(0);
   // while dragging, a shield over the row takes the release, so letting go isn't also a tap on the row
   const [shield, setShield] = useState(false);
@@ -53,14 +55,16 @@ export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = tr
   const shieldOff = g.off;
   const guard = g.check;
 
-  const done = () => {
+  const [thrown, setThrown] = useState(false);
+  const throwOut = () => {
+    setThrown(true); // on its way: no second drag
     fx.discarded();
     onSwipe();
   };
   const tick = () => fx.tap();
 
   const pan = Gesture.Pan()
-    .enabled(enabled)
+    .enabled(enabled && !thrown)
     .activeOffsetX([-14, 14])
     .failOffsetY([-12, 12])
     .onStart(() => {
@@ -83,12 +87,10 @@ export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = tr
     .onEnd((e) => {
       const fling = e.velocityX < -900;
       if (x.value < -width * 0.33 || fling) {
-        x.value = withTiming(-width * 1.1, { duration: 200 }, () => {
-          h.value = hm.value;
-          h.value = withTiming(0, { duration: 220 }, () => scheduleOnRN(done));
-        });
+        scheduleOnRN(throwOut);
+        x.value = withTiming(-width * 1.1, { duration: reducedMotion ? 0 : D.pressOut }, () => scheduleOnRN(onGone));
       } else {
-        x.value = withSpring(0, { damping: 18, stiffness: 220, mass: 0.8 });
+        x.value = withSpring(0, SPRING.snap);
         armed.value = 0;
       }
     });
@@ -96,7 +98,6 @@ export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = tr
   const row = useAnimatedStyle(() => ({
     transform: [{ translateX: x.value }], // slides straight (a tilt hides which item it is)
   }));
-  const wrap = useAnimatedStyle(() => (h.value < 0 ? {} : { height: h.value, opacity: h.value > 1 ? 1 : 0 }));
   const bin = useAnimatedStyle(() => {
     const p = interpolate(-x.value, [0, width * 0.33], [0, 1], Extrapolation.CLAMP);
     return {
@@ -109,13 +110,7 @@ export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = tr
   }));
 
   return (
-    <Animated.View
-      style={[{ overflow: 'hidden' }, wrap]}
-      onLayout={(e) => {
-        const lh = e.nativeEvent.layout.height;
-        if (lh > 0) hm.set(lh);
-      }}
-    >
+    <View style={{ overflow: 'hidden' }}>
       <Animated.View
         style={[
           {
@@ -123,7 +118,7 @@ export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = tr
             left: 0,
             right: 0,
             top: 0,
-            bottom: 0,
+            bottom: EDGE, // level with the card's face
             borderRadius: R.md,
             backgroundColor: C.rose,
             alignItems: 'flex-end',
@@ -146,7 +141,6 @@ export function SwipeAway({ children, onSwipe, label = 'Throw out', enabled = tr
           {shield ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} /> : null}
         </Animated.View>
       </GestureDetector>
-      <View />
-    </Animated.View>
+    </View>
   );
 }

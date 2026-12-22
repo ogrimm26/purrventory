@@ -3,7 +3,7 @@ import { RIG_SCALE } from '@/cats/spriteScale';
 import { Canvas, Group, ImageShader, Path, Skia, useImage, Vertices, type SkPoint } from '@shopify/react-native-skia';
 import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { boneMatrices, skin } from '@/cats/rig';
-import { createCat, stepCat, stepWalk, type CatState, type Temper } from '@/cats/behaviour';
+import { createCat, stepCat, stepWalk, type CatEvent, type CatState, type Temper } from '@/cats/behaviour';
 import { RIG_LID, RIG_SRC, RIGS, type RigName } from '@/cats/rigs';
 
 /**
@@ -11,6 +11,8 @@ import { RIG_LID, RIG_SRC, RIGS, type RigName } from '@/cats/rigs';
  * the texture, the bones move it (behaviour.ts), and eyelids are painted over
  * the eyes in the head's frame so blinks close smoothly. Lays out as the
  * drawing's own box (without the texture's transparent margin), `height` tall.
+ * `event` plays something once when its id is new; `hold` eases the cat to the
+ * exact drawing and keeps it there, so a drawn frame can take over unseen.
  */
 export default function RigCatImpl({
   rig: name = 'sit',
@@ -19,6 +21,8 @@ export default function RigCatImpl({
   temper = 'calm',
   seed = 1,
   paused = false,
+  event = null,
+  hold = false,
   fallback,
 }: {
   rig?: RigName;
@@ -28,6 +32,9 @@ export default function RigCatImpl({
   temper?: Temper;
   seed?: number;
   paused?: boolean;
+  event?: CatEvent | null;
+  hold?: boolean;
+  /** shown until the texture has loaded */
   fallback?: ReactNode;
 }) {
   const walking = name === 'walk';
@@ -47,29 +54,33 @@ export default function RigCatImpl({
   const rest = useMemo(() => textures.map((p) => ({ x: p.x * k, y: p.y * k })), [textures, k]);
 
   const temperSv = useSharedValue<Temper>(temper);
-  const pausedSv = useSharedValue(paused);
+  const eventSv = useSharedValue<CatEvent | null>(event);
+  const holdSv = useSharedValue(hold);
   useEffect(() => {
     temperSv.set(temper);
   }, [temper, temperSv]);
   useEffect(() => {
-    pausedSv.set(paused);
-  }, [paused, pausedSv]);
+    eventSv.set(event);
+  }, [event, eventSv]);
+  useEffect(() => {
+    holdSv.set(hold);
+  }, [hold, holdSv]);
   const state = useSharedValue<CatState | null>(null);
   const verts = useSharedValue<SkPoint[]>(rest);
   const lid = useSharedValue(0);
   const head = useSharedValue<number[]>([1, 0, 0, 1, 0, 0]);
 
-  useFrameCallback((f) => {
+  const frames = useFrameCallback((f) => {
     'worklet';
-    if (pausedSv.value) return;
     let s = state.value;
     if (!s) {
       s = createCat(rig, seed);
       state.value = s;
     }
+    if (holdSv.value && s.live === 0) return; // at the drawn pose, waiting behind a drawing
     const dt = (f.timeSincePreviousFrame ?? 16) / 1000;
     if (walking) stepWalk(s, dt);
-    else stepCat(s, dt, temperSv.value);
+    else stepCat(s, dt, temperSv.value, eventSv.value, holdSv.value);
     const m = boneMatrices(rig.bones, s.pose);
     const flat: number[] = new Array(rig.pos.length);
     skin(rig, m, k, flat);
@@ -79,7 +90,11 @@ export default function RigCatImpl({
     lid.value = s.lid;
     const q = s.idx[3] * 6;
     head.value = [m[q], m[q + 1], m[q + 2], m[q + 3], m[q + 4], m[q + 5]];
-  });
+  }, !paused);
+  // paused (a hidden tab, reduced motion): no frame callback at all
+  useEffect(() => {
+    frames.setActive(!paused);
+  }, [frames, paused]);
 
   // eyelids: the closed-eye skin (same mesh, eyes painted over in fur) shows through each lid's shape — the
   // part of the eye above the lid's edge — so lids match the face's colour and shading exactly

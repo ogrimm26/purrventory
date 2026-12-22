@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { setSetting, upsertMember } from '@/db/repo';
-import { Button, Card, Chip, ChipRow, Field, Screen, T } from '@/ui/components';
+import { Appear, Button, Card, Chip, ChipRow, Field, Screen, T } from '@/ui/components';
 import { Mascot } from '@/ui/SpriteCat';
 import { CoatPicker } from '@/ui/CoatPicker';
 import { fx } from '@/ui/feedback';
@@ -22,14 +22,18 @@ export default function Onboarding() {
   const [remind, setRemind] = useState(true);
   const { update } = useSettings();
   const [meIsA, setMeIsA] = useState(true);
+  // the cat whose coat was just picked reacts to it
+  const [cue, setCue] = useState<{ id: number; who: 'a' | 'b' }>({ id: 0, who: 'a' });
+  const react = (who: 'a' | 'b') => setCue((c) => ({ id: c.id + 1, who }));
+  const cueFor = (who: 'a' | 'b') => (cue.who === who ? { id: cue.id, kind: 'perk' as const } : undefined);
   const ready = a.name.trim().length > 0;
 
   return (
     <Screen style={{ paddingTop: 56 }}>
-      <View style={{ alignItems: 'center', gap: 6, marginBottom: 8 }}>
+      <Appear style={{ alignItems: 'center', gap: 6, marginBottom: 8 }}>
         <View style={{ flexDirection: 'row' }}>
-          <Mascot coat={a.coat} mood="happy" height={92} noPet />
-          <Mascot coat={b.coat} mood="neutral" height={92} noPet />
+          <Mascot coat={a.coat} mood="happy" height={92} noPet cue={cueFor('a')} />
+          <Mascot coat={b.coat} mood="neutral" height={92} noPet cue={cueFor('b')} />
         </View>
         <T weight="bold" size={26}>
           Welcome to Purrventory
@@ -37,47 +41,53 @@ export default function Onboarding() {
         <T color={C.inkSoft} style={{ textAlign: 'center' }}>
           Two cats, one kitchen. Pick a name and a cat for each of you.
         </T>
-      </View>
+      </Appear>
 
-      <Card style={{ gap: 4 }}>
-        <Field label="Cat #1 name" placeholder="e.g. Arjun" value={a.name} onChangeText={(name) => setA({ ...a, name })} />
-        <CoatPicker value={a.coat} onChange={(coat) => setA({ ...a, coat })} />
-      </Card>
-      <Card style={{ gap: 4 }}>
-        <Field label="Cat #2 name (optional, add later too)" placeholder="e.g. Meera" value={b.name} onChangeText={(name) => setB({ ...b, name })} />
-        <CoatPicker value={b.coat} onChange={(coat) => setB({ ...b, coat })} />
-      </Card>
+      <Appear index={2}>
+        <Card style={{ gap: 4 }}>
+          <Field label="Cat #1 name" placeholder="e.g. Arjun" value={a.name} onChangeText={(name) => setA({ ...a, name })} />
+          <CoatPicker value={a.coat} onChange={(coat) => (setA({ ...a, coat }), react('a'))} />
+        </Card>
+      </Appear>
+      <Appear index={3}>
+        <Card style={{ gap: 4 }}>
+          <Field label="Cat #2 name (optional, add later too)" placeholder="e.g. Meera" value={b.name} onChangeText={(name) => setB({ ...b, name })} />
+          <CoatPicker value={b.coat} onChange={(coat) => (setB({ ...b, coat }), react('b'))} />
+        </Card>
+      </Appear>
 
-      <T weight="medium">Whose phone is this?</T>
-      <ChipRow>
-        <Chip label={a.name.trim() || 'Cat #1'} selected={meIsA} onPress={() => setMeIsA(true)} />
-        <Chip label={b.name.trim() || 'Cat #2'} selected={!meIsA} onPress={() => setMeIsA(false)} />
-      </ChipRow>
+      <Appear index={4} style={{ gap: 12 }}>
+        <T weight="medium">Whose phone is this?</T>
+        <ChipRow>
+          <Chip label={a.name.trim() || 'Cat #1'} selected={meIsA} onPress={() => setMeIsA(true)} />
+          <Chip label={b.name.trim() || 'Cat #2'} selected={!meIsA} onPress={() => setMeIsA(false)} />
+        </ChipRow>
 
-      <Card>
-        <Toggle label="Remind us at 7 pm when food needs eating" icon="bell" value={remind} onChange={setRemind} />
-      </Card>
+        <Card>
+          <Toggle label="Remind us at 7 pm when food needs eating" icon="bell" value={remind} onChange={setRemind} />
+        </Card>
 
-      <Button
-        label="Let's go"
-        icon="paw"
-        sfx="none"
-        disabled={!ready || (!meIsA && !b.name.trim())}
-        style={{ marginTop: 8 }}
-        onPress={async () => {
-          const idA = await upsertMember(db, a);
-          const idB = b.name.trim() ? await upsertMember(db, b) : null;
-          await setSetting(db, 'me', meIsA ? idA : idB);
-          // reminders are on unless switched off here; the phone asks for permission now, once
-          if (remind && remindersSupported) {
-            if (await askReminderPermission()) update('remind', true);
-            else toast('Reminders are blocked. Turn on notifications for Purrventory in your phone settings.', { mood: 'sad' });
-          }
-          fx.finished();
-          toast(`Welcome home, ${(meIsA ? a : b).name.trim()}!`);
-          router.replace('/');
-        }}
-      />
+        <Button
+          label="Let's go"
+          icon="paw"
+          sfx="none"
+          disabled={!ready || (!meIsA && !b.name.trim())}
+          style={{ marginTop: 8 }}
+          onPress={async () => {
+            const idA = await upsertMember(db, a);
+            const idB = b.name.trim() ? await upsertMember(db, b) : null;
+            await setSetting(db, 'me', meIsA ? idA : idB);
+            // reminders are on unless switched off here; the phone asks for permission now, once
+            if (remind && remindersSupported) {
+              if (await askReminderPermission()) update('remind', true);
+              else toast('Reminders are blocked. Turn on notifications for Purrventory in your phone settings.', { mood: 'sad' });
+            }
+            fx.finished();
+            toast(`Welcome home, ${(meIsA ? a : b).name.trim()}!`);
+            router.replace('/');
+          }}
+        />
+      </Appear>
     </Screen>
   );
 }
