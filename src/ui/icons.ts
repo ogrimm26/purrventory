@@ -152,6 +152,9 @@ function pawBody(shape: (d: string, f: string) => string, fill: string) {
   );
 }
 
+/** How strongly an unchosen or switched-off icon is drawn: its lines keep 5:1 on the bar (0.45 gave 2.6:1, which read as gone). */
+export const MUTED = 0.7;
+
 const DARK_BIN: Record<string, string> = { fff: '#6E6178', d0cfce: '#83758E', '9b9b9a': '#574B60' };
 
 /**
@@ -168,10 +171,10 @@ export function iconSvg(name: IconName, line: string, muted = false, dark = fals
     const inked = raw.replace(/#000000|#000(?![0-9a-f])/gi, line);
     const body = dark && name === 'trash' ? inked.replace(/"#(fff|d0cfce|9b9b9a)"/g, (_, c: string) => `"${DARK_BIN[c]}"`) : inked;
     // OpenMoji art sits inside a ~10% margin; crop a little so it matches our sizing
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 64 64"><g opacity="${muted ? 0.45 : 1}">${body}</g></svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 64 64"><g opacity="${muted ? MUTED : 1}">${body}</g></svg>`;
   }
   const body = (BODIES[name] ?? BODIES.paw)!(make(line), line);
-  const g = muted ? `<g opacity="0.45">${body}</g>` : body;
+  const g = muted ? `<g opacity="${MUTED}">${body}</g>` : body;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">${g}</svg>`;
 }
 
@@ -196,7 +199,7 @@ export function fabSvg(fill: string, line: string): string {
 // Each returns separate SVGs on the same viewBox so parts can move on their own.
 
 const svg48 = (body: string, muted = false) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">${muted ? `<g opacity="0.45">${body}</g>` : body}</svg>`;
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">${muted ? `<g opacity="${MUTED}">${body}</g>` : body}</svg>`;
 
 export interface LayeredIcon {
   layers: Record<string, string>;

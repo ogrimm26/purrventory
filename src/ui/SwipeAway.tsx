@@ -135,7 +135,7 @@ export function SwipeAway({ children, onSwipe, onGone, label = 'Throw out', enab
           </T>
         </Animated.View>
       </Animated.View>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={pan} touchAction="pan-y">
         <Animated.View style={row}>
           <Guard.Provider value={guard}>{children}</Guard.Provider>
           {shield ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} /> : null}

@@ -79,6 +79,11 @@ export async function upsertMember(db: SQLiteDatabase, m: Partial<Member> & { na
   return id;
 }
 
+export async function removeMember(db: SQLiteDatabase, id: string) {
+  await db.runAsync('UPDATE members SET deleted = 1, updated_at = ? WHERE id = ?', nowTs(), id);
+  bump();
+}
+
 export async function getSetting(db: SQLiteDatabase, key: string): Promise<string | null> {
   const r = await db.getFirstAsync<{ value: string | null }>('SELECT value FROM settings WHERE key = ?', key);
   return r?.value ?? null;
@@ -318,7 +323,7 @@ export async function editStock(db: SQLiteDatabase, id: string, x: StockInput, m
 
 export type Action =
   /** Used some; `locationId` is where it was put back afterwards. */
-  | { type: 'used'; level?: Level; pct?: number | null; locationId?: string }
+  | { type: 'used'; level?: Level; pct?: number | null; count?: number | null; locationId?: string }
   | { type: 'opened' }
   | { type: 'moved'; locationId: string }
   | { type: 'finished' }
@@ -327,16 +332,36 @@ export type Action =
 
 /** One-tap actions from the item screen. Every action records who and when. */
 export async function act(db: SQLiteDatabase, id: string, a: Action, memberId: string | null) {
+  await record(db, id, a, memberId);
+  bump();
+}
+
+/** One transaction at a time: a second BEGIN fails, and its ROLLBACK undoes the first. */
+let queue: Promise<unknown> = Promise.resolve();
+
+/** The same for several things at once: all of them or none, and the screens read it all again only once. */
+export async function actAll(db: SQLiteDatabase, ids: string[], a: Action, memberId: string | null) {
+  const mine = queue.then(() =>
+    db.withTransactionAsync(async () => {
+      for (const id of ids) await record(db, id, a, memberId);
+    }),
+  );
+  queue = mine.catch(() => {});
+  await mine;
+  bump();
+}
+
+async function record(db: SQLiteDatabase, id: string, a: Action, memberId: string | null) {
   const t = today();
   const ts = nowTs();
   switch (a.type) {
     case 'used':
       await db.runAsync(
         `UPDATE stock SET last_used_on = ?, last_used_by = ?, level = COALESCE(?, level),
-           pct = CASE WHEN ? = 'na' THEN NULL ELSE COALESCE(?, pct) END,
+           pct = CASE WHEN ? = 'na' THEN NULL ELSE COALESCE(?, pct) END, count = COALESCE(?, count),
            location_id = COALESCE(?, location_id),
            opened_on = COALESCE(opened_on, CASE WHEN kind = 'bought' THEN ? END), updated_at = ? WHERE id = ?`,
-        t, memberId, a.level ?? null, a.level ?? null, a.pct ?? null, a.locationId ?? null, t, ts, id,
+        t, memberId, a.level ?? null, a.level ?? null, a.pct ?? null, a.count ?? null, a.locationId ?? null, t, ts, id,
       );
       // detail: the level, plus the percentage when known ("half:60")
       await logEvent(db, id, memberId, 'used', a.level ? (a.pct != null ? `${a.level}:${a.pct}` : a.level) : undefined);
@@ -371,7 +396,6 @@ export async function act(db: SQLiteDatabase, id: string, a: Action, memberId: s
       break;
     }
   }
-  bump();
 }
 
 export interface EventView {

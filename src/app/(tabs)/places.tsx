@@ -53,7 +53,7 @@ export default function Places() {
             {/* things kept in the area itself, not on one of its shelves */}
             {(counts[p.id] ?? 0) > 0 && locs.some((c) => c.parent_id === p.id) ? (
               <Squish onPress={() => open(p.id, true)} scaleTo={0.98}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 58, paddingVertical: 6 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 58, paddingVertical: 12 }}>
                   <T>{p.storage === 'counter' || p.storage === 'shelf' ? 'Loose on the' : 'Loose in the'} {p.name.toLowerCase()}</T>
                   <Count n={counts[p.id] ?? 0} small />
                 </View>
@@ -63,7 +63,7 @@ export default function Places() {
               .filter((c) => c.parent_id === p.id)
               .map((c) => (
                 <Squish key={c.id} onPress={() => open(c.id)} scaleTo={0.98}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 58, paddingVertical: 6 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 58, paddingVertical: 12 }}>
                     <T>{c.name}</T>
                     <Count n={counts[c.id] ?? 0} small />
                   </View>
@@ -73,19 +73,19 @@ export default function Places() {
         </Appear>
       ))}
 
-      <SectionTitle icon="pin">New hiding spot</SectionTitle>
+      <SectionTitle icon="pin">Add a shelf, drawer or box</SectionTitle>
       <Card style={{ gap: 8 }}>
         <Field label="Name" placeholder="e.g. Bottom drawer, Masala dabba" value={name} onChangeText={setName} />
         <T size={14} color={C.inkSoft}>
-          Inside…
+          Is it inside another place?
         </T>
         <ChipRow>
-          <Chip label="Nowhere (new area)" selected={parent === null} onPress={() => setParent(null)} />
+          <Chip label="No, it’s separate" selected={parent === null} onPress={() => setParent(null)} />
           {parents.map((p) => (
             <Chip
               key={p.id}
               label={p.name}
-              icon={p.storage}
+              icon={/store/i.test(p.name) ? 'storeroom' : p.storage}
               selected={parent === p.id}
               onPress={() => {
                 setParent(p.id);
@@ -102,12 +102,12 @@ export default function Places() {
             <Segmented
               value={storage}
               onChange={setStorage}
-              options={(Object.keys(STORAGE_INFO) as Storage[]).map((s) => ({ value: s, label: STORAGE_INFO[s].label, icon: s }))}
+              options={(Object.keys(STORAGE_INFO) as Storage[]).map((s) => ({ value: s, label: STORAGE_INFO[s].label }))}
             />
           </>
         ) : null}
         <Button
-          label="Add spot"
+          label="Add this place"
           icon="pin"
           style={{ marginTop: 6 }}
           disabled={!name.trim()}
@@ -115,7 +115,7 @@ export default function Places() {
           onPress={async () => {
             await addLocation(db, name, storage, parent);
             fx.added();
-            toast(`New hiding spot: ${name.trim()}!`, { icon: 'pin' });
+            toast(`New place: ${name.trim()}!`, { icon: 'pin' });
             setName('');
           }}
         />

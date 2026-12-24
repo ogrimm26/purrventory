@@ -46,13 +46,13 @@ export default function Onboarding() {
 
       <Appear index={2}>
         <Card style={{ gap: 4 }}>
-          <Field label="Cat #1 name" placeholder="e.g. Arjun" value={a.name} onChangeText={(name) => setA({ ...a, name })} />
+          <Field label="First person’s name" placeholder="e.g. Arjun" value={a.name} onChangeText={(name) => setA({ ...a, name })} />
           <CoatPicker value={a.coat} onChange={(coat) => (setA({ ...a, coat }), react('a'))} />
         </Card>
       </Appear>
       <Appear index={3}>
         <Card style={{ gap: 4 }}>
-          <Field label="Cat #2 name (optional, add later too)" placeholder="e.g. Meera" value={b.name} onChangeText={(name) => setB({ ...b, name })} />
+          <Field label="Second person’s name (optional)" placeholder="e.g. Meera" value={b.name} onChangeText={(name) => setB({ ...b, name })} />
           <CoatPicker value={b.coat} onChange={(coat) => (setB({ ...b, coat }), react('b'))} />
         </Card>
       </Appear>
@@ -60,12 +60,16 @@ export default function Onboarding() {
       <Appear index={4} style={{ gap: 12 }}>
         <T weight="medium">Whose phone is this?</T>
         <ChipRow>
-          <Chip label={a.name.trim() || 'Cat #1'} selected={meIsA} onPress={() => setMeIsA(true)} />
-          <Chip label={b.name.trim() || 'Cat #2'} selected={!meIsA} onPress={() => setMeIsA(false)} />
+          <Chip label={a.name.trim() || 'First person'} selected={meIsA} onPress={() => setMeIsA(true)} />
+          <Chip label={b.name.trim() || 'Second person'} selected={!meIsA} onPress={() => setMeIsA(false)} />
         </ChipRow>
 
         <Card>
-          <Toggle label="Remind us at 7 pm when food needs eating" icon="bell" value={remind} onChange={setRemind} />
+          {remindersSupported ? (
+            <Toggle label="Remind us at 7 pm when food needs eating" icon="bell" value={remind} onChange={setRemind} />
+          ) : (
+            <T size={14}>Reminders need the phone app. Here, Home shows what to eat first.</T>
+          )}
         </Card>
 
         <Button

@@ -1,10 +1,13 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
+import { Platform } from 'react-native';
 import { RIG_SCALE } from '@/cats/spriteScale';
 import { Canvas, Group, ImageShader, Path, Skia, useImage, Vertices, type SkPoint } from '@shopify/react-native-skia';
 import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { boneMatrices, skin } from '@/cats/rig';
 import { createCat, stepCat, stepWalk, type CatEvent, type CatState, type Temper } from '@/cats/behaviour';
 import { RIG_LASH, RIG_LID, RIG_SRC, RIGS, type RigName } from '@/cats/rigs';
+
+const WEB = Platform.OS === 'web';
 
 /**
  * A cat drawn as a bendable mesh at the display's frame rate: the drawing is
@@ -24,6 +27,7 @@ export default function RigCatImpl({
   event = null,
   hold = false,
   fallback,
+  onPainted,
 }: {
   rig?: RigName;
   coat?: string;
@@ -36,6 +40,8 @@ export default function RigCatImpl({
   hold?: boolean;
   /** shown until the texture has loaded */
   fallback?: ReactNode;
+  /** called once the cat is on the screen: a new canvas is empty until its first drawing */
+  onPainted?: () => void;
 }) {
   const walking = name === 'walk';
   const rig = RIGS[name];
@@ -98,35 +104,41 @@ export default function RigCatImpl({
 
   // eyelids: the closed-eye skin (same mesh, eyes painted over in fur) shows through each lid's shape — the
   // part of the eye above the lid's edge — so lids match the face's colour and shading exactly
+  const open = useMemo(() => {
+    const none = Skia.PathBuilder.Make().build();
+    return { shape: none, lash: none, a: 0 };
+  }, []);
   const lids = useDerivedValue(() => {
     const L = lid.value;
+    if (L < 0.02) return open; // most frames: nothing new to build (and on the web Skia's shapes are only freed by hand)
     const hm = head.value;
     const mat = [hm[0] * k, hm[2] * k, hm[4] * k, hm[1] * k, hm[3] * k, hm[5] * k, 0, 0, 1];
     const shape = Skia.PathBuilder.Make();
     const lash = Skia.PathBuilder.Make();
-    if (L >= 0.02) {
-      for (const e of rig.eyes) {
-        const ye = e.y + e.h * Math.min(1.08, L * 1.08);
-        // on its way down the lid's edge arches (sagging, it left two sharp corners of eye: a glare); shut, it smiles
-        const smile = L < 0.7 ? -1 : -1 + (2 * (Math.min(1, L) - 0.7)) / 0.3;
-        const bow = e.h * 0.16 * Math.min(1, L * 1.5) * smile;
-        const inset = e.w * 0.08;
-        // lid = eye oval ∩ above the edge curve; built as the oval's top arc down to the edge curve
-        const cx = e.x + e.w / 2;
-        const top = Skia.PathBuilder.Make()
-          .moveTo(e.x - 3, e.y - 3)
-          .lineTo(e.x + e.w + 3, e.y - 3)
-          .lineTo(e.x + e.w + 3, ye - bow)
-          .quadTo(cx, ye + bow, e.x - 3, ye - bow)
-          .close()
-          .build();
-        const oval = Skia.PathBuilder.Make().addOval({ x: e.x - 4, y: e.y - 4, width: e.w + 8, height: e.h + 8 }).build();
-        const both = Skia.Path.MakeFromOp(top, oval, 1 /* intersect */);
-        if (both) shape.addPath(both);
-        lash.moveTo(e.x + e.w - inset, ye - bow * 0.9).quadTo(cx, ye + bow, e.x + inset, ye - bow * 0.9);
-      }
+    for (const e of rig.eyes) {
+      const ye = e.y + e.h * Math.min(1.08, L * 1.08);
+      // on its way down the lid's edge arches (sagging, it left two sharp corners of eye: a glare); shut, it smiles
+      const smile = L < 0.7 ? -1 : -1 + (2 * (Math.min(1, L) - 0.7)) / 0.3;
+      const bow = e.h * 0.16 * Math.min(1, L * 1.5) * smile;
+      const inset = e.w * 0.08;
+      // lid = eye oval ∩ above the edge curve; built as the oval's top arc down to the edge curve
+      const cx = e.x + e.w / 2;
+      const top = Skia.PathBuilder.Make()
+        .moveTo(e.x - 3, e.y - 3)
+        .lineTo(e.x + e.w + 3, e.y - 3)
+        .lineTo(e.x + e.w + 3, ye - bow)
+        .quadTo(cx, ye + bow, e.x - 3, ye - bow)
+        .close()
+        .build();
+      const oval = Skia.PathBuilder.Make().addOval({ x: e.x - 4, y: e.y - 4, width: e.w + 8, height: e.h + 8 }).build();
+      const both = Skia.Path.MakeFromOp(top, oval, 1 /* intersect */);
+      if (both) shape.addPath(both);
+      if (WEB) [top, oval, both].forEach((p) => p?.dispose?.());
+      lash.moveTo(e.x + e.w - inset, ye - bow * 0.9).quadTo(cx, ye + bow, e.x + inset, ye - bow * 0.9);
     }
-    return { shape: shape.transform(mat).build(), lash: lash.transform(mat).build(), a: Math.max(0, Math.min(1, (L - 0.18) / 0.3)) };
+    const now = { shape: shape.transform(mat).build(), lash: lash.transform(mat).build(), a: Math.max(0, Math.min(1, (L - 0.18) / 0.3)) };
+    if (WEB) [shape, lash].forEach((b) => b.dispose?.());
+    return now;
   });
   const lidShape = useDerivedValue(() => lids.value.shape);
   const lashPath = useDerivedValue(() => lids.value.lash);
@@ -134,7 +146,14 @@ export default function RigCatImpl({
   const lashColor = RIG_LASH[coat] ?? RIG_LASH.ginger;
   const lashW = lashColor === RIG_LASH.ginger ? Math.max(1.2, 3.2 * k) : Math.max(1.6, 4 * k); // the pale lash of the black coats needs more
 
-  if (!image || !skinImg) return <>{fallback ?? <Canvas style={{ width: W, height: H, margin: -rig.pad * k }} />}</>;
+  const drawn = !!image && !!skinImg;
+  useEffect(() => {
+    if (!drawn || !onPainted) return;
+    let r = requestAnimationFrame(() => (r = requestAnimationFrame(onPainted))); // drawn in the first frame, shown by the second
+    return () => cancelAnimationFrame(r);
+  }, [drawn, onPainted]);
+
+  if (!image || !skinImg) return <>{fallback ?? (onPainted ? null : <Canvas style={{ width: W, height: H, margin: -rig.pad * k }} />)}</>;
   return (
     <Canvas style={{ width: W, height: H, margin: -rig.pad * k }}>
       {rig.under.length ? (

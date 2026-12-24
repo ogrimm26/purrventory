@@ -3,7 +3,7 @@ import { Animated, Platform, Pressable, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import type { Mood } from '@/cats/catSvg';
-import { act, type StockView } from '@/db/repo';
+import { act, actAll, type StockView } from '@/db/repo';
 import { C, R, sticker, TAB_BAR } from './theme';
 import { useTheme } from './settings';
 import { fx } from './feedback';
@@ -53,6 +53,20 @@ export function openItemSheet(item: StockView) {
 /** A name for a sentence: long ones are cut, so the rest of the sentence still fits. */
 export const shortName = (name: string) => (name.length > 24 ? `${name.slice(0, 23).trimEnd()}…` : name);
 
+/** A write that failed: the only sign of it, so say it. */
+export const notSaved = (e: unknown) => {
+  console.warn('[save]', e);
+  fx.error();
+  toast('That didn’t save. Please try again.', { mood: 'sad' });
+};
+
+/** What opening a pack starts, if anything. */
+export const openedText = (item: StockView) => {
+  if (item.open_life_days == null) return 'Marked as opened.';
+  const n = Math.min(item.open_life_days, item.days_left ?? Infinity); // the pack's own date may come sooner
+  return n < 0 ? 'Marked as opened.' : n === 0 ? 'Opened! Eat it today.' : `Opened! Eat within ${n} day${n === 1 ? '' : 's'}.`;
+};
+
 const UNDO_MS = 4500;
 /** What can still be undone. Something else gone meanwhile joins in: one message, one Undo for all. */
 let recent: { ids: string[]; undo: (() => void)[]; until: number; tossed: boolean } = { ids: [], undo: [], until: 0, tossed: true };
@@ -78,8 +92,7 @@ export function goneToast(db: SQLiteDatabase, gone: string[], who: string | null
       onPress: async () => {
         mine.until = 0;
         mine.undo.forEach((u) => u());
-        for (const id of mine.ids) await act(db, id, { type: 'restored' }, who);
-        fx.saved();
+        await actAll(db, mine.ids, { type: 'restored' }, who).then(fx.saved, notSaved);
       },
     },
   });
@@ -190,7 +203,7 @@ function Pill({ msg, onAction }: { msg: ToastMsg; onAction?: (a: NonNullable<Toa
         borderWidth: 2,
         borderColor: C.ink,
         borderRadius: R.pill,
-        paddingVertical: 6,
+        paddingVertical: 4,
         paddingLeft: 6,
         paddingRight: 16,
         boxShadow: sticker(C.ink),
@@ -209,7 +222,7 @@ function Pill({ msg, onAction }: { msg: ToastMsg; onAction?: (a: NonNullable<Toa
           }}
           accessibilityRole="button"
           hitSlop={10}
-          style={{ marginLeft: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: R.pill, backgroundColor: C.butter, borderWidth: 1.5, borderColor: C.ink }}
+          style={{ marginLeft: 4, paddingHorizontal: 14, minHeight: 44, justifyContent: 'center', borderRadius: R.pill, backgroundColor: C.butter, borderWidth: 1.5, borderColor: C.ink }}
         >
           <T weight="bold" size={14}>
             {action.label}
@@ -267,7 +280,7 @@ function ItemSheet() {
     close();
     fn();
   };
-  const doIt = (fn: () => Promise<void>, after: () => void) => once(() => fn().then(after));
+  const doIt = (fn: () => Promise<void>, after: () => void) => once(() => fn().then(after, notSaved));
 
   return (
     <Sheet open={open} onClose={close}>
@@ -302,7 +315,7 @@ function ItemSheet() {
           onPress={() =>
             once(() => {
               keepStock(item);
-              router.push(`/item/${item.id}`);
+              router.push({ pathname: '/item/[id]', params: { id: item.id, use: 'move' } });
             })
           }
         />
@@ -310,16 +323,16 @@ function ItemSheet() {
           <SheetRow
             icon="open"
             label="Opened it today"
-            onPress={() => doIt(() => act(db, item.id, { type: 'opened' }, who), () => (fx.saved(), toast('Opened. The countdown begins!', { icon: 'clock' })))}
+            onPress={() => doIt(() => act(db, item.id, { type: 'opened' }, who), () => (fx.saved(), toast(openedText(item), { icon: 'clock' })))}
           />
         ) : null}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
           <Button
-            label="All gone"
+            label="Finished it"
             icon="sparkle"
             color={C.mint}
             textColor={C.ink}
-            style={{ flex: 1 }}
+            style={{ flex: 1, paddingHorizontal: 10 }}
             sfx="none"
             onPress={() => doIt(() => act(db, item.id, { type: 'finished' }, who), () => (fx.finished(), celebrate(), goneToast(db, [item.id], who, 'All gone! Nicely done.')))}
           />
@@ -328,7 +341,7 @@ function ItemSheet() {
             icon="trash"
             color={C.rose}
             textColor={C.ink}
-            style={{ flex: 1 }}
+            style={{ flex: 1, paddingHorizontal: 10 }}
             sfx="none"
             onPress={() => doIt(() => act(db, item.id, { type: 'discarded' }, who), () => (fx.discarded(), goneToast(db, [item.id], who, `${shortName(item.name)} is out. Bye!`, 'sad')))}
           />

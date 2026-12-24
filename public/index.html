@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <title>%WEB_TITLE%</title>
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+    <!-- Until the app has loaded: its own background and paw instead of a blank page (src/ui/theme.ts keeps "purr-theme"). -->
+    <meta name="theme-color" content="#FFF8EE" />
+    <style>
+      html { background: #fff8ee; }
+      html.night { background: #1d1820; }
+      #first { margin: auto; width: 72px; opacity: 0.7; }
+      #first path { fill: #ffb7c5; stroke: #3b2a2c; stroke-width: 1.6; }
+      .night #first path { stroke: #f3e6d3; }
+    </style>
+    <script>
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('purr-theme'); } catch (e) {}
+        if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.className = 'night';
+          document.querySelector('meta[name=theme-color]').content = '#1d1820';
+        }
+      })();
+    </script>
+  </head>
+
+  <body>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript> You need to enable JavaScript to run this app. </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"><svg id="first" viewBox="0 0 48 48" role="img" aria-label="Loading Purrventory"><path d="M24 23c6 0 11 6 11 11 0 4-4 7-11 7s-11-3-11-7c0-5 5-11 11-11z"/><path d="M11 17a4 5 0 1 1 0 10a4 5 0 1 1 0-10z"/><path d="M18 7a4 5 0 1 1 0 10a4 5 0 1 1 0-10z"/><path d="M30 7a4 5 0 1 1 0 10a4 5 0 1 1 0-10z"/><path d="M37 17a4 5 0 1 1 0 10a4 5 0 1 1 0-10z"/></svg></div>
+  </body>
+</html>

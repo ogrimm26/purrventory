@@ -71,7 +71,8 @@ export function PawSlider<V extends string | number>({ stops, value, onChange, l
       <View
         ref={track}
         onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
-        style={{ height: THUMB + 8, justifyContent: 'center' }}
+        // on the web the browser would take a sideways drag for a scroll or a back swipe
+        style={[{ height: THUMB + 8, justifyContent: 'center' }, Platform.OS === 'web' ? ({ touchAction: 'pan-y' } as object) : null]}
         onStartShouldSetResponder={() => true}
         onMoveShouldSetResponder={() => true}
         onResponderTerminationRequest={() => false}
@@ -87,7 +88,10 @@ export function PawSlider<V extends string | number>({ stops, value, onChange, l
         onResponderRelease={() => setHeld(false)}
         onResponderTerminate={() => setHeld(false)}
         accessibilityRole="adjustable"
-        accessibilityValue={{ text: label(value) }}
+        aria-valuemin={0}
+        aria-valuemax={n}
+        aria-valuenow={idx}
+        aria-valuetext={label(value)}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => {
           const i = Math.min(n, Math.max(0, idx + (e.nativeEvent.actionName === 'increment' ? 1 : -1)));
@@ -245,7 +249,8 @@ export function Stepper({ value, onChange, min = 0, max = 99, label }: { value: 
   const v = value ?? 0;
   const btn = (txt: string, on: () => void, disabled: boolean) => (
     <Squish onPress={on} disabled={disabled} sfx="tick" scaleTo={0.9}
-      style={{ width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: C.ink, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
+      accessibilityLabel={txt === '+' ? 'One more' : 'One fewer'}
+      style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: C.ink, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
       <T weight="bold" size={22} style={{ marginTop: -2 }}>
         {txt}
       </T>

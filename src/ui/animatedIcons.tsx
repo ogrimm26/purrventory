@@ -4,7 +4,7 @@ import type { SpriteName } from '@/cats/sprites';
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, Platform, View, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
-import { tabIconLayers } from './icons';
+import { MUTED, tabIconLayers } from './icons';
 import { C } from './theme';
 import { useTheme } from './settings';
 import { Squish } from './components';
@@ -29,7 +29,7 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
   const [blink, setBlink] = useState(false);
   const [a] = useState(() => ({ e1: new Animated.Value(0), e2: new Animated.Value(0), x: new Animated.Value(0), pop: new Animated.Value(focused ? 1 : 0), t: [0, 1, 2, 3, 4].map(() => new Animated.Value(0)) }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const L = useMemo(() => tabIconLayers(name, C.catLine, !focused, blink), [name, focused, blink, scheme]);
+  const L = useMemo(() => tabIconLayers(name, C.catLine, false, blink), [name, blink, scheme]);
 
   useEffect(() => {
     if (reducedMotion) {
@@ -68,6 +68,7 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
     go();
     return () => {
       alive = false;
+      setBlink(false); // left mid-blink: or its eyes stay shut
     };
   }, [focused, name, a, reducedMotion]);
 
@@ -75,9 +76,12 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
   const svg = (xml: string) => <SvgXml xml={xml} width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} />;
   const u = size / 48;
 
+  // faded as one picture: layer by layer, each part shows through the next
+  const box: ViewStyle = { width: size, height: size, opacity: focused ? 1 : MUTED };
+
   if (name === 'home')
     return (
-      <View style={{ width: size, height: size }}>
+      <View style={box}>
         <Animated.View style={[fill, { transformOrigin: pct(L.pivots.earL), transform: [{ rotate: a.e1.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-22deg'] }) }] }]}>{svg(L.layers.earL)}</Animated.View>
         <Animated.View style={[fill, { transformOrigin: pct(L.pivots.earR), transform: [{ rotate: a.e2.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '22deg'] }) }] }]}>{svg(L.layers.earR)}</Animated.View>
         <View style={fill}>{svg(L.layers.base)}</View>
@@ -86,7 +90,7 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
     );
   if (name === 'search')
     return (
-      <View style={{ width: size, height: size }}>
+      <View style={box}>
         <Animated.View style={[fill, { transformOrigin: pct(L.pivots.base), transform: [{ rotate: a.x.interpolate({ inputRange: [-1, 1], outputRange: ['-8deg', '8deg'] }) }] }]}>
           {svg(L.layers.base)}
           <Animated.View style={[fill, { transform: [{ translateX: a.x.interpolate({ inputRange: [-1, 1], outputRange: [-2.5 * u, 2.5 * u] }) }] }]}>{svg(L.layers.face)}</Animated.View>
@@ -95,13 +99,13 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
     );
   if (name === 'places')
     return (
-      <View style={{ width: size, height: size, overflow: 'hidden' }}>
-        <Animated.View style={[fill, { transform: [{ translateY: a.pop.interpolate({ inputRange: [0, 1], outputRange: [9 * u, 0] }) }] }]}>{svg(L.layers.cat)}</Animated.View>
+      <View style={[box, { overflow: 'hidden' }]}>
+        <Animated.View style={[fill, { transform: [{ translateY: a.pop.interpolate({ inputRange: [0, 1], outputRange: [3 * u, 0] }) }] }]}>{svg(L.layers.cat)}</Animated.View>
         <View style={fill}>{svg(L.layers.box)}</View>
       </View>
     );
   return (
-    <View style={{ width: size, height: size }}>
+    <View style={box}>
       {(['pad', 't1', 't2', 't3', 't4'] as const).map((k, i) => (
         <Animated.View
           key={k}

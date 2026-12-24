@@ -1,4 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
+import { today } from '@/domain/expiry';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 
 /**
@@ -11,6 +13,24 @@ const listeners = new Set<() => void>();
 export function bump() {
   version += 1;
   listeners.forEach((l) => l());
+}
+
+let day = today();
+/** A new day changes every "days left" though nothing was written: read it all again. */
+export function useDayRollover() {
+  useEffect(() => {
+    const check = () => {
+      if (today() === day) return;
+      day = today();
+      bump();
+    };
+    const sub = AppState.addEventListener('change', check); // back to the tab the next morning
+    const t = setInterval(check, 30_000); // left open over midnight
+    return () => {
+      sub.remove();
+      clearInterval(t);
+    };
+  }, []);
 }
 
 const subscribe = (l: () => void) => {

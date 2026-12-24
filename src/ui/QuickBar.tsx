@@ -60,7 +60,7 @@ function QuickBar() {
             if (router.canDismiss()) router.dismissAll();
             router.navigate(t.href);
           }}
-          style={{ flex: 1, alignItems: 'center', padding: 5 }}
+          style={{ flex: 1, alignItems: 'center', paddingVertical: 5 }}
         >
           <TabBarIcon name={t.name} active={chosen === t.href} />
           <T size={12} weight="medium" color={chosen === t.href ? C.ink : C.inkSoft}>
@@ -86,7 +86,7 @@ export function BackButton() {
         if (router.canGoBack()) router.back();
         else router.replace('/');
       }}
-      style={{ paddingHorizontal: 6, paddingVertical: 4 }}
+      style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
     >
       <T size={26} weight="bold" color={C.ink}>
         ←
