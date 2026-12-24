@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { foodMatcher, sameFood } from '@/domain/foodMatch';
 import { randomUUID } from 'expo-crypto';
-import { daysLeft, diffDays, freshnessOf, today, type Freshness, type IsoDate, type Kind } from '@/domain/expiry';
+import { daysLeft, freshnessOf, isGuessed, today, type Freshness, type IsoDate, type Kind } from '@/domain/expiry';
 import type { Level, Storage } from '@/domain/categories';
 import type { SizeUnit } from '@/domain/amounts';
 import { write } from './write';
@@ -180,7 +180,7 @@ async function decorate(db: SQLiteDatabase, rows: (StockRow & { last_used_name: 
       { kind: r.kind, boughtOn: r.bought_on, expiresOn: r.expires_on, openedOn: r.opened_on, openLifeDays: r.open_life_days },
       t,
     );
-    const check = !!r.expires_guess && d != null && d <= 0 && r.expires_on != null && diffDays(t, r.expires_on) === d;
+    const check = isGuessed({ ...r, days_left: d }) && d! <= 0;
     return {
       ...r,
       location_id: r.storage ? r.location_id : null, // its place was removed: nowhere, until it is put somewhere

@@ -65,7 +65,7 @@ export default function Onboarding() {
           <Mascot coat={a.coat} mood="happy" height={92} noPet cue={cueFor('a')} />
           <Mascot coat={b.coat} mood="neutral" height={92} noPet cue={cueFor('b')} />
         </View>
-        <T weight="bold" size={26}>
+        <T weight="bold" size={26} style={{ textAlign: 'center' }}>
           Welcome to Purrventory
         </T>
         <T color={C.inkSoft} style={{ textAlign: 'center' }}>
@@ -81,13 +81,13 @@ export default function Onboarding() {
 
       <Appear index={2}>
         <Card style={{ gap: 4 }}>
-          <Field label="First person’s name" placeholder="e.g. Arjun" value={a.name} onChangeText={(name) => setA({ ...a, name })} />
+          <Field label="First person’s name" placeholder="e.g. Arjun" maxLength={40} value={a.name} onChangeText={(name) => setA({ ...a, name })} />
           <CoatPicker value={a.coat} onChange={(coat) => (setA({ ...a, coat }), react('a'))} />
         </Card>
       </Appear>
       <Appear index={3}>
         <Card style={{ gap: 4 }}>
-          <Field label="Second person’s name (optional)" placeholder="e.g. Meera" value={b.name} onChangeText={(name) => (setB({ ...b, name }), name.trim() || setMeIsA(true))} />
+          <Field label="Second person’s name (optional)" placeholder="e.g. Meera" maxLength={40} value={b.name} onChangeText={(name) => (setB({ ...b, name }), name.trim() || setMeIsA(true))} />
           <CoatPicker value={b.coat} onChange={(coat) => (setB({ ...b, coat }), react('b'))} />
         </Card>
       </Appear>

@@ -78,7 +78,7 @@ export default function PutAwayScreen() {
     shieldTaps(300); // the next row slides under the finger
     try {
       await setShopping(db, x.ids, 'need');
-      toast(`${shortName(x.name)} is back on the list.`, {
+      toast(`Back on the list: ${shortName(x.name)}`, {
         food: x,
         action: { label: 'Undo', onPress: () => setShopping(db, x.ids, 'got').then(fx.saved, notSaved) },
       });
@@ -118,7 +118,7 @@ export default function PutAwayScreen() {
       const n = done.stock.length;
       const one = all.find((x) => x.id === done.stock[0]);
       if (!n) return toast('That was put away already.'); // by the other phone
-      toast(n === 1 && one ? `${shortName(one.name)} is away.` : `${n} things are away.`, {
+      toast(n === 1 && one ? `Put away: ${shortName(one.name)}` : `${n} things are away.`, {
         mood: 'happy',
         action: { label: 'Undo', onPress: () => undoPutAway(db, done, who).then(() => (fx.saved(), toast('Back in the basket.', { icon: 'cart' })), notSaved) },
       });
@@ -239,7 +239,7 @@ function Row({ thing, place, old, onPlace, onDays, onOld, onNotBought }: {
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, paddingRight: 12 }}>
         <Pill icon="pin" text={place} label={`${thing.name} goes in ${place}. Change`} onPress={onPlace} />
-        <Pill icon="clock" text={about(thing.days)} label={`${thing.name}: ${about(thing.days)}. Change`} onPress={onDays} />
+        <Pill icon="hourglass" text={about(thing.days)} label={`${thing.name}: ${about(thing.days)}. Change`} onPress={onDays} />
       </View>
       {thing.old.length ? (
         <Squish onPress={onOld} sfx="tick" scaleTo={0.98} accessibilityRole="checkbox" accessibilityState={{ checked: old }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingRight: 12 }}>

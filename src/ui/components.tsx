@@ -21,7 +21,7 @@ import { SvgXml } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import type { Mood } from '@/cats/catSvg';
 import { amountLabel, categoryById, isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
-import { describeDaysLeft, isGuessed, today } from '@/domain/expiry';
+import { describeDaysLeft, isGuessed } from '@/domain/expiry';
 import type { Location, StockView } from '@/db/repo';
 import { C, EDGE, F, R, freshStyle, sticker } from './theme';
 import { useTheme } from './settings';
@@ -488,7 +488,7 @@ export function FreshBadge({ item, hero }: { item: StockView; hero?: boolean }) 
       ]}
     >
       <T size={hero ? 16 : 12} weight="bold" color={st.fg} style={{ textAlign: 'center' }}>
-        {describeDaysLeft(item.days_left, isGuessed(item, today()))}
+        {describeDaysLeft(item.days_left, isGuessed(item))}
       </T>
     </View>
   );

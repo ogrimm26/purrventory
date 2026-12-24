@@ -214,7 +214,7 @@ function WhichCat() {
       ))}
       {adding ? (
         <Card style={{ gap: 6 }}>
-          <Field label="Your name" value={adding.name} onChangeText={(name) => setAdding({ ...adding, name })} />
+          <Field label="Your name" maxLength={40} value={adding.name} onChangeText={(name) => setAdding({ ...adding, name })} />
           <CoatPicker value={adding.coat} onChange={(coat) => setAdding({ ...adding, coat })} />
           <Button label="That’s me" icon="paw" sfx="none" disabled={!adding.name.trim()} style={{ marginTop: 10 }} onPress={() => choose(adding, true)} />
           <Button small label="Cancel" variant="ghost" onPress={() => setAdding(null)} />

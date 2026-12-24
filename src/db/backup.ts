@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import type { RowState } from '@/domain/merge';
+import { sameMembers, samePlaces, type RowState, type Value } from '@/domain/merge';
 import { adopt, applyStates, readStates } from './states';
 import { SCHEMA_VERSION } from './schema';
 import { write } from './write';
@@ -47,6 +47,18 @@ export function readCopy(text: string): { copy: Copy } | { problem: string } {
   return { copy: x as unknown as Copy };
 }
 
+/** A copy from before this phone joined: its places and cats under the ids we share now. */
+async function toOurs(db: SQLiteDatabase, rows: RowState[]): Promise<RowState[]> {
+  const live = (t: string) => rows.filter((r) => r.t === t && !r.v.deleted).map((r) => ({ id: r.id, ...r.v })) as never[];
+  const all = await readStates(db);
+  const ours = (t: string) => all.filter((r) => r.t === t && !r.v.deleted).map((r) => ({ id: r.id, ...r.v })) as never[];
+  const map: Record<string, string> = { ...samePlaces(live('locations'), ours('locations')), ...sameMembers(live('members'), ours('members')) };
+  const to = (x: Value) => (typeof x === 'string' && Object.hasOwn(map, x) ? map[x] : x);
+  return rows
+    .filter((r) => !Object.hasOwn(map, r.id))
+    .map((r) => ({ ...r, v: Object.fromEntries(Object.entries(r.v).map(([f, x]) => [f, ['location_id', 'parent_id', 'last_used_by', 'added_by', 'member_id', 'detail'].includes(f) ? to(x) : x])) }));
+}
+
 /**
  * Merges a copy into this list: what is missing comes back, and where both know a thing the newer change stays. Nothing
  * is removed. Doing it twice is the same as once. `things`: food that is back; `changed`: rows of any kind.
@@ -55,8 +67,10 @@ export async function bringBack(db: SQLiteDatabase, copy: Copy): Promise<{ thing
   const count = async () => (await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM stock WHERE status = 'active' AND deleted = 0"))!.n;
   return write(db, async () => {
     const before = await count();
-    await adopt(db, copy.rows);
-    const changed = await applyStates(db, copy.rows, true);
+    // sharing: the other phone knows our places and cats by our ids, so the copy moves to ours, not ours to the copy's
+    const shares = await db.getFirstAsync("SELECT 1 FROM sync_meta WHERE key = 'epoch'");
+    if (!shares) await adopt(db, copy.rows);
+    const changed = await applyStates(db, shares ? await toOurs(db, copy.rows) : copy.rows, true);
     return { things: Math.max(0, (await count()) - before), changed };
   });
 }

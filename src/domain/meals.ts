@@ -106,8 +106,8 @@ export const MEALS: Meal[] = [
 /** The food's id, with a ~ in front when it is already cooked. */
 const idOf = (food: string) => (food[0] === '~' ? `~${foodId(food.slice(1))}` : foodId(food));
 /** Ready for the cook's hand: chopped onions are onions still. */
-const READIED = /\b(chopped|cut|sliced|grated|peeled|boiled)\b/i;
-const STATES = new Set(['frozen', 'boiled', 'cooked', 'leftover', 'leftovers', 'homemade'].map(foodId));
+const READIED = /\b(chopped|cut|sliced|grated|peeled)\b/i;
+const STATES = new Set(['frozen', 'cooked', 'leftover', 'leftovers', 'homemade'].map(foodId));
 /** Prepared food that is still an ingredient. */
 const INGREDIENTS = new Set(['dosa batter', 'chopped veg', 'sprouts', 'roti'].map(foodId));
 

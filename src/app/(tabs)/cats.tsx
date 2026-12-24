@@ -85,7 +85,7 @@ export default function Cats() {
       {editing ? (
         <Appear>
           <Card style={{ gap: 6 }}>
-            <Field label="Name" value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} />
+            <Field label="Name" maxLength={40} value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} />
             <CoatPicker value={editing.coat} onChange={(coat) => setEditing({ ...editing, coat })} />
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
               <Button

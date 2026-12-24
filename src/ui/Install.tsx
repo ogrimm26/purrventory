@@ -50,7 +50,7 @@ function OnApple() {
         Put me on your home screen
       </T>
       <T>Tap Share, then Add to Home Screen. Then set up there: the home-screen app keeps its own list.</T>
-      {food.length ? <T weight="medium">Save a copy on the Cats tab first, then bring it back in the new app.</T> : null}
+      {food.length ? <T weight="medium">Save a copy below first, then bring it back in the new app.</T> : null}
       <T size={13} color={C.inkSoft}>
         No Share button? Look behind the three dots.
       </T>

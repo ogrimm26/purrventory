@@ -15,7 +15,7 @@ import { C } from './theme';
 
 const joinAnd = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** For the middle of a sentence: "Paneer" → "paneer", but "Amul Taaza milk" and "MTR rava" keep their names. */
-const mid = (name: string) => (/^\S[^A-Z]*$/.test(name) ? name[0].toLowerCase() + name.slice(1) : name);
+const mid = (name: string) => (/^(?!French)\S[^A-Z]*$/.test(name) ? name[0].toLowerCase() + name.slice(1) : name);
 /** "Finish the leftover rajma": it is cooked already. */
 const ready = (idea: Idea) => idea.id.startsWith('finish-');
 const uses = (idea: Idea) =>
@@ -102,7 +102,7 @@ function Ideas({ ideas, who, onClose }: { ideas: Idea[]; who: string | null; onC
               </View>
             ) : (
               <T size={14} color={C.ok} weight="medium">
-                You have everything you need.
+                You have the main things.
               </T>
             )}
           </Card>

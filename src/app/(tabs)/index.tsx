@@ -7,7 +7,7 @@ import { addSampleFood, DEMO } from '@/db/demo';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SwipeAway } from '@/ui/SwipeAway';
 import { useDbQuery } from '@/db/bus';
-import { moodFor, today, worst } from '@/domain/expiry';
+import { manyOf, moodFor, today, worst } from '@/domain/expiry';
 import { ideas } from '@/domain/meals';
 import { isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
@@ -156,7 +156,7 @@ export default function Home() {
     const l = due(f).map((i) => i.name);
     return l.length === 0 ? null : l.length === 1 ? l[0] : `${l[0]} and ${l.length - 1} more`;
   };
-  const plural = (f: string) => due(f).length > 1;
+  const plural = (f: string) => due(f).length > 1 || manyOf(due(f)[0]?.name ?? '');
   const todayLine = named('today') && `Meow-ttention! ${named('today')} ${plural('today') ? 'expire' : 'expires'} today!`;
   const soonLine = named('soon') && `${named('soon')} ${plural('soon') ? 'need' : 'needs'} eating soon. I am watching.`;
   const checkLine = named('check') && `${named('check')} could do with a sniff. Still good?`;
@@ -200,7 +200,7 @@ export default function Home() {
       putBack(ids);
       return notSaved(e);
     }
-    goneToast(db, ids, me?.id ?? null, list.length === 1 ? `${shortName(list[0].name)} is out. Bye!` : `${list.length} gone-off things are out.`, 'sad', () => putBack(ids));
+    goneToast(db, ids, me?.id ?? null, list.length === 1 ? `Thrown out: ${shortName(list[0].name)}. Bye!` : `${list.length} gone-off things are out.`, 'sad', () => putBack(ids));
   };
   /** Forget that rows were swiped away, so they show again (as new copies: the old ones are off to the side). */
   const putBack = (ids: string[]) => {

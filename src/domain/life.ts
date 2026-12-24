@@ -1,4 +1,5 @@
 import { foodId, foodParts, matchCategory, sameFood } from './foodMatch.ts';
+import { categoryById } from './categories.ts';
 import { PRESETS } from './presets.ts';
 
 /**
@@ -56,4 +57,21 @@ export function guessLife(name: string, category: string): number | null {
   const days = LIFE.get(food);
   if (days !== undefined) return days;
   return CATEGORY_LIFE[named && named !== 'prep' ? named : category] ?? null;
+}
+
+/** Once opened: food whose category says too little (eggs aren't fish, butter isn't milk). Null: opening it changes nothing. */
+const OPEN_DAYS = new Map(
+  ([
+    [null, ['egg', 'ghee', 'milk powder', 'tea', 'green tea', 'coffee', 'honey', 'dates', 'fig', 'raisins', 'dry coconut', 'water']],
+    [30, ['butter', 'margarine', 'peanut butter']],
+    [14, ['cheese', 'cheddar', 'mozzarella', 'cream cheese']],
+    [180, ['pickle', 'vinegar']],
+  ] as [number | null, string[]][]).flatMap(([days, foods]) => foods.map((f) => [foodId(f), days] as const)),
+);
+export function guessOpenLife(name: string, category: string): number | null {
+  const parts = foodParts(name);
+  const food = foodId('peanut butter') === parts.join(' ') ? foodId('peanut butter') : parts[parts.length - 1];
+  if (parts.length === 1 && OPEN_DAYS.has(food)) return OPEN_DAYS.get(food)!;
+  const preset = PRESETS.find((p) => p.kind === 'bought' && sameFood(p.name, name));
+  return preset ? preset.openLife : categoryById(category).openLifeDays;
 }

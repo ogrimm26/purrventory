@@ -17,7 +17,7 @@ const GO = FadeOut.duration(70);
  */
 export function Cell({ children, fades, gap = 8 }: { children: ReactNode; fades?: boolean; gap?: number }) {
   return (
-    <Animated.View layout={SLIDE} entering={fades ? COME : undefined} exiting={fades ? GO : undefined} style={{ paddingBottom: gap }}>
+    <Animated.View layout={SLIDE} entering={fades ? COME : undefined} exiting={fades ? GO : undefined} style={{ paddingBottom: gap, maxWidth: '100%' }}>
       {children}
     </Animated.View>
   );

@@ -237,10 +237,12 @@ test('a day that is only our guess: about, then check it, never expired', () => 
   assert.equal(describeDaysLeft(1, true), 'about 1 day');
   for (const d of [0, -1, -400]) assert.equal(describeDaysLeft(d, true), 'check it');
   assert.equal(describeDaysLeft(null, true), 'no date');
-  assert.ok(isGuessed({ expires_guess: 1, expires_on: '2026-12-28', days_left: 4 }, '2026-12-24'));
-  // opened, and that day comes sooner: it isn't the guess that counts down
-  assert.ok(!isGuessed({ expires_guess: 1, expires_on: '2026-12-28', days_left: 2 }, '2026-12-24'));
-  assert.ok(!isGuessed({ expires_guess: 0, expires_on: '2026-12-28', days_left: 4 }, '2026-12-24'));
+const x = { kind: 'bought' as const, expires_guess: 1, expires_on: '2026-12-28', days_left: 4 };
+  assert.ok(isGuessed(x));
+  assert.ok(isGuessed({ ...x, days_left: 2 })); // opened: how long it keeps is a guess too
+  assert.ok(isGuessed({ ...x, expires_guess: 0, expires_on: null })); // no date from the pack at all
+  assert.ok(!isGuessed({ ...x, expires_guess: 0 }));
+  assert.ok(!isGuessed({ ...x, days_left: null }));
   assert.equal(formatDay('2026-12-04'), '4 Dec');
 });
 

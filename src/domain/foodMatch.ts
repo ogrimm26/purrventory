@@ -43,7 +43,7 @@ export const FOOD_KEYWORDS: Record<string, string[]> = {
   cucumber: ['cucumber', 'kheera', 'kakdi', 'zucchini', 'lauki', 'gourd', 'tinda', 'karela', 'turai'],
   'leafy-green': ['spinach', 'palak', 'methi', 'fenugreek', 'greens', 'lettuce', 'cabbage', 'patta gobi', 'sarson', 'saag', 'basil', 'tulsi'],
   broccoli: ['broccoli', 'cauliflower', 'gobi', 'phool gobi'],
-  'pea-pod': ['peas', 'matar', 'mutter', 'green peas', 'beans green', 'french beans', 'bhindi', 'okra', 'ladyfinger', 'lady finger'],
+  'pea-pod': ['peas', 'matar', 'mutter', 'green peas', 'beans green', 'french beans', 'cluster beans', 'gavar', 'bhindi', 'okra', 'ladyfinger', 'lady finger'],
   'ear-of-corn': ['corn', 'makka', 'makki', 'bhutta', 'sweetcorn', 'sweet corn'],
   'brown-mushroom': ['mushroom'],
   eggplant: ['brinjal', 'baingan', 'eggplant', 'aubergine'],
@@ -192,6 +192,7 @@ const SPICES = SPICE_WORDS.map((kw) => ({ kw, re: new RegExp(` ${kw}(?:s|es)? `)
 export function matchCategory(name: string): string | null {
   // "leftover rajma" is about the leftovers, whatever the dish
   if (/ (leftovers?|homemade|home made|cooked) /.test(norm(name))) return 'prep';
+  if (/ frozen /.test(norm(name))) return 'frozen';
   for (const w of [name, ...otherNames(name)]) {
     const c = categoryOf(norm(w));
     if (c) return c;

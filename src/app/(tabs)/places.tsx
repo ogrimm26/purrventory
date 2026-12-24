@@ -111,7 +111,7 @@ export default function Places() {
 
       <SectionTitle icon="pin">Add a shelf, drawer or box</SectionTitle>
       <Card style={{ gap: 8 }}>
-        <Field label="Name" placeholder="e.g. Bottom drawer, Masala dabba" value={name} onChangeText={setName} />
+        <Field label="Name" maxLength={80} placeholder="e.g. Bottom drawer, Masala dabba" value={name} onChangeText={setName} />
         <T size={14} color={C.inkSoft}>
           Is it inside another place?
         </T>

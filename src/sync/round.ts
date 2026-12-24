@@ -12,7 +12,7 @@ export interface Wire {
   seal: (slot: string, text: string) => Promise<string>;
   open: (slot: string, body: string) => Promise<string>;
   token: string;
-  write: <T>(db: SQLiteDatabase, fn: () => Promise<T>) => Promise<T>;
+  write: <T>(db: SQLiteDatabase, fn: () => Promise<T>, silent?: boolean) => Promise<T>;
 }
 
 interface Slot {
@@ -48,7 +48,7 @@ export async function join(db: SQLiteDatabase, w: Wire) {
   let after = 0;
   let epoch: string;
   for (;;) {
-    const r = await pull(db, w, after);
+    const r = await pull(db, w, after, ''); // from every phone, this one before a reinstall or a pause included
     epoch = r.epoch;
     theirs.push(...(await unseal(w, r.rows)));
     after = r.rows.at(-1)?.seq ?? after;
@@ -99,7 +99,8 @@ export async function round(db: SQLiteDatabase, w: Wire): Promise<number> {
     const due = await db.getAllAsync<{ tbl: string; id: string; n: number }>('SELECT tbl, id, n FROM outbox LIMIT ?', BATCH);
     if (!due.length) return changed;
     const dev = (await meta(db, 'dev'))!;
-    const states = await readStates(db, due.map((d) => ({ t: d.tbl, id: d.id })));
+    // in the queue, so a row and its clocks are read together
+    const states = await w.write(db, () => readStates(db, due.map((d) => ({ t: d.tbl, id: d.id }))), true);
     const rows = await Promise.all(
       states.map(async (s) => {
         const rid = `${s.t}:${s.id}`;
@@ -110,9 +111,10 @@ export async function round(db: SQLiteDatabase, w: Wire): Promise<number> {
     // a row changed again while it was on its way stays queued
     await w.write(db, () =>
       db.runAsync(
-        `DELETE FROM outbox WHERE EXISTS (SELECT 1 FROM json_each(?) AS j WHERE json_extract(j.value, '$.tbl') = outbox.tbl AND json_extract(j.value, '$.id') = outbox.id AND json_extract(j.value, '$.n') = outbox.n)`,
+        `DELETE FROM outbox WHERE (tbl, id, n) IN (SELECT value ->> '$.tbl', value ->> '$.id', value ->> '$.n' FROM json_each(?))`,
         JSON.stringify(due),
       ),
+      true,
     );
   }
 }
@@ -120,8 +122,8 @@ export async function round(db: SQLiteDatabase, w: Wire): Promise<number> {
 /** Is anything here waiting to be sent? */
 export const waiting = async (db: SQLiteDatabase) => (await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM outbox'))?.n ?? 0;
 
-const pull = async (db: SQLiteDatabase, w: Wire, after: number) =>
-  w.rpc<{ epoch: string; rows: Slot[] }>('purr_pull', { p_token: w.token, p_dev: await meta(db, 'dev'), p_after: after, p_limit: PAGE });
+const pull = async (db: SQLiteDatabase, w: Wire, after: number, dev?: string) =>
+  w.rpc<{ epoch: string; rows: Slot[] }>('purr_pull', { p_token: w.token, p_dev: dev ?? (await meta(db, 'dev')), p_after: after, p_limit: PAGE });
 
 const settle = async (db: SQLiteDatabase, epoch: string, cursor: number) => {
   await setMeta(db, 'epoch', epoch);

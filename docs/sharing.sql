@@ -56,7 +56,7 @@ begin
   perform pg_advisory_xact_lock(7077);
   insert into purr.slots (rid, dev, seq, body)
     select r ->> 'rid', p_dev, nextval('purr.seq'), r ->> 'body' from jsonb_array_elements(p_rows) as r
-    where length(r ->> 'rid') between 1 and 100 and length(r ->> 'body') between 1 and 20000
+    where length(r ->> 'rid') between 1 and 100 and length(r ->> 'body') between 1 and 200000
     on conflict (rid, dev) do update set seq = excluded.seq, body = excluded.body;
   get diagnostics n = row_count;
   if n <> jsonb_array_length(p_rows) then raise exception 'purr: bad row' using errcode = '22023'; end if;

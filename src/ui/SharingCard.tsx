@@ -114,14 +114,9 @@ export function SharingCard() {
       </View>
       {more ? <T size={14}>{more}</T> : null}
       {wiped ? <Button label="Send my list again" sfx="none" disabled={busy} onPress={() => run(() => restartSharing(db), 'Your list is on its way.')} /> : null}
-      {maybeAsleep ? <Button small label="Open the Supabase website" variant="ghost" onPress={() => Linking.openURL(WAKE).catch(() => {})} /> : null}
-      {s.state !== 'ok' && s.state !== 'busy' && !wiped ? <Button small label="Try again" variant="soft" onPress={syncNow} /> : null}
-      <Button label="Invite the other phone" variant={s.state === 'ok' || s.state === 'busy' ? 'soft' : 'ghost'} onPress={() => router.push('/share')} />
-      {sure ? (
-        <T size={13} color={C.inkSoft} style={{ textAlign: 'center' }}>
-          Both phones keep their lists.
-        </T>
-      ) : null}
+      {maybeAsleep ? <Button small label="Open the Supabase website" variant="soft" onPress={() => Linking.openURL(WAKE).catch(() => {})} /> : null}
+      {s.state !== 'ok' && s.state !== 'busy' && !wiped ? <Button small label="Try again" variant={maybeAsleep ? 'ghost' : 'soft'} onPress={syncNow} /> : null}
+      <Button small={s.state !== 'ok' && s.state !== 'busy'} label="Invite the other phone" variant={s.state === 'ok' || s.state === 'busy' ? 'soft' : 'ghost'} onPress={() => router.push('/share')} />
       <Button
         small
         label={sure ? 'Tap again to stop' : 'Stop sharing'}
@@ -133,6 +128,11 @@ export function SharingCard() {
           run(() => stopSharing(db), 'This phone keeps its own list now.');
         }}
       />
+      {sure ? (
+        <T size={13} color={C.inkSoft} style={{ textAlign: 'center' }}>
+          Both phones keep their lists.
+        </T>
+      ) : null}
     </Card>
   );
 }

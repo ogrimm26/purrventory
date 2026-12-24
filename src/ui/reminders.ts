@@ -53,7 +53,7 @@ export async function rescheduleReminders(db: SQLiteDatabase, hour: number) {
   await configure();
   await Notifications.cancelAllScheduledNotificationsAsync();
   const t = today();
-  const items = (await listActive(db)).map((i) => ({ name: i.name, eatBy: i.days_left == null ? null : addDays(t, i.days_left), guess: isGuessed(i, t) }));
+  const items = (await listActive(db)).map((i) => ({ name: i.name, eatBy: i.days_left == null ? null : addDays(t, i.days_left), guess: isGuessed(i) }));
   const now = Date.now();
   const plan = [...planReminders(items, t, 7), nudge(t, 7)];
   let n = 0;

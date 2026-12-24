@@ -112,7 +112,7 @@ export default function Place() {
         <View style={{ height: 16 }} />
         {!loc || loose ? null /* the "loose" view isn't a spot of its own: no renaming or removing the whole area from here */ : editing ? (
           <Card>
-            <Field label="Rename" accessibilityLabel="New name" value={name} onChangeText={setName} autoFocus />
+            <Field label="Rename" maxLength={80} accessibilityLabel="New name" value={name} onChangeText={setName} autoFocus />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button small label="Save" disabled={!name.trim()} sfx="none" onPress={rename} />
               <Button small label="Cancel" variant="ghost" onPress={() => setEditing(false)} />

@@ -145,9 +145,12 @@ export function describeDaysLeft(days: number | null, guess = false): string {
   return `~${span(days)} left`;
 }
 
-/** Whether the day it counts down to is our own guess, not the pack's date or the days since it was opened. */
-export const isGuessed = (x: { expires_guess: number; expires_on: IsoDate | null; days_left: number | null }, on: IsoDate): boolean =>
-  !!x.expires_guess && x.expires_on != null && x.days_left != null && diffDays(on, x.expires_on) === x.days_left;
+/** Whether the day it counts down to rests on our own guess: with no date from the pack, how long it keeps once opened is one too. */
+export const isGuessed = (x: { kind: Kind; expires_guess: number; expires_on: IsoDate | null; days_left: number | null }): boolean =>
+  x.kind === 'bought' && x.days_left != null && (!!x.expires_guess || x.expires_on == null);
+
+/** "Eggs need", "Milk needs": a name that reads as more than one. */
+export const manyOf = (name: string): boolean => /[^su]s$/i.test(name.trim());
 
 /** A word on how soon, for "Uses paneer (today)"; nothing when it isn't pressing. */
 export function howSoon(days: number | null): string | null {

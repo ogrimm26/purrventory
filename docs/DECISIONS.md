@@ -96,4 +96,4 @@ Art pipeline improvements: sprites are re-enlarged from the original sheet with 
 - *After a week unused* the free project sleeps (Supabase, Dec 2026: restorable for a year). Both phones keep working and catch up once it is woken.
 - A backup file is the same rows with the same clocks, so bringing one back is a merge too: it never deletes.
 
-**Dates by default — 24 Dec.** Typed food had no date and so never went off. The app now fills in its own rough guess (`src/domain/life.ts`), marks it as one, and says "check it" when the day comes, never "expired". Staples get none.
+**Dates by default — 24 Dec.** Typed food had no date and so never went off. The app now fills in its own rough guess (`src/domain/life.ts`), marks it as one, and says "check it" when the day comes, never "expired". Staples get none. The same goes for how long food keeps once opened when the pack's own date is unknown: only a date from the pack, or the days since a dish was cooked, may call food gone off.

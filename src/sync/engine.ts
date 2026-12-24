@@ -63,6 +63,7 @@ async function wire(p: Pairing, off?: AbortSignal): Promise<Wire> {
       off?.addEventListener('abort', cut);
       const t = setTimeout(() => stop.abort(), 20_000);
       let res: Response;
+      let text: string;
       try {
         res = await fetch(`${p.url}/rest/v1/rpc/${fn}`, {
           method: 'POST',
@@ -70,15 +71,14 @@ async function wire(p: Pairing, off?: AbortSignal): Promise<Wire> {
           body: JSON.stringify(args),
           signal: stop.signal,
         });
+        text = await res.text(); // the clock covers the body too
       } catch {
-        // a paused project has no address either, so offline and asleep can look the same here
         throw new SyncError('offline', 'No answer from the shared list. It will catch up when there is signal.');
       } finally {
         clearTimeout(t);
         off?.removeEventListener('abort', cut);
       }
-      if (res.ok) return res.json();
-      const text = await res.text().catch(() => '');
+      if (res.ok) return JSON.parse(text);
       if (/wrong household/.test(text)) throw new SyncError('household', 'This list belongs to another invite. Ask for a new one.');
       if (/PGRST202|Could not find the function|42501|permission denied/.test(text)) throw new SyncError('setup', 'The project is there, but the setup script hasn’t been run in it yet.');
       if (res.status === 401 || res.status === 403) throw new SyncError('key', 'The project didn’t accept that key. Copy the publishable key again.');

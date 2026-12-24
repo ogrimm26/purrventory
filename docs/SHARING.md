@@ -38,7 +38,7 @@ Supabase puts a free project to sleep when nobody uses it for about a week. Both
   truncate purr.household, purr.slots;
   ```
 
-  Then press **Set up sharing** on one phone, with the same address and key, and send the new invite. The old one no longer opens anything.
+  Always clear both together, as this line does. Then press **Set up sharing** on one phone, with the same address and key, and send the new invite. The old one no longer opens anything.
 
 ## Remove everything
 

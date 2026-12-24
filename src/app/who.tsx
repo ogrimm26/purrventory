@@ -48,9 +48,11 @@ export default function Who() {
         <Appear key={m.id} index={k + 1}>
           <Card onPress={() => choose(m)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Mascot coat={m.coat} mood="happy" height={64} noPet />
-            <T weight="bold" size={18} style={{ flex: 1 }}>
-              {m.name}
-            </T>
+            <View style={{ flex: 1 }}>
+              <T weight="bold" size={18} numberOfLines={2}>
+                {m.name}
+              </T>
+            </View>
             <T size={22} color={C.inkSoft}>
               ›
             </T>

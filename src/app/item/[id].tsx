@@ -102,7 +102,7 @@ export default function ItemScreen() {
     shieldTaps(); // a double tap says it once
     addToList(db, [{ name: item.name, category: item.category, why: isLow(item.level) ? 'low' : 'typed', stock_id: id }], who).then((added) => {
       fx.added();
-      toast(added.length ? `${shortName(item.name)} is on the shopping list.` : 'It’s already on the shopping list.', { icon: 'cart' });
+      toast(added.length ? `On the shopping list: ${shortName(item.name)}` : 'It’s already on the shopping list.', { icon: 'cart' });
     }, notSaved);
   };
   const save = (a: Action, done: () => void) => act(db, id, a, who).then(done, notSaved);
@@ -147,7 +147,7 @@ export default function ItemScreen() {
           {active && item.open_life_days != null ? (
             <Row icon="hourglass" k="Keeps for" v={`${item.open_life_days} day${item.open_life_days === 1 ? '' : 's'} ${item.kind === 'prepped' ? 'after making' : 'once opened'}`} />
           ) : null}
-          {active ? <Row icon="calendar" k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left, isGuessed(item, t))}`} bold /> : null}
+          {active ? <Row icon="calendar" k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left, isGuessed(item))}`} bold /> : null}
           <View style={{ gap: 4 }}>
             <Row
               icon="amount"
@@ -174,9 +174,9 @@ export default function ItemScreen() {
             <SectionTitle icon="paw">What changed?</SectionTitle>
             {homeless ? move : null}
             {homeless ? places : null}
-            {item.check && item.expires_on ? (
+            {item.check && item.days_left != null ? (
               <>
-                <T size={15}>Our guess was {formatDay(item.expires_on)}. Smell it, look at it, then decide.</T>
+                <T size={15}>Our guess was {formatDay(addDays(t, item.days_left))}. Smell it, look at it, then decide.</T>
                 <Button
                   icon="done"
                   label="Still good"
@@ -200,7 +200,7 @@ export default function ItemScreen() {
                   shieldTaps();
                   save({ type: 'discarded' }, () => {
                     fx.discarded();
-                    goneToast(db, [id], who, `${shortName(item.name)} is out. Bye!`, 'sad');
+                    goneToast(db, [id], who, `Thrown out: ${shortName(item.name)}. Bye!`, 'sad');
                   });
                 }}
               />
@@ -251,7 +251,7 @@ export default function ItemScreen() {
                   shieldTaps();
                   save({ type: 'discarded' }, () => {
                     fx.discarded();
-                    goneToast(db, [id], who, `${shortName(item.name)} is out. Next time!`, 'sad');
+                    goneToast(db, [id], who, `Thrown out: ${shortName(item.name)}. Next time!`, 'sad');
                   });
                 }}
               />
@@ -294,7 +294,7 @@ export default function ItemScreen() {
                   : e.action === 'moved'
                     ? `moved it to ${pathOf(e.detail) ?? 'a new spot'}`
                     : ACTION_TEXT[e.action] ?? e.action}
-                {e.action === 'used' && e.detail ? ` (now ${usedDetail(e.detail)})` : ''} · {describeAgo(today(new Date(e.at)), t)}
+                {e.action === 'used' && e.detail && item.count == null ? ` (now ${usedDetail(e.detail)})` : ''} · {describeAgo(today(new Date(e.at)), t)}
               </T>
             </View>
           </Appear>

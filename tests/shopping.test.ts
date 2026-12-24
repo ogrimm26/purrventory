@@ -233,3 +233,17 @@ test('bought through the Add form: off the list, whatever it was called there', 
   await shop.boughtFood(db, 'Onions');
   assert.deepEqual(names((await shop.listShopping(db)).need), ['Milk']);
 });
+
+test('a week after shopping, food we only guessed about is never called gone off', async () => {
+  const db = await phone();
+  const monday = addDays(today(), -6);
+  for (const name of ['Eggs', 'Butter', 'Ghee', 'Cheese', 'Tea', 'Coffee', 'Milk', 'Bread', 'Paneer', 'Curd']) await shop.addToBasket(db, [name], null);
+  const done = await shop.putAway(db, await shop.listUnpack(db), [], null);
+  await db.runAsync(`UPDATE stock SET bought_on = ?, expires_on = date(expires_on, '-6 days')`, monday);
+  for (const id of done.stock) await repo.act(db, id, { type: 'used', level: 'half', pct: 60 }, null);
+  await db.runAsync(`UPDATE stock SET opened_on = ?`, addDays(monday, 1));
+  const food = await repo.listActive(db);
+  assert.equal(food.length, 10);
+  assert.deepEqual(food.filter((i) => i.freshness === 'expired' || i.freshness === 'today').map((i) => i.name), []);
+  assert.deepEqual(names(food.filter((i) => i.check)).sort(), ['Bread', 'Curd', 'Milk', 'Paneer']);
+});

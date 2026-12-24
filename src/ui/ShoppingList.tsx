@@ -56,7 +56,7 @@ export function ShoppingList({ list }: { list: Shopping }) {
     if (was === 'removed') return;
     shieldTaps(300); // the next row slides under the finger
     if (!(await set(r, 'removed'))) return;
-    toast(`${shortName(r.name)} is off the list.`, {
+    toast(`Off the list: ${shortName(r.name)}`, {
       food: r,
       action: { label: 'Undo', onPress: () => setShopping(db, r.ids, was).then(fx.saved, notSaved) },
     });
@@ -94,17 +94,18 @@ export function ShoppingList({ list }: { list: Shopping }) {
     if (!foods.length) return;
     cell(
       key,
-      <View style={{ gap: 8 }}>
-        <T weight="bold" color={C.inkSoft} style={{ marginTop: 10 }}>
-          {title}
-        </T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {foods.map((f) => (
-            <Cell key={f.name} fades gap={0}>
-              <AddChip food={f} onPress={() => add([f])} />
-            </Cell>
-          ))}
-        </View>
+      <T weight="bold" color={C.inkSoft} style={{ marginTop: 10 }}>
+        {title}
+      </T>,
+    );
+    // not a Cell: each chip glides by itself, and inside one that glides too it would go twice as far
+    cells.push(
+      <View key={`${key}-chips`} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 8 }}>
+        {foods.map((f) => (
+          <Cell key={f.name} fades gap={0}>
+            <AddChip food={f} onPress={() => add([f])} />
+          </Cell>
+        ))}
       </View>,
     );
   };
@@ -123,7 +124,7 @@ export async function putOnList(items: ListItem[], save: () => Promise<string[]>
   try {
     const ids = await save();
     if (ids.length) fx.added();
-    else toast(items.length === 1 ? `${shortName(items[0].name)} is on the list already.` : 'All of that is on the list already.');
+    else toast(items.length === 1 ? `Already on the list: ${shortName(items[0].name)}` : 'All of that is on the list already.');
     return true;
   } catch (e) {
     notSaved(e);

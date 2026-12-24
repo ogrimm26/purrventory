@@ -6,7 +6,7 @@ import type { Mood } from '@/cats/catSvg';
 import { act, actAll, editStock, type Action, type StockView } from '@/db/repo';
 import { finishStock, undoFinish } from '@/db/shopping';
 import { amountLabel, levelFromPct } from '@/domain/categories';
-import { addDays, today } from '@/domain/expiry';
+import { addDays, diffDays, today } from '@/domain/expiry';
 import { C, R, sticker, TAB_BAR } from './theme';
 import { useTheme } from './settings';
 import { fx } from './feedback';
@@ -84,7 +84,10 @@ export const usedText = (a: Used, where: string | null) =>
 
 /** Our guess has come and it's still good: ask again in two days. */
 export async function stillGood(db: SQLiteDatabase, item: StockView, who: string | null) {
-  await editStock(db, item.id, { ...item, expires_on: addDays(today(), 2) }, item, who);
+  const until = addDays(today(), 2);
+  // opened, it must not run out again before then
+  const open_life_days = item.opened_on && item.open_life_days != null ? Math.max(item.open_life_days, diffDays(item.opened_on, until)) : item.open_life_days;
+  await editStock(db, item.id, { ...item, expires_on: until, expires_guess: 1, open_life_days }, item, who);
   fx.saved();
   toast('Still good! I’ll ask again in 2 days.', { mood: 'happy' });
 }
@@ -389,7 +392,7 @@ function ItemSheet() {
             textColor={C.ink}
             style={{ flex: 1, paddingHorizontal: 10 }}
             sfx="none"
-            onPress={() => doIt(() => act(db, item.id, { type: 'discarded' }, who), () => (fx.discarded(), goneToast(db, [item.id], who, `${shortName(item.name)} is out. Bye!`, 'sad')))}
+            onPress={() => doIt(() => act(db, item.id, { type: 'discarded' }, who), () => (fx.discarded(), goneToast(db, [item.id], who, `Thrown out: ${shortName(item.name)}. Bye!`, 'sad')))}
           />
         </View>
       </View>

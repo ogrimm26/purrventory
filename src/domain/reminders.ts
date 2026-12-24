@@ -1,4 +1,4 @@
-import { addDays, diffDays, type IsoDate } from './expiry.ts';
+import { addDays, diffDays, manyOf, type IsoDate } from './expiry.ts';
 
 /**
  * Pure planning for local expiry reminders (no Expo imports; unit-tested).
@@ -42,7 +42,7 @@ export function planReminders(items: ReminderItem[], from: IsoDate, horizon = 7)
     const check = items.filter((i) => i.eatBy === day && i.guess).map((i) => i.name);
     if (!today.length && !tomorrow.length && !check.length) continue;
     const parts: string[] = [];
-    if (today.length) parts.push(`${list(today)} ${today.length === 1 ? 'needs' : 'need'} eating today.`);
+    if (today.length) parts.push(`${list(today)} ${today.length === 1 && !manyOf(today[0]) ? 'needs' : 'need'} eating today.`);
     if (tomorrow.length) parts.push(`${today.length ? 'Tomorrow: ' : 'Eat by tomorrow: '}${list(tomorrow)}.`);
     if (check.length) parts.push(`Have a look at: ${list(check)}.`);
     out.push({ day, title: TITLES[diffDays(from, day) % TITLES.length], body: parts.join(' ') });

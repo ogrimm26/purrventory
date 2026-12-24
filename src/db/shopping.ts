@@ -4,7 +4,7 @@ import { categoryById, isLow, type Level } from '@/domain/categories';
 import type { SizeUnit } from '@/domain/amounts';
 import { addDays, today } from '@/domain/expiry';
 import { matchCategory, matchStorage, sameFood } from '@/domain/foodMatch';
-import { guessLife } from '@/domain/life';
+import { guessLife, guessOpenLife } from '@/domain/life';
 import { insertStock, listActive, listLocations, record, type Location, type StockInput, type StockView } from './repo';
 import { write } from './write';
 
@@ -298,7 +298,7 @@ export async function listUnpack(db: SQLiteDatabase): Promise<Unpack[]> {
       category,
       location_id: place?.id ?? null,
       days: daysIn(name, category, place),
-      open_life_days: last ? last.open_life_days : categoryById(category).openLifeDays,
+      open_life_days: last && last.open_life_days !== categoryById(category).openLifeDays ? last.open_life_days : guessOpenLife(name, category),
       size_qty: last?.size_qty ?? null,
       size_unit: last?.size_unit ?? null,
       level: last?.level === 'na' ? 'na' : 'full',

@@ -8,7 +8,8 @@ import { bump } from './bus';
  */
 let queue: Promise<unknown> = Promise.resolve();
 
-export function write<T>(db: SQLiteDatabase, fn: () => Promise<T>): Promise<T> {
+/** `silent`: nothing a screen shows changes, so none need to re-read. */
+export function write<T>(db: SQLiteDatabase, fn: () => Promise<T>, silent = false): Promise<T> {
   const mine = queue.then(async () => {
     let out!: T;
     await db.withTransactionAsync(async () => {
@@ -18,7 +19,7 @@ export function write<T>(db: SQLiteDatabase, fn: () => Promise<T>): Promise<T> {
   });
   queue = mine.catch(() => {});
   return mine.then((out) => {
-    bump();
+    if (!silent) bump();
     return out;
   });
 }

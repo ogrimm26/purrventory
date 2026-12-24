@@ -8,7 +8,7 @@ import { addToList, listShopping, setShopping, splitNames, type Shopping, type S
 import { useDbQuery } from '@/db/bus';
 import { describeAgo, formatDate, today } from '@/domain/expiry';
 import { isLow } from '@/domain/categories';
-import { matchesFood } from '@/domain/foodMatch';
+import { sameFood, matchesFood } from '@/domain/foodMatch';
 import { Appear, Button, Card, Chip, ChipRow, Field, ItemIcon, Screen, shieldTaps, StockRowCard, T } from '@/ui/components';
 import { Peeker, useHouseholdCoats } from '@/ui/companions';
 import { fx } from '@/ui/feedback';
@@ -39,6 +39,7 @@ export default function ShoppingScreen() {
   // what's actually usable: in the house and not gone off
   const usable = active.filter((r) => r.freshness !== 'expired');
   const spoilt = active.length - usable.length;
+  // words that only start alike (egg, eggplant) are shown, but never as a yes
   const allLow = usable.length > 0 && usable.every((r) => isLow(r.level));
   const term = q.trim() && data.term;
   const coats = useHouseholdCoats();
@@ -54,7 +55,7 @@ export default function ShoppingScreen() {
       await setShopping(db, r.ids, 'got');
       fx.saved();
       setQ('');
-      toast(`${shortName(r.name)} is in the basket.`, { food: r });
+      toast(`In the basket: ${shortName(r.name)}`, { food: r });
     } catch (e) {
       notSaved(e);
     }
@@ -63,7 +64,7 @@ export default function ShoppingScreen() {
   const next = (name: string) => (
     <View style={{ alignSelf: 'stretch', alignItems: 'center', gap: 8 }}>
       {listed ? (
-        <T style={{ textAlign: 'center' }}>{listed.status === 'got' ? `${listed.name} is in the basket.` : `${listed.name} is on the shopping list.`}</T>
+        <T style={{ textAlign: 'center' }}>{listed.status === 'got' ? `In the basket: ${listed.name}` : `On the shopping list: ${listed.name}`}</T>
       ) : (
         <Button small icon="cart" label="Put on the list" sfx="none" onPress={() => wanted(name)} />
       )}
@@ -120,7 +121,9 @@ export default function ShoppingScreen() {
             <Mascot mood="smug" height={64} noPet />
             <View style={{ flex: 1, gap: 8, alignItems: 'flex-start' }}>
               <T weight="bold">
-                {allLow
+                {!usable.some((r) => sameFood(term, r.name))
+                  ? 'Not sure it’s the same, but we have this:'
+                  : allLow
                   ? `We have ${usable.length === 1 ? 'one' : usable.length}, but it’s running low. Buy more if you need it.`
                   : `We already have ${usable.length === 1 ? 'one' : usable.length}! Maybe don’t buy more.`}
                 {spoilt > 0 ? ` (${spoilt} more ${spoilt === 1 ? 'has' : 'have'} gone off.)` : ''}

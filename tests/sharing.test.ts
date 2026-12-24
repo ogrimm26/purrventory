@@ -256,3 +256,37 @@ test('invites: link, code or the whole message; never a secret key', () => {
   assert.deepEqual(pair.projectKey(jwt('service_role')), { problem: 'secret' });
   assert.ok('key' in pair.projectKey(jwt('anon')));
 });
+
+test('a copy saved before joining, brought back while sharing: still one fridge, and the food in it', async () => {
+  const { saveCopy, readCopy, bringBack } = await import('../src/db/backup.ts');
+  const s = new Server();
+  const w = await wire(s, newSecret());
+  const [a, b] = [await phone(), await phone()];
+  await repo.upsertMember(a, { name: 'Omar', coat: 'midnight' });
+  const priya = await repo.upsertMember(b, { name: 'omar', coat: 'ginger' });
+  await repo.addStock(b, item('Curd', await place(b, 'Fridge › Door')), priya);
+  const file = await saveCopy(b);
+  await start(a, w);
+  await round(a, w);
+  await join(b, w);
+  await round(b, w);
+  const copy = readCopy(file);
+  assert.ok('copy' in copy);
+  await bringBack(b, copy.copy);
+  await repo.addStock(a, item('Milk', await place(a, 'Fridge › Door')), null);
+  for (const db of [b, a, b, a]) await round(db, w);
+  for (const db of [a, b]) {
+    assert.equal((await repo.listLocations(db)).filter((l) => l.path === 'Fridge').length, 1);
+    assert.equal((await repo.listMembers(db)).length, 1);
+    assert.deepEqual((await repo.listActive(db)).map((i) => [i.name, i.location_path]).sort(), [['Curd', 'Fridge › Door'], ['Milk', 'Fridge › Door']]);
+  }
+  assert.deepEqual(await all(a), await all(b));
+});
+
+test('the setup script takes the longest note the app allows', async () => {
+  const { readFileSync } = await import('node:fs');
+  const limit = Number(/length\(r ->> 'body'\) between 1 and (\d+)/.exec(readFileSync(new URL('../docs/sharing.sql', import.meta.url), 'utf8'))![1]);
+  const k = await keysFrom(newSecret());
+  const longest = await seal(k, 'x', JSON.stringify({ name: '🥒'.repeat(200), note: '🥒'.repeat(2000), pad: 'x'.repeat(4000) }));
+  assert.ok(longest.length < limit / 2, `${longest.length}`);
+});

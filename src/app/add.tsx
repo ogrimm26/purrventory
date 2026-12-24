@@ -21,7 +21,7 @@ import { boughtFood } from '@/db/shopping';
 import { useDbQuery } from '@/db/bus';
 import { amountLabel, CATEGORIES, categoryById, pctFromLevel, type Level } from '@/domain/categories';
 import { matchCategory, matchStorage } from '@/domain/foodMatch';
-import { guessLife } from '@/domain/life';
+import { guessLife, guessOpenLife } from '@/domain/life';
 import type { SizeUnit } from '@/domain/amounts';
 import { AmountPicker, SizePicker } from '@/ui/AmountPicker';
 import { addDays, addMonths, describeDaysLeft, diffDays, effectiveExpiry, formatDate, formatDay, freshnessOf, isGuessed, moodFor, parseUserDate, today, type IsoDate, type Kind } from '@/domain/expiry';
@@ -106,7 +106,7 @@ function read(f: Form, picked: Picked | null) {
   const kind = f.kind ?? picked?.kind ?? 'bought';
   const known = picked?.kind === kind ? picked : null;
   const category = f.category ?? (kind === 'prepped' ? known?.category ?? 'prep' : known?.category ?? matchCategory(f.name) ?? 'other');
-  const openLife = f.openLife !== undefined ? f.openLife : known?.open_life_days !== undefined && category === known.category ? known.open_life_days : categoryById(category).openLifeDays;
+  const openLife = f.openLife !== undefined ? f.openLife : known?.open_life_days !== undefined && category === known.category ? known.open_life_days : kind === 'prepped' ? categoryById(category).openLifeDays : guessOpenLife(f.name, category);
   const size = f.size ?? { qty: known?.size_qty ?? null, unit: known?.size_unit ?? null };
   const bought = parseUserDate(f.boughtOn);
   const life = kind === 'bought' && f.expiresOn === null && f.name.trim() ? guessLife(f.name, category) : null;
@@ -319,7 +319,7 @@ export default function AddScreen() {
       {showQuick ? (
         <Squish onPress={() => router.replace('/putaway')} sfx="open" scaleTo={0.98} style={{ minHeight: 44, justifyContent: 'center', marginVertical: -4 }}>
           <T size={14} weight="medium" color={C.link}>
-            Several things? List them and put them away in one go ›
+            Several things? Put them away in one go ›
           </T>
         </Squish>
       ) : null}
@@ -508,7 +508,7 @@ export default function AddScreen() {
             </T>
           </Card>
 
-          <Field label="Note (optional)" accessibilityLabel="Note" placeholder="e.g. for Sunday's biryani" value={f.note} onChangeText={(note) => set({ note })} />
+          <Field label="Note (optional)" accessibilityLabel="Note" placeholder="e.g. for Sunday's biryani" maxLength={2000} value={f.note} onChangeText={(note) => set({ note })} />
         </>
       ) : (
         <Chip label="More details: amount, pack size, note" icon="more" onPress={() => setShowMore(true)} />
@@ -577,7 +577,7 @@ function Dupes({ name, self, coat }: { name: string; self: string; coat: string 
             <Squish key={d.id} onPress={() => (keepStock(d), router.push(`/item/${d.id}`))} scaleTo={0.98}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}>
                 <T size={14} style={{ flex: 1 }}>
-                  {d.location_path ?? 'No place yet'} · {amountLabel(d.level, d.pct).toLowerCase()} · {describeDaysLeft(d.days_left, isGuessed(d, today()))}
+                  {d.location_path ?? 'No place yet'} · {amountLabel(d.level, d.pct).toLowerCase()} · {describeDaysLeft(d.days_left, isGuessed(d))}
                 </T>
                 <T size={20} color={C.inkSoft}>
                   ›
