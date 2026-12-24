@@ -68,8 +68,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const scheme: Scheme = settings.theme === 'system' ? (system === 'dark' ? 'dark' : 'light') : settings.theme;
   // Copy the palette into the live colour object before children render.
   applyScheme(scheme);
-  // no sound before it is known that they are on
-  setFeedbackPrefs({ sound: loaded && settings.sound, haptics: settings.haptics });
+  // no sound and no buzz before it is known that they are on
+  setFeedbackPrefs({ sound: loaded && settings.sound, haptics: loaded && settings.haptics });
   useEffect(() => {
     if (loaded) rememberTheme(settings.theme);
   }, [loaded, settings.theme]);

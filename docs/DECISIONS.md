@@ -16,7 +16,7 @@
 | Animation (15 Dec) | RN Animated + SVG frame swaps, plus a hand-drawn **line boil** (3 re-seeded wobble frames at ~5 fps on cats ≥ 64 px): an idle motion per mood (hop, shiver, head tilt, droop, breathing), random blinks and ear twitches, tap-to-pet (heart eyes, bounce, floating hearts, light haptic). Off when the phone's reduce-motion setting is on | Runs in Expo Go with no extra native modules |
 | Put-back (15 Dec) | "I used some" is two steps: how much is left → where it went back. Nothing is saved until a spot is picked. Logged as a `put_back` event | So the location is always current after every use |
 | Data location (15 Dec; revised 24 Dec) | On each phone. Shared, if the household turns it on, through a free database of their own that only ever holds scrambled rows | One list on two phones was asked for on 24 Dec |
-| Feel (15 Dec, eve) | **Every press squishes** (spring scale) with a haptic + sound. Original synthesised SFX (`scripts/make_sfx.py`), see Sounds below. Haptics via expo-haptics. Both switchable in settings | Tactile and playful without being noisy |
+| Feel (15 Dec, eve) | **Every press squishes** (spring scale) with a haptic + sound. Original synthesised SFX (`scripts/make_sfx.py`), see Sounds below. Vibration: see below. Both switchable in settings | Tactile and playful without being noisy |
 | Theme (15 Dec, eve) | Day / Night / Auto. Palettes in `ui/theme.ts`; cats and icons swap to cream outlines at night while faces stay dark | Night kitchen raids |
 | Icons (15 Dec, eve) | Hand-drawn riso icons (`ui/icons.ts`): 12 food categories with tiny kawaii faces, 4 storage types, cat-eared tab icons, a cat-head add button | Emoji clashed with the art style |
 | Controls (15 Dec, eve) | Paw-thumb sliders (amount left, keeps-for, use-soon window 1–7 days), count stepper, quick-pick presets + "again?" chips, long-press quick-action sheet, storage filters on Home, toasts, paw-print confetti on "all gone" | Faster entry, more feedback |
@@ -51,6 +51,10 @@
 - **Browser** (`src/ui/player.web.ts`): Web Audio, not `<audio>`. One start by the first touch covers every later sound, also those that wait for the database first; other music plays on; nothing on the lock screen. The files (390 KB) come at the first touch and are kept for offline then. A sound not ready within 150 ms is dropped, never played late.
 - **Phone apps** (`src/ui/player.ts`): expo-audio, players made ahead, quiet on silent, mixes with other music.
 - **Settings:** one switch. A "just the cats" level was considered and left out: the rest is quieter than the cats already, and a third choice needs explaining.
+
+**Vibration (24 Dec).** 16 small patterns, each saying the same as its sound, beat for beat (`src/ui/buzzRules.ts`, tested): a jar lands and its lid settles, shopping ticks get firmer one by one, a purr swells and fades in two breaths. Anything with something to say starts at 30 ms or more, because many Android motors can't be felt below about 25; only slider stops and plain buttons are lighter. A plain touch never cuts a longer one short, and a purr isn't restarted while it runs.
+- **Browser** (`src/ui/buzz.web.ts`): Chrome and Samsung Internet on Android. iPhone browsers and Firefox have no vibration, and the hidden-switch trick that expo-haptics falls back on stopped working in iOS 26.5, so there the switch in Settings isn't shown.
+- **Phone apps** (`src/ui/buzz.ts`): the phone's own effects for taps, ticks and sheets; our patterns for the rest, on an iPhone as single knocks.
 
 **Amounts (15 Dec).** Pack size chips (100 g … 5 kg; 200 ml … 2 L for dairy/drinks/sauces; or type "750 g"), plus N/A everywhere it makes sense: fill level ("not tracked", never "running low"), pack size, best-before date. Schema v2 rebuilt the stock table to allow level 'na' and add `size_qty`/`size_unit` (grams or ml).
 
