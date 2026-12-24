@@ -290,3 +290,18 @@ test('the setup script takes the longest note the app allows', async () => {
   const longest = await seal(k, 'x', JSON.stringify({ name: '🥒'.repeat(200), note: '🥒'.repeat(2000), pad: 'x'.repeat(4000) }));
   assert.ok(longest.length < limit / 2, `${longest.length}`);
 });
+
+test('an invite this phone has already joined is old news; another one is not', async () => {
+  const { isOldNews } = await import('../src/sync/invite.ts');
+  const db = await phone();
+  const p = { url: 'https://abcdefghijklmnopqrst.supabase.co', key: 'sb_publishable_abcdefghijkl', secret: newSecret() };
+  const link = `https://x.example/#join=${pair.encodePairing(p)}`;
+  assert.equal(await isOldNews(db, link), false);
+  await repo.setSetting(db, 'pairing', JSON.stringify(p));
+  assert.equal(await isOldNews(db, link), true);
+  assert.equal(await isOldNews(db, `${link}&me=69ad0248-f3be-4a51-9d0c-0a1b2c3d4e5f`), true, 'with the cat of an icon behind it');
+  assert.equal(await isOldNews(db, `#join=${pair.encodePairing({ ...p, secret: newSecret() })}`), false);
+  await repo.setSetting(db, 'pairing', null); // stopped sharing: the link may start it again
+  await repo.setSetting(db, 'pairing_kept', JSON.stringify(p));
+  assert.equal(await isOldNews(db, link), false);
+});

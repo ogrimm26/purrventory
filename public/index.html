@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover" />
     <title>%WEB_TITLE%</title>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
@@ -21,6 +21,10 @@
         display: flex;
         height: 100%;
         flex: 1;
+        /* A page sliding in from the side must not widen the document: Chrome on Android zooms out to fit it and can keep
+           the taller page afterwards, with the tab bar below the screen. `clip` can't be scrolled by a focused field either. */
+        overflow: hidden;
+        overflow: clip;
       }
     </style>
     <!-- Until the app has loaded: its own background and paw instead of a blank page (src/ui/theme.ts keeps "purr-theme"). -->

@@ -1,20 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useDbQuery } from '@/db/bus';
 import { DEMO } from '@/db/demo';
 import { listActive, type StockView } from '@/db/repo';
+import { useSync } from '@/sync/engine';
+import { isApple, isStandalone } from '@/sync/invite';
 import { Button, Card, T } from './components';
 import { useTheme } from './settings';
 import { C } from './theme';
 
 const WEB = Platform.OS === 'web' && typeof window !== 'undefined';
-
-/** Opened from the home screen (or as the phone app), not in a browser tab. */
-export const isStandalone = () =>
-  !WEB || window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-
-/** An iPhone or iPad. An iPad calls itself a Mac, but no Mac has a touch screen. */
-const isApple = () => /iPhone|iPod|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /** Chrome's own offer to install. It comes once, soon after the page loads, so it is caught here and kept for the button. */
 type Offer = Event & { prompt: () => Promise<unknown> };
@@ -43,7 +39,19 @@ export function InstallCard() {
 
 function OnApple() {
   useTheme();
+  const router = useRouter();
+  const { on: shares } = useSync();
   const { data: food } = useDbQuery(listActive, [], [] as StockView[]);
+  if (shares)
+    return (
+      <Card style={{ gap: 10 }}>
+        <T weight="bold" size={18}>
+          Put me on your home screen
+        </T>
+        <T>The icon opens with this shared list already in it.</T>
+        <Button label="Make the icon" icon="home" onPress={() => router.push('/icon')} />
+      </Card>
+    );
   return (
     <Card style={{ gap: 6 }}>
       <T weight="bold" size={18}>

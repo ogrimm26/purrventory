@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useDbQuery } from '@/db/bus';
 import { DEMO } from '@/db/demo';
-import { mustChoose } from '@/db/phones';
-import { getMe, listActive, type StockView } from '@/db/repo';
+import { beCat, mustChoose } from '@/db/phones';
+import { getMe, listActive, listMembers, type StockView } from '@/db/repo';
 import { joinSharing, stopSharing, SyncError, useSync } from '@/sync/engine';
-import { dropInvite, inviteLink, useHeldInvite } from '@/sync/invite';
+import { dropInvite, heldCat, inviteLink, isApple, isStandalone, useHeldInvite, useIconInvite } from '@/sync/invite';
 import { decodePairing, type Pairing } from '@/sync/pair';
 import { BringBack } from '@/ui/BackupCard';
 import { Appear, Button, Card, Field, Screen, T } from '@/ui/components';
 import { fx } from '@/ui/feedback';
-import { isStandalone } from '@/ui/Install';
 import { notSaved, shortName, toast } from '@/ui/overlay';
 import { copyText } from '@/ui/passOn';
 import { Mascot } from '@/ui/SpriteCat';
@@ -79,8 +77,6 @@ function AlreadyShares() {
   );
 }
 
-const onIPhoneTab = () => Platform.OS === 'web' && !isStandalone() && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
-
 function Accept({ onJoining, onJoined }: { onJoining: (yes: boolean) => void; onJoined: () => void }) {
   useTheme();
   const db = useSQLiteContext();
@@ -91,8 +87,10 @@ function Accept({ onJoining, onJoined }: { onJoining: (yes: boolean) => void; on
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
-  const elsewhere = onIPhoneTab();
+  const elsewhere = isApple() && !isStandalone();
   const invite = decodePairing(pasted) ?? (held ? decodePairing(held) : null);
+  useIconInvite('/join', invite);
+  const [mine] = useState(heldCat);
 
   const join = async (p: Pairing) => {
     if (working.current) return;
@@ -103,6 +101,8 @@ function Accept({ onJoining, onJoined }: { onJoining: (yes: boolean) => void; on
     try {
       await joinSharing(db, p);
       fx.hello();
+      const cat = mine && (await listMembers(db)).find((m) => m.id === mine);
+      if (cat) await beCat(db, cat, true); // the same person as in Safari on this iPhone, which now counts no longer
       if (await mustChoose(db)) return onJoined();
       toast(`You’re in, ${shortName((await getMe(db))!.name)}!`);
       if (router.canDismiss()) router.dismissAll();
@@ -117,6 +117,12 @@ function Accept({ onJoining, onJoined }: { onJoining: (yes: boolean) => void; on
     }
     working.current = false;
   };
+  // the icon was made by someone who had joined already: nothing left to ask
+  const first = useRef(join);
+  useEffect(() => {
+    const p = mine && held ? decodePairing(held) : null;
+    if (p) first.current(p);
+  }, [mine, held]);
 
   return (
     <Screen>
@@ -128,10 +134,12 @@ function Accept({ onJoining, onJoined }: { onJoining: (yes: boolean) => void; on
       ) : null}
       {elsewhere ? (
         <Card style={{ gap: 10, backgroundColor: C.butter }}>
-          <T weight="medium">Add Purrventory to your Home Screen first, open it there, then paste this invite.</T>
-          <T size={14}>The Home Screen app keeps its own list. To add it, tap Share, then Add to Home Screen.</T>
+          <T weight="medium">{invite ? 'Tap Share, then Add to Home Screen. The icon opens with this invite in it.' : 'Add Purrventory to your Home Screen, open it there, then paste the invite.'}</T>
+          <T size={14}>The Home Screen app keeps a list of its own, so join there and not here.{invite ? ' If it asks for the invite, paste it.' : ''}</T>
           {invite ? (
             <Button
+              small
+              variant="ghost"
               label="Copy the invite"
               sfx="none"
               onPress={async () => {
