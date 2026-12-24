@@ -28,7 +28,7 @@ export function AppStack() {
       <Stack.Screen name="share" options={{ title: 'Share the list' }} />
       <Stack.Screen name="join" options={{ title: '' }} />
       <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-      <Stack.Screen name="who" options={{ headerShown: false }} />
+      <Stack.Screen name="who" options={{ title: '', headerShown: false }} />
     </Stack>
   );
 }

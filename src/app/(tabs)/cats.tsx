@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
+import { randomUUID } from 'expo-crypto';
+import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { removeMember, setSetting, upsertMember, type Member } from '@/db/repo';
+import { beCat, sameCat } from '@/db/phones';
+import { useDbQuery } from '@/db/bus';
+import { removeMember, upsertMember, type Member } from '@/db/repo';
 import { COATS } from '@/cats/catSvg';
 import { Appear, Button, Card, Field, Screen, SectionTitle, Squish, T } from '@/ui/components';
 import { Mascot } from '@/ui/SpriteCat';
@@ -13,9 +17,11 @@ import { notSaved, shortName, toast } from '@/ui/overlay';
 import { BackupCard } from '@/ui/BackupCard';
 import { InstallCard } from '@/ui/Install';
 import { SharingCard } from '@/ui/SharingCard';
+import { SameCatCard, useCatsElsewhere } from '@/ui/WhoIsThis';
 import { useSettings, type ThemePref } from '@/ui/settings';
 import { askReminderPermission, remindersSupported, sendTestReminder } from '@/ui/reminders';
 import { hourLabel } from '@/domain/reminders';
+import { useSync } from '@/sync/engine';
 import { useMe, useMembers } from '@/ui/useMe';
 import { C } from '@/ui/theme';
 
@@ -27,7 +33,22 @@ export default function Cats() {
   const { settings, update } = useSettings();
   const { data: me } = useMe();
   const { data: members } = useMembers();
+  const { data: elsewhere } = useCatsElsewhere();
+  const router = useRouter();
+  const { on: shares } = useSync();
   const [editing, setEditing] = useState<(Partial<Member> & { name: string; coat: string }) | null>(null);
+  const { data: both } = useDbQuery(sameCat, [], null as Member | null); // the other phone is my cat too, by accident as far as we know
+  const [spare, setSpare] = useState(randomUUID); // the id of my own cat, should this one turn out to be theirs
+
+  /** A new name for a cat that two phones are: whoever types it means this phone, not the other one. */
+  const saveCat = async (m: NonNullable<typeof editing>) => {
+    const name = m.name.trim();
+    if (!both || m.id !== both.id || name === both.name) return save(() => upsertMember(db, m), `${shortName(name)} is looking good!`);
+    const known = members.find((x) => x.id !== m.id && x.name.trim().toLowerCase() === name.toLowerCase());
+    const ok = await save(() => beCat(db, known ?? { id: spare, name, coat: m.coat }), `Hi ${shortName(name)}!`);
+    if (ok) setSpare(randomUUID());
+    return ok;
+  };
 
   const busy = useRef(false); // one write at a time: a double tap must not add a cat twice
   /** Says it worked only once it has. */
@@ -56,6 +77,7 @@ export default function Cats() {
 
   return (
     <Screen style={{ paddingTop: 4 }}>
+      <SameCatCard />
       {members.map((m, k) => (
         <Appear key={m.id} index={k}>
           {/* the cat, the name and "This is me" side by side: a button inside a button can't be reached by a screen reader */}
@@ -67,16 +89,16 @@ export default function Cats() {
               </T>
               <T size={13} color={C.inkSoft}>
                 {COATS[m.coat]?.label ?? m.coat}
-                {m.id === me?.id ? ' · this phone' : ''} · tap to edit
+                {m.id === me?.id ? (elsewhere.includes(m.id) ? ' · both phones' : ' · this phone') : elsewhere.includes(m.id) ? ' · other phone' : ''} · tap to edit
               </T>
             </Squish>
-            {m.id !== me?.id ? (
+            {m.id !== me?.id && !elsewhere.includes(m.id) ? (
               <Button
                 small
                 label="This is me"
                 variant="ghost"
                 sfx="none"
-                onPress={() => save(() => setSetting(db, 'me', m.id), `Hi ${shortName(m.name)}!`)}
+                onPress={() => save(() => beCat(db, m), `Hi ${shortName(m.name)}!`)}
               />
             ) : null}
           </Card>
@@ -87,6 +109,11 @@ export default function Cats() {
         <Appear>
           <Card style={{ gap: 6 }}>
             <Field label="Name" maxLength={40} value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} />
+            {editing.id && elsewhere.includes(editing.id) ? (
+              <T size={14} color={C.inkSoft} style={{ marginBottom: 6 }}>
+                {both?.id === editing.id ? `The other phone is ${shortName(both.name)} too. A new name gives this phone its own cat.` : 'Changes show on the other phone too.'}
+              </T>
+            ) : null}
             <CoatPicker value={editing.coat} onChange={(coat) => setEditing({ ...editing, coat })} />
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
               <Button
@@ -94,11 +121,14 @@ export default function Cats() {
                 disabled={!editing.name.trim()}
                 sfx="none"
                 onPress={async () => {
-                  if (await save(() => upsertMember(db, editing), `${shortName(editing.name.trim())} is looking good!`)) setEditing(null);
+                  if (await saveCat(editing)) setEditing(null);
                 }}
               />
               <Button label="Cancel" variant="ghost" onPress={() => setEditing(null)} />
             </View>
+            {shares && editing.id && editing.id === me?.id && !both ? (
+              <Button small label="Someone else uses this phone" variant="ghost" style={{ marginTop: 6 }} onPress={() => router.push('/who')} />
+            ) : null}
             {editing.id && editing.id !== me?.id ? (
               <Button
                 small

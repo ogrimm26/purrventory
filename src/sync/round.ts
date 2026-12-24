@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { mergeRow, type RowState } from '@/domain/merge';
 import { adopt, applyStates, readStates } from '@/db/states';
+import { claim, mustClaim } from '@/db/phones';
 import { SCHEMA_VERSION } from '@/db/schema';
 
 /**
@@ -95,6 +96,7 @@ export async function round(db: SQLiteDatabase, w: Wire): Promise<number> {
       });
     if (r.rows.length < PAGE) break;
   }
+  if (await mustClaim(db)) await w.write(db, () => claim(db), true);
   for (;;) {
     const due = await db.getAllAsync<{ tbl: string; id: string; n: number }>('SELECT tbl, id, n FROM outbox LIMIT ?', BATCH);
     if (!due.length) return changed;

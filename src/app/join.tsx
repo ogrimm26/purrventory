@@ -1,33 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
-import { randomUUID } from 'expo-crypto';
+import { Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { COATS } from '@/cats/catSvg';
 import { useDbQuery } from '@/db/bus';
 import { DEMO } from '@/db/demo';
-import { listActive, setSetting, upsertMember, type Member, type StockView } from '@/db/repo';
+import { mustChoose } from '@/db/phones';
+import { getMe, listActive, type StockView } from '@/db/repo';
 import { joinSharing, stopSharing, SyncError, useSync } from '@/sync/engine';
 import { dropInvite, inviteLink, useHeldInvite } from '@/sync/invite';
 import { decodePairing, type Pairing } from '@/sync/pair';
 import { BringBack } from '@/ui/BackupCard';
-import { CoatPicker } from '@/ui/CoatPicker';
 import { Appear, Button, Card, Field, Screen, T } from '@/ui/components';
 import { fx } from '@/ui/feedback';
 import { isStandalone } from '@/ui/Install';
-import { notSaved, toast } from '@/ui/overlay';
+import { notSaved, shortName, toast } from '@/ui/overlay';
 import { copyText } from '@/ui/passOn';
 import { Mascot } from '@/ui/SpriteCat';
 import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
-import { useMe, useMembers } from '@/ui/useMe';
+import { useMe } from '@/ui/useMe';
+import { WhoIsThis } from '@/ui/WhoIsThis';
 
-/** The second phone: an invite opened or pasted, then "which cat is you?". With ?copy=1, a saved copy instead. */
+/** The second phone: an invite opened or pasted, then whose phone it is, unless that is plain. With ?copy=1, a saved copy instead. */
 export default function Join() {
   useTheme();
   const { copy } = useLocalSearchParams<{ copy?: string }>();
   const { on } = useSync();
+  const { data: me, loading } = useMe();
   const [joined, setJoined] = useState(false);
+  const [joining, setJoining] = useState(false); // sharing is on a moment before we know what comes next: this page stays until then
   useEffect(() => dropInvite, []); // left without joining: the invite isn't kept
   if (copy)
     return (
@@ -38,8 +39,8 @@ export default function Join() {
         </Card>
       </Screen>
     );
-  if (joined) return <WhichCat />;
-  return on ? <AlreadyShares /> : <Accept onJoined={() => setJoined(true)} />;
+  if (joined || (on && !joining && !loading && !me)) return <WhichCat />; // also when this page was closed before they said
+  return on && !joining ? <AlreadyShares /> : <Accept onJoining={setJoining} onJoined={() => setJoined(true)} />;
 }
 
 function Heading({ title, text }: { title: string; text?: string }) {
@@ -80,9 +81,10 @@ function AlreadyShares() {
 
 const onIPhoneTab = () => Platform.OS === 'web' && !isStandalone() && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 
-function Accept({ onJoined }: { onJoined: () => void }) {
+function Accept({ onJoining, onJoined }: { onJoining: (yes: boolean) => void; onJoined: () => void }) {
   useTheme();
   const db = useSQLiteContext();
+  const router = useRouter();
   const held = useHeldInvite();
   const { data: food } = useDbQuery(listActive, [], [] as StockView[]);
   const [pasted, setPasted] = useState('');
@@ -97,16 +99,21 @@ function Accept({ onJoined }: { onJoined: () => void }) {
     working.current = true;
     setBusy(true);
     setProblem(null);
+    onJoining(true);
     try {
       await joinSharing(db, p);
       fx.hello();
-      onJoined();
+      if (await mustChoose(db)) return onJoined();
+      toast(`You’re in, ${shortName((await getMe(db))!.name)}!`);
+      if (router.canDismiss()) router.dismissAll();
+      router.replace('/');
     } catch (e) {
       if (e instanceof SyncError) {
         fx.error();
         setProblem(e.message);
       } else notSaved(e);
       setBusy(false);
+      onJoining(false);
     }
     working.current = false;
   };
@@ -170,58 +177,12 @@ function Accept({ onJoined }: { onJoined: () => void }) {
   );
 }
 
+/** Joined, but not with a cat of its own: the other phone's must not become this one's by a stray tap. */
 function WhichCat() {
-  useTheme();
-  const db = useSQLiteContext();
-  const router = useRouter();
-  const { data: members } = useMembers();
-  const { data: me } = useMe();
-  const [adding, setAdding] = useState<Member | null>(null);
-  const working = useRef(false);
-
-  const choose = async (m: Member, isNew: boolean) => {
-    if (working.current) return;
-    working.current = true;
-    try {
-      if (isNew) await upsertMember(db, m); // its id was made with the form: a second try can't add them twice
-      await setSetting(db, 'me', m.id);
-      fx.saved();
-      toast(`Hi ${m.name.trim()}!`);
-      if (router.canDismiss()) router.dismissAll();
-      router.replace('/');
-    } catch (e) {
-      notSaved(e);
-    }
-    working.current = false;
-  };
-
   return (
     <Screen>
-      <Heading title="Which cat is you?" text="You’re in. The shared list is on this phone now." />
-      {members.map((m) => (
-        <Card key={m.id} sfx="none" onPress={() => choose(m, false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Mascot coat={m.coat} mood="neutral" height={64} noPet />
-          <View style={{ flex: 1 }}>
-            <T weight="bold" size={18} numberOfLines={2}>
-              {m.name}
-            </T>
-            <T size={13} color={C.inkSoft}>
-              {COATS[m.coat]?.label ?? m.coat}
-              {m.id === me?.id ? ' · this phone until now' : ''}
-            </T>
-          </View>
-        </Card>
-      ))}
-      {adding ? (
-        <Card style={{ gap: 6 }}>
-          <Field label="Your name" maxLength={40} value={adding.name} onChangeText={(name) => setAdding({ ...adding, name })} />
-          <CoatPicker value={adding.coat} onChange={(coat) => setAdding({ ...adding, coat })} />
-          <Button label="That’s me" icon="paw" sfx="none" disabled={!adding.name.trim()} style={{ marginTop: 10 }} onPress={() => choose(adding, true)} />
-          <Button small label="Cancel" variant="ghost" onPress={() => setAdding(null)} />
-        </Card>
-      ) : (
-        <Button label="Someone new" icon="cats" variant="soft" onPress={() => setAdding({ id: randomUUID(), name: '', coat: 'grey' })} />
-      )}
+      <Heading title="Whose phone is this?" text="You’re in. The shared list is on this phone now." />
+      <WhoIsThis />
     </Screen>
   );
 }

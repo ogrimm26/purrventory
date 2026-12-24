@@ -13,6 +13,7 @@ export const TABLES = {
   ],
   shopping: ['name', 'category', 'status', 'why', 'stock_id', 'added_by', 'created_at', 'updated_at', 'deleted'],
   events: ['stock_id', 'member_id', 'action', 'detail', 'at'],
+  phones: ['member_id', 'updated_at', 'deleted'], // which cat each phone is; id: the phone's 'dev' (phones.ts)
 } as const;
 
 export type Table = keyof typeof TABLES;
@@ -63,7 +64,8 @@ export function triggerSql(): string {
 
 /** Clocks for everything written before there were clocks, and all of it waiting to be shared. */
 export function firstClocksSql(): string {
-  return TABLE_NAMES.map((t) => {
+  // the tables of that day: a later one doesn't exist yet when this runs
+  return (['members', 'locations', 'stock', 'shopping', 'events'] as const).map((t) => {
     const when = msOf(t === 'events' ? 'at' : 'updated_at');
     return `
     INSERT OR IGNORE INTO clock (tbl, id, field, ms, dev) SELECT '${t}', id, '*', ${when}, ${DEV} FROM ${t};
