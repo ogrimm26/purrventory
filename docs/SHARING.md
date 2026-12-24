@@ -13,7 +13,7 @@ A computer is easiest for steps 1 and 2.
 
 On the other phone, open the invite, press **Join** and type your name. The first phone's cat stays with the first phone. Whatever it already had joins the shared list, and places and cats with the same names become one.
 
-**iPhone:** add Purrventory to the Home Screen first and open it there. Then Cats › **I have an invite**, and paste. The Home Screen app keeps its own list, separate from Safari's.
+**iPhone:** the Home Screen app keeps a list of its own, and a tapped link always opens in Safari. So tap the invite, then **Share** › **Add to Home Screen** while that page is open, and join from the new icon: the invite is already in it. If it asks for the invite, paste it. Joined in Safari already? Cats › **Make the icon** takes the shared list along.
 
 ## Whose phone is it
 

@@ -7,6 +7,7 @@ import { COATS } from '@/cats/catSvg';
 import { useDbQuery } from '@/db/bus';
 import { beCat, catsElsewhere, sameCat } from '@/db/phones';
 import type { Member } from '@/db/repo';
+import { isApple, isStandalone } from '@/sync/invite';
 import { CoatPicker } from './CoatPicker';
 import { Button, Card, Field, T } from './components';
 import { fx } from './feedback';
@@ -113,7 +114,8 @@ export function SameCatCard() {
   const db = useSQLiteContext();
   const router = useRouter();
   const { data: cat } = useDbQuery(sameCat, [], null as Member | null);
-  if (!cat) return null;
+  // Safari on an iPhone with the icon as well is one phone with two lists, not two phones
+  if (!cat || (isApple() && !isStandalone())) return null;
   const name = shortName(cat.name);
   return (
     <Card style={{ gap: 10, backgroundColor: C.butter }}>

@@ -33,6 +33,7 @@ const STUBS: Record<string, string> = {
   react: 'export const useEffect = () => {}, useState = () => {}, useSyncExternalStore = () => {};',
   'react-native': `export const AppState = { addEventListener: () => ({ remove() {} }) }; export const Platform = { OS: 'web' };`,
   'expo-sqlite': 'export const useSQLiteContext = () => {};',
+  'expo-router': 'export const useRouter = () => {};',
 };
 registerHooks({
   resolve(spec, ctx, next) {

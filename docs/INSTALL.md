@@ -17,6 +17,8 @@ The app and Chrome share one list, so nothing is lost. Only one of them can be o
 2. Tap **Share**, then **Add to Home Screen**. (No Share button? Look behind the three dots.)
 3. Open it from the home screen and set it up **there**. The home-screen app keeps its own list, separate from Safari's.
 
+Sharing a list? Make the icon from the invite's page, or from Cats › **Make the icon** if you joined in Safari: it opens with the shared list in it.
+
 Already added food in Safari? Tap Cats › **Save a copy** first, then in the new app Cats › **Bring back a copy**.
 
 **What the website can't do:** remind you when it is closed. The phone apps below can.
