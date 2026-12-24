@@ -31,6 +31,7 @@ const app = names.filter(needed);
 const checked = Object.fromEntries(names.filter((n) => !hashed(n)).map((n) => [base + n, sha(readFileSync(join(dist, n)))]));
 for (const [what, test] of Object.entries({ page: /^index\.html$/, code: /\.js$/, 'database engine': /wa-sqlite/, 'SQLite worker': /worker-/ }))
   if (!app.some((n) => test.test(n))) throw new Error(`Expo's build changed shape: no ${what} among its files`);
+if (!names.includes('canvaskit.wasm')) throw new Error('canvaskit.wasm is missing, so the cats would stand still: run npm install (its postinstall puts it in public/)');
 if (app.filter((n) => n.includes('Fredoka')).length !== 3) throw new Error("Expo's build changed shape: the fonts aren't where they were");
 
 const worker = readFileSync(join(import.meta.dirname, 'sw.js'), 'utf8');

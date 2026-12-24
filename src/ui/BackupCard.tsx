@@ -3,6 +3,7 @@ import { Platform, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { bringBack, readCopy, saveCopy, thingsIn, type Copy } from '@/db/backup';
+import { DEMO } from '@/db/demo';
 import { useDbQuery } from '@/db/bus';
 import { getSetting, listActive, setSetting, type StockView } from '@/db/repo';
 import { diffDays, formatDate, today } from '@/domain/expiry';
@@ -162,6 +163,7 @@ export function BackupCard() {
         Keep a copy
       </T>
       <T>Everything in Purrventory, in one file. Handy for a new phone, or a bad day.</T>
+      {DEMO ? <T weight="medium">Saving a file works on the real site, not in this demo.</T> : null}
       <Button label="Save a copy" icon="archive" variant="soft" sfx="none" onPress={save} />
       <BringBack />
       <T size={13} color={C.inkSoft}>

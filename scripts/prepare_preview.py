@@ -16,7 +16,8 @@ SRC, OUT = "dist", "dist-preview"
 DESC = (
     "Purrventory is a cute household food inventory with hand-drawn kawaii cats. "
     "Add groceries and leftovers, see where each item lives in the kitchen, and get "
-    "nudged by cat moods before things expire. A pantry and fridge tracker app preview."
+    "nudged by cat moods before things expire. It keeps a shopping list, puts a whole shop away in one go and "
+    "suggests what to cook first. A pantry and fridge tracker app preview."
 )
 
 
