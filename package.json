@@ -43,7 +43,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/*.test.ts",
+    "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "art": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/export-svgs.ts && python3 scripts/render_pngs.py",
     "cats:review": "node scripts/review-cats.mjs",

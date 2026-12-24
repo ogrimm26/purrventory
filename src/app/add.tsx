@@ -227,7 +227,7 @@ export default function AddScreen() {
   };
   const persist = async (input: StockInput) => {
     if (editingId) {
-      await editStock(db, editingId, input, me?.id ?? null);
+      await editStock(db, editingId, input, input, me?.id ?? null);
       fx.saved();
       toast('Saved!');
       router.back();

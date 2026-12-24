@@ -1,9 +1,9 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppStack } from '@/ui/AppStack';
 import { StatusBar } from 'expo-status-bar';
-import { SQLiteProvider } from 'expo-sqlite';
+import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useFonts, Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold } from '@expo-google-fonts/fredoka';
 import { migrate } from '@/db/schema';
 import { C } from '@/ui/theme';
@@ -12,6 +12,7 @@ import { OverlayHost } from '@/ui/overlay';
 import { Button, Icon, T } from '@/ui/components';
 import { useDayRollover } from '@/db/bus';
 import { useReminderSync } from '@/ui/reminders';
+import { begin } from '@/sync/engine';
 
 /** Stands still on purpose: on the web an Animated loop re-renders every frame, which kept the app from ever taking over. */
 function Loading() {
@@ -32,6 +33,8 @@ function Loading() {
 
 function Shell() {
   const scheme = useTheme();
+  const db = useSQLiteContext();
+  useEffect(() => begin(db), [db]); // keeps the list in step with the other phone, if they share one
   useReminderSync();
   useDayRollover();
   return (

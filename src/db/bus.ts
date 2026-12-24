@@ -38,6 +38,12 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
+/** For things that aren't a screen (sharing). Returns how to stop listening. */
+export const onDbChange = (l: () => void): (() => void) => {
+  subscribe(l);
+  return () => listeners.delete(l);
+};
+
 export function useDbVersion() {
   return useSyncExternalStore(subscribe, () => version, () => version);
 }
