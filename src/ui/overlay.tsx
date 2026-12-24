@@ -61,8 +61,11 @@ export const notSaved = (e: unknown) => {
 };
 
 /** What opening a pack starts, if anything. */
-export const openedText = (item: StockView) =>
-  item.open_life_days == null ? 'Marked as opened.' : item.open_life_days === 0 ? 'Opened! Eat it today.' : `Opened! Eat within ${item.open_life_days} day${item.open_life_days === 1 ? '' : 's'}.`;
+export const openedText = (item: StockView) => {
+  if (item.open_life_days == null) return 'Marked as opened.';
+  const n = Math.min(item.open_life_days, item.days_left ?? Infinity); // the pack's own date may come sooner
+  return n < 0 ? 'Marked as opened.' : n === 0 ? 'Opened! Eat it today.' : `Opened! Eat within ${n} day${n === 1 ? '' : 's'}.`;
+};
 
 const UNDO_MS = 4500;
 /** What can still be undone. Something else gone meanwhile joins in: one message, one Undo for all. */

@@ -336,11 +336,18 @@ export async function act(db: SQLiteDatabase, id: string, a: Action, memberId: s
   bump();
 }
 
+/** One transaction at a time: a second BEGIN fails, and its ROLLBACK undoes the first. */
+let queue: Promise<unknown> = Promise.resolve();
+
 /** The same for several things at once: all of them or none, and the screens read it all again only once. */
 export async function actAll(db: SQLiteDatabase, ids: string[], a: Action, memberId: string | null) {
-  await db.withTransactionAsync(async () => {
-    for (const id of ids) await record(db, id, a, memberId);
-  });
+  const mine = queue.then(() =>
+    db.withTransactionAsync(async () => {
+      for (const id of ids) await record(db, id, a, memberId);
+    }),
+  );
+  queue = mine.catch(() => {});
+  await mine;
   bump();
 }
 

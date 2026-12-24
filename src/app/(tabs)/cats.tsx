@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { removeMember, setSetting, upsertMember, type Member } from '@/db/repo';
@@ -26,6 +26,11 @@ export default function Cats() {
   const [editing, setEditing] = useState<(Partial<Member> & { name: string; coat: string }) | null>(null);
 
   const [sure, setSure] = useState(false); // removing a cat takes a second tap
+  useEffect(() => {
+    if (!sure) return;
+    const t = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(t);
+  }, [sure]);
 
   return (
     <Screen style={{ paddingTop: 4 }}>

@@ -115,7 +115,7 @@ export default function Places() {
           onPress={async () => {
             await addLocation(db, name, storage, parent);
             fx.added();
-            toast(`New hiding spot: ${name.trim()}!`, { icon: 'pin' });
+            toast(`New place: ${name.trim()}!`, { icon: 'pin' });
             setName('');
           }}
         />

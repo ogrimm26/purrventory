@@ -36,7 +36,10 @@
       (function () {
         var t = null;
         try { t = localStorage.getItem('purr-theme'); } catch (e) {}
-        if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.className = 'night';
+        if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.className = 'night';
+          document.querySelector('meta[name=theme-color]').content = '#1d1820';
+        }
       })();
     </script>
   </head>

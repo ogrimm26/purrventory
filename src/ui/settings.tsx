@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useColorScheme } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { getSetting, setSetting } from '@/db/repo';
-import { applyScheme, rememberTheme, type Scheme } from './theme';
+import { applyScheme, FIRST_THEME, rememberTheme, type Scheme } from './theme';
 import { setFeedbackPrefs } from './feedback';
 
 export type ThemePref = 'system' | 'light' | 'dark';
@@ -43,7 +43,7 @@ const parse = (raw: Record<string, string | null>): Settings => ({
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const db = useSQLiteContext();
   const system = useColorScheme();
-  const [settings, setSettings] = useState<Settings>(DEFAULTS);
+  const [settings, setSettings] = useState<Settings>({ ...DEFAULTS, theme: FIRST_THEME });
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {

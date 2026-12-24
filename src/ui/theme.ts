@@ -137,8 +137,8 @@ export function rememberTheme(pref: string) {
     // storage refused: the first moment is in the phone's own colours
   }
 }
+let pref: string | null = null;
 if (typeof document !== 'undefined') {
-  let pref: string | null = null;
   try {
     pref = globalThis.localStorage?.getItem(FIRST) ?? null;
   } catch {
@@ -147,3 +147,5 @@ if (typeof document !== 'undefined') {
   const night = pref === 'dark' || (pref !== 'light' && !!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
   applyScheme(night ? 'dark' : 'light');
 }
+/** The remembered choice: Settings starts from it until the database has answered. */
+export const FIRST_THEME = pref === 'dark' || pref === 'light' ? pref : 'system';

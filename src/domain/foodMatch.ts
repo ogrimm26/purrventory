@@ -19,7 +19,7 @@ export const FOOD_KEYWORDS: Record<string, string[]> = {
   flatbread: ['roti', 'chapati', 'chapatti', 'phulka', 'paratha', 'parantha', 'naan', 'kulcha', 'tortilla', 'wrap', 'dosa', 'uttapam', 'appam', 'thepla'],
   croissant: ['croissant'],
   bagel: ['bagel'],
-  cookie: ['cookie', 'biscuit', 'rusk', 'khari', 'nankhatai'],
+  cookie: ['cookie', 'cracker', 'biscuit', 'rusk', 'khari', 'nankhatai'],
   shortcake: ['cake', 'pastry'],
   cupcake: ['cupcake', 'muffin'],
   doughnut: ['doughnut', 'donut'],
@@ -86,8 +86,8 @@ export const FOOD_KEYWORDS: Record<string, string[]> = {
   burrito: ['burrito', 'frankie', 'kathi roll', 'roll'],
   // snacks & sweets
   popcorn: ['popcorn'],
-  'chocolate-bar': ['chocolate', 'cocoa'],
-  candy: ['candy', 'toffee', 'sweets', 'mithai', 'ladoo', 'laddu', 'barfi', 'peda', 'jalebi', 'gulab jamun', 'rasgulla'],
+  'chocolate-bar': ['chocolate', 'cocoa', 'chocolate chip', 'choco chip'],
+  candy: ['candy', 'mints', 'toffee', 'sweets', 'mithai', 'ladoo', 'laddu', 'barfi', 'peda', 'jalebi', 'gulab jamun', 'rasgulla'],
   peanuts: ['peanut', 'peanuts', 'moongphali', 'groundnut', 'peanut butter', 'chikki'],
   chestnut: ['nuts', 'almonds', 'badam', 'cashew', 'kaju', 'walnut', 'akhrot', 'pistachio', 'pista', 'dry fruits', 'makhana', 'trail mix'],
   pretzel: ['pretzel', 'chakli', 'murukku'],
@@ -96,12 +96,13 @@ export const FOOD_KEYWORDS: Record<string, string[]> = {
   salt: ['salt', 'namak', 'pepper', 'kali mirch'],
   'honey-pot': ['honey', 'shahad', 'jam', 'marmalade', 'syrup'],
   pickle: ['gherkin'],
-  jar: ['mayonnaise', 'mayo', 'vinegar', 'paste', 'spread', 'dip', 'hummus', 'nutella'],
+  jar: ['mustard', 'mayonnaise', 'mayo', 'vinegar', 'paste', 'spread', 'dip', 'hummus', 'nutella'],
   'canned-food': ['tin', 'can', 'canned', 'tinned', 'beans can'],
   paneer: ['paneer', 'cottage cheese', 'tofu'],
   dal: ['dal', 'daal', 'lentil', 'toor', 'arhar', 'moong', 'masoor', 'urad'],
-  'jar-with-yellow-content': ['ghee', 'mustard'],
+  'jar-with-yellow-content': ['ghee'],
   'sugar-cubes': ['sugar', 'cheeni', 'chini'],
+  'spice-bowl': ['dal chini', 'dalchini'],
   jaggery: ['jaggery', 'gur', 'gud'],
   'chips-packet': ['chips', 'namkeen', 'bhujia', 'mixture', 'sev', 'kurkure', 'papad', 'papadum', 'wafers'],
   coriander: ['coriander', 'dhaniya', 'dhania', 'cilantro', 'mint', 'pudina', 'curry leaves', 'kadi patta', 'kari patta', 'herbs'],
@@ -133,7 +134,8 @@ const INDEX: { kw: string; icon: string; re: RegExp }[] = Object.entries(FOOD_KE
  * last (the head noun: "potato chips" is chips, "garlic bread" is bread,
  * "coconut oil" is oil), the longest on a tie ("dhaniya powder" over "dhaniya").
  */
-function headMatch(n: string): (typeof INDEX)[number] | undefined {
+function headMatch(name: string): (typeof INDEX)[number] | undefined {
+  const n = name.replace(/ in (?:\w+ )?(?:water|oil|brine) /, ' '); // tuna in water is tuna
   let best: (typeof INDEX)[number] | undefined;
   let bestEnd = -1;
   for (const e of INDEX) {
@@ -165,7 +167,7 @@ const ICON_CATEGORY: Record<string, string> = {
   'cooked-rice': 'grains', 'sheaf-of-rice': 'grains', beans: 'grains', spaghetti: 'grains', 'steaming-bowl': 'grains',
   cooking: 'prep', 'bowl-with-spoon': 'prep', 'curry-bowl': 'prep', 'shallow-pan-of-food': 'prep', 'curry-rice': 'prep', pizza: 'prep', sandwich: 'prep', dumpling: 'prep', 'green-salad': 'prep', falafel: 'prep', burrito: 'prep',
   cookie: 'snacks', popcorn: 'snacks', 'chocolate-bar': 'snacks', candy: 'snacks', peanuts: 'snacks', chestnut: 'snacks', pretzel: 'snacks',
-  paneer: 'dairy', dal: 'grains', 'jar-with-yellow-content': 'dairy', 'sugar-cubes': 'spices', jaggery: 'spices', 'chips-packet': 'snacks', 'jar-with-orange-content': 'sauces', 'jar-with-green-content': 'sauces', 'jar-with-red-content': 'sauces', 'oil-bottle': 'other', 'glass-bottle': 'drinks', 'french-fries': 'frozen',
+  paneer: 'dairy', dal: 'grains', 'jar-with-yellow-content': 'dairy', 'sugar-cubes': 'spices', jaggery: 'spices', 'spice-bowl': 'spices', 'chips-packet': 'snacks', 'jar-with-orange-content': 'sauces', 'jar-with-green-content': 'sauces', 'jar-with-red-content': 'sauces', 'oil-bottle': 'other', 'glass-bottle': 'drinks', 'french-fries': 'frozen',
   salt: 'spices', 'honey-pot': 'sauces', pickle: 'sauces', jar: 'sauces', 'canned-food': 'other',
   'hot-beverage': 'drinks', 'beverage-box': 'drinks', 'cup-with-straw': 'drinks', 'bubble-tea': 'drinks', 'beer-mug': 'drinks', 'wine-glass': 'drinks',
   ice: 'frozen', 'ice-cream': 'frozen', 'baby-bottle': 'other',

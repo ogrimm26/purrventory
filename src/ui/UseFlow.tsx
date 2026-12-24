@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { act, type Location, type StockView } from '@/db/repo';
 import { amountLabel, levelFromPct, STORAGE_INFO, type Storage } from '@/domain/categories';
@@ -37,18 +38,22 @@ export function UseFlow({ item, locs, who, quiet, moving }: {
 }) {
   useTheme();
   const db = useSQLiteContext();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<1 | 2>(moving ? 2 : 1);
   const [pct, setPct] = useState<number | null>(null);
   const counted = item.count != null;
-  const [count, setCount] = useState(1);
+  const [count, setCount] = useState(item.count ?? 1);
   const busy = useRef(false);
   const tracked = item.level !== 'na' && !counted;
   useEffect(() => {
     if (!moving) return;
-    const t = setTimeout(() => setOpen(true), D.screen + 60);
+    const t = setTimeout(() => {
+      setOpen(true);
+      router.setParams({ use: undefined }); // once: not again after Undo, a reload or Back
+    }, D.screen + 60);
     return () => clearTimeout(t);
-  }, [moving]);
+  }, [moving, router]);
 
   const current = locs.find((l) => l.id === item.location_id);
   /** Saves the use; with no new spot it goes back where it was (the usual case). */
@@ -67,7 +72,7 @@ export function UseFlow({ item, locs, who, quiet, moving }: {
       if (left != null && item.level !== 'na' && item.count) p = Math.min(100, Math.max(5, Math.round((((item.pct ?? 100) * left) / item.count) / 5) * 5));
       const level = p == null ? item.level : levelFromPct(p);
       // only moved (no amount picked): log a move, not a use
-      if (p == null && tracked && locationId) await act(db, item.id, { type: 'moved', locationId: to }, who);
+      if (p == null && left == null && locationId && (tracked || counted)) await act(db, item.id, { type: 'moved', locationId: to }, who);
       else await act(db, item.id, { type: 'used', level, pct: p ?? item.pct, count: left, locationId: to }, who);
       const where = locs.find((x) => x.id === to)?.path ?? 'its spot';
       fx.saved();
@@ -131,11 +136,18 @@ export function UseFlow({ item, locs, who, quiet, moving }: {
                 Where is it now?
               </T>
               {tracked ? (
+                <T size={13} color={C.inkSoft}>
+                  How much is left? (optional)
+                </T>
+              ) : null}
+              {tracked ? (
                 <ChipRow>
                   {LEFT.map(([label, p]) => (
                     <Chip key={label} label={label} selected={pct === p} onPress={() => setPct(pct === p ? null : p)} />
                   ))}
                 </ChipRow>
+              ) : counted ? (
+                <Stepper label="Left now" value={count} min={1} max={99} onChange={(n) => setCount(n ?? 1)} />
               ) : null}
               {(Object.keys(STORAGE_INFO) as Storage[]).map((s) => {
                 const options = locs.filter((l) => l.storage === s && l.id !== item.location_id);
@@ -150,7 +162,7 @@ export function UseFlow({ item, locs, who, quiet, moving }: {
                     </View>
                     <ChipRow>
                       {options.map((l) => (
-                        <Chip key={l.id} label={l.parent_id ? l.path.split(' › ').slice(1).join(' › ') : l.name} onPress={() => commit(pct, l.id)} />
+                        <Chip key={l.id} label={l.parent_id ? l.path.split(' › ').slice(1).join(' › ') : l.name} onPress={() => commit(pct, l.id, counted && count !== item.count ? count : null)} />
                       ))}
                     </ChipRow>
                   </View>

@@ -165,13 +165,14 @@ export default function AddScreen() {
 
   // had it before: the same place, pack and kind as last time
   const again = editingId ? undefined : params.name;
+  const typed = useRef(false);
   useEffect(() => {
     if (!again) return;
     let alive = true;
     suggestNames(db, again)
       .then((old) => {
         const last = old.find((s) => s.name.toLowerCase() === again.toLowerCase());
-        if (alive && last) applySuggestion(last);
+        if (alive && last && !typed.current) applySuggestion(last);
       })
       .catch(() => {}); // the guess stands
     return () => {
@@ -305,6 +306,7 @@ export default function AddScreen() {
         placeholder={f.kind === 'prepped' ? 'e.g. Rajma, chopped onions' : 'e.g. Amul butter 500 g'}
         value={f.name}
         onChangeText={(name) => {
+          typed.current = true;
           // guess the category (and so the place: dairy → fridge) from the name, until the user picks one
           const guess = !catTouched && !editingId && f.kind === 'bought' ? matchCategory(name) : null;
           if (guess && guess !== f.category) {

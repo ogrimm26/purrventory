@@ -153,7 +153,9 @@ export default function Home() {
   const todayLine = named('today') && `Meow-ttention! ${named('today')} ${plural('today') ? 'expire' : 'expires'} today!`;
   const soonLine = named('soon') && `${named('soon')} ${plural('soon') ? 'need' : 'needs'} eating soon. I am watching.`;
   // once the gone-off notice has been read, the card goes on to the next most urgent thing
-  const line = expired
+  const line = loading
+    ? ' ' // not "The stash is empty" before anyone has looked
+    : expired
     ? noticeSeen
       ? todayLine || soonLine || EXPIRED_CALM
       : `Oh no, ${named('expired')} ${plural('expired') ? 'have' : 'has'} gone off!`
@@ -307,7 +309,7 @@ export default function Home() {
           <Stat
             key={spoilt ? 'spoilt' : 'soon'} // they count different things: no rolling from one to the other
             n={loading ? null : spoilt || soon}
-            label={spoilt ? `gone off\n+ ${soon} to eat soon` : twoLines ? 'eat soon\n ' : 'eat soon'}
+            label={spoilt ? `gone off\n+${soon} eat soon` : twoLines ? 'eat soon\n ' : 'eat soon'}
             color={spoilt ? freshStyle('expired').bg : dueToday ? freshStyle('today').bg : C.butter}
             edge={spoilt ? C.edgeRose : dueToday ? C.edgeToday : C.edgeButter}
             ink={spoilt ? freshStyle('expired').fg : dueToday ? freshStyle('today').fg : undefined}
