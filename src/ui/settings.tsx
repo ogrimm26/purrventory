@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useColorScheme } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { getSetting, setSetting } from '@/db/repo';
-import { applyScheme, type Scheme } from './theme';
+import { applyScheme, rememberTheme, type Scheme } from './theme';
 import { setFeedbackPrefs } from './feedback';
 
 export type ThemePref = 'system' | 'light' | 'dark';
@@ -44,11 +44,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const db = useSQLiteContext();
   const system = useColorScheme();
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let alive = true;
     Promise.all((['theme', 'sound', 'haptics', 'soonDays', 'remind', 'remindHour', 'companions'] as const).map(async (k) => [k, await getSetting(db, k)] as const)).then(
-      (pairs) => alive && setSettings(parse(Object.fromEntries(pairs))),
+      (pairs) => alive && (setSettings(parse(Object.fromEntries(pairs))), setLoaded(true)),
     );
     return () => {
       alive = false;
@@ -68,6 +69,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   // Copy the palette into the live colour object before children render.
   applyScheme(scheme);
   setFeedbackPrefs({ sound: settings.sound, haptics: settings.haptics });
+  useEffect(() => {
+    if (loaded) rememberTheme(settings.theme);
+  }, [loaded, settings.theme]);
 
   const value = useMemo(() => ({ settings, scheme, update }), [settings, scheme, update]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

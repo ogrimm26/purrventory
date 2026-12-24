@@ -124,3 +124,26 @@ export function applyScheme(s: Scheme) {
   scheme = s;
   Object.assign(C, PALETTES[s]);
 }
+
+/**
+ * On the web, a copy of the Day/Night choice that can be read before the database opens, so the first screen comes up
+ * in the right colours (public/index.html reads it too).
+ */
+const FIRST = 'purr-theme';
+export function rememberTheme(pref: string) {
+  try {
+    globalThis.localStorage?.setItem(FIRST, pref);
+  } catch {
+    // storage refused: the first moment is in the phone's own colours
+  }
+}
+if (typeof document !== 'undefined') {
+  let pref: string | null = null;
+  try {
+    pref = globalThis.localStorage?.getItem(FIRST) ?? null;
+  } catch {
+    // as above
+  }
+  const night = pref === 'dark' || (pref !== 'light' && !!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  applyScheme(night ? 'dark' : 'light');
+}

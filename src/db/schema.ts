@@ -9,7 +9,6 @@ import { randomUUID } from 'expo-crypto';
  */
 const MIGRATIONS: string[] = [
   /* v1 */ `
-  PRAGMA journal_mode = WAL;
   CREATE TABLE members (
     id TEXT PRIMARY KEY NOT NULL,
     name TEXT NOT NULL,
@@ -64,7 +63,6 @@ const MIGRATIONS: string[] = [
   `,
   /* v2: level 'na' (not tracked) + pack size. SQLite can't change a CHECK, so
      rebuild the table (the documented 12-step way; foreign keys off meanwhile). */ `
-  PRAGMA foreign_keys = OFF;
   CREATE TABLE stock_new (
     id TEXT PRIMARY KEY NOT NULL,
     name TEXT NOT NULL,
@@ -97,7 +95,6 @@ const MIGRATIONS: string[] = [
   ALTER TABLE stock_new RENAME TO stock;
   CREATE INDEX stock_status ON stock(status, deleted);
   CREATE INDEX stock_name ON stock(name COLLATE NOCASE);
-  PRAGMA foreign_keys = ON;
   `,
   /* v3: amount left as a rough percentage (5–100); level stays as its coarse band. */
   `
@@ -116,15 +113,17 @@ const DEFAULT_LOCATIONS: Seed[] = [
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {
-  await db.execAsync('PRAGMA foreign_keys = ON;');
+  await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;'); // neither works inside a transaction
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  let version = row?.user_version ?? 0;
-  while (version < MIGRATIONS.length) {
-    await db.execAsync(MIGRATIONS[version]);
-    version += 1;
-    await db.execAsync(`PRAGMA user_version = ${version}`);
-    if (version === 1) await seedLocations(db);
+  for (let version = row?.user_version ?? 0; version < MIGRATIONS.length; version++) {
+    // all of a step or none of it: a page closed half way starts it again next time
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(MIGRATIONS[version]);
+      if (version === 0) await seedLocations(db);
+      await db.execAsync(`PRAGMA user_version = ${version + 1}`);
+    });
   }
+  await db.execAsync('PRAGMA foreign_keys = ON;');
   await addMissingLocations(db);
 }
 

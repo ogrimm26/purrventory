@@ -9,8 +9,8 @@
 export const FOOD_KEYWORDS: Record<string, string[]> = {
   // dairy
   'glass-of-milk': ['milk', 'doodh', 'dudh', 'buttermilk', 'chaas', 'chhaas', 'lassi', 'cream', 'malai'],
-  'cheese-wedge': ['paneer', 'cheese', 'cheddar', 'mozzarella', 'khoya', 'mawa', 'tofu'],
-  butter: ['butter', 'makhan', 'makkhan', 'ghee', 'margarine'],
+  'cheese-wedge': ['cheese', 'cheddar', 'mozzarella', 'khoya', 'mawa'],
+  butter: ['butter', 'makhan', 'makkhan', 'margarine'],
   egg: ['egg', 'anda', 'ande'],
   cooking: ['omelette', 'omelet', 'fried egg', 'bhurji'],
   // bakery & breads
@@ -29,7 +29,7 @@ export const FOOD_KEYWORDS: Record<string, string[]> = {
   // grains & staples
   'cooked-rice': ['rice', 'chawal', 'basmati', 'sona masoori', 'poha', 'idli rice'],
   'sheaf-of-rice': ['atta', 'flour', 'maida', 'besan', 'wheat', 'gehun', 'sooji', 'suji', 'rava', 'semolina', 'oats', 'ragi', 'bajra', 'jowar', 'millet', 'dalia', 'cornflour'],
-  beans: ['dal', 'daal', 'lentil', 'toor', 'arhar', 'moong', 'masoor', 'urad', 'chana', 'chole', 'chickpea', 'rajma', 'kidney bean', 'beans', 'lobia', 'soya chunks'],
+  beans: ['chana', 'chole', 'chickpea', 'rajma', 'kidney bean', 'beans', 'lobia', 'soya chunks'],
   'bowl-with-spoon': ['curd', 'dahi', 'yogurt', 'yoghurt', 'raita', 'shrikhand', 'batter', 'dosa batter', 'idli batter', 'soup', 'khichdi', 'porridge', 'cereal', 'muesli', 'upma', 'halwa', 'kheer', 'custard'],
   // vegetables
   tomato: ['tomato', 'tamatar'],
@@ -41,11 +41,11 @@ export const FOOD_KEYWORDS: Record<string, string[]> = {
   'hot-pepper': ['chilli', 'chili', 'chillies', 'mirch', 'mirchi', 'green chilli', 'red chilli', 'chilli powder', 'jalapeno'],
   'bell-pepper': ['capsicum', 'bell pepper', 'shimla mirch'],
   cucumber: ['cucumber', 'kheera', 'kakdi', 'zucchini', 'lauki', 'gourd', 'tinda', 'karela', 'turai'],
-  'leafy-green': ['spinach', 'palak', 'methi', 'fenugreek', 'greens', 'lettuce', 'cabbage', 'patta gobi', 'coriander', 'dhaniya', 'dhania', 'cilantro', 'mint', 'pudina', 'curry leaves', 'kadi patta', 'kari patta', 'sarson', 'saag', 'basil', 'tulsi', 'herbs'],
+  'leafy-green': ['spinach', 'palak', 'methi', 'fenugreek', 'greens', 'lettuce', 'cabbage', 'patta gobi', 'sarson', 'saag', 'basil', 'tulsi'],
   broccoli: ['broccoli', 'cauliflower', 'gobi', 'phool gobi'],
   'pea-pod': ['peas', 'matar', 'mutter', 'green peas', 'beans green', 'french beans', 'bhindi', 'okra', 'ladyfinger', 'lady finger'],
   'ear-of-corn': ['corn', 'makka', 'makki', 'bhutta', 'sweetcorn', 'sweet corn'],
-  mushroom: ['mushroom'],
+  'brown-mushroom': ['mushroom'],
   eggplant: ['brinjal', 'baingan', 'eggplant', 'aubergine'],
   // fruit
   lemon: ['lemon', 'lime', 'nimbu', 'nimboo'],
@@ -73,7 +73,7 @@ export const FOOD_KEYWORDS: Record<string, string[]> = {
   shrimp: ['prawn', 'prawns', 'shrimp', 'jhinga'],
   bacon: ['bacon', 'ham', 'salami'],
   // cooked / prep
-  'pot-of-food': ['leftovers', 'leftover', 'sabzi', 'sabji', 'bhaji', 'curry', 'gravy', 'stew', 'sambar', 'rasam', 'kadhi', 'korma', 'chicken curry', 'paneer butter masala', 'chana masala'],
+  'curry-bowl': ['leftovers', 'leftover', 'sabzi', 'sabji', 'bhaji', 'curry', 'gravy', 'stew', 'sambar', 'rasam', 'kadhi', 'korma', 'chicken curry', 'paneer butter masala', 'chana masala'],
   'shallow-pan-of-food': ['biryani', 'pulao', 'pulav', 'fried rice', 'paella'],
   'curry-rice': ['rajma chawal', 'dal chawal', 'curry rice', 'thali'],
   spaghetti: ['pasta', 'spaghetti', 'macaroni', 'penne'],
@@ -90,14 +90,27 @@ export const FOOD_KEYWORDS: Record<string, string[]> = {
   candy: ['candy', 'toffee', 'sweets', 'mithai', 'ladoo', 'laddu', 'barfi', 'peda', 'jalebi', 'gulab jamun', 'rasgulla'],
   peanuts: ['peanut', 'peanuts', 'moongphali', 'groundnut', 'peanut butter', 'chikki'],
   chestnut: ['nuts', 'almonds', 'badam', 'cashew', 'kaju', 'walnut', 'akhrot', 'pistachio', 'pista', 'dry fruits', 'makhana', 'trail mix'],
-  pretzel: ['pretzel', 'namkeen', 'chips', 'bhujia', 'mixture', 'chakli', 'murukku', 'sev'],
+  pretzel: ['pretzel', 'chakli', 'murukku'],
   'ice-cream': ['ice cream', 'icecream', 'kulfi', 'gelato', 'sorbet'],
   // condiments & pantry
-  salt: ['salt', 'namak', 'pepper', 'kali mirch', 'sugar', 'cheeni', 'jaggery', 'gur'],
+  salt: ['salt', 'namak', 'pepper', 'kali mirch'],
   'honey-pot': ['honey', 'shahad', 'jam', 'marmalade', 'syrup'],
-  pickle: ['pickle', 'achaar', 'achar', 'chutney', 'gherkin'],
-  jar: ['sauce', 'ketchup', 'mayonnaise', 'mayo', 'mustard', 'vinegar', 'paste', 'spread', 'dip', 'hummus', 'nutella'],
+  pickle: ['gherkin'],
+  jar: ['mayonnaise', 'mayo', 'vinegar', 'paste', 'spread', 'dip', 'hummus', 'nutella'],
   'canned-food': ['tin', 'can', 'canned', 'tinned', 'beans can'],
+  paneer: ['paneer', 'cottage cheese', 'tofu'],
+  dal: ['dal', 'daal', 'lentil', 'toor', 'arhar', 'moong', 'masoor', 'urad'],
+  'jar-with-yellow-content': ['ghee', 'mustard'],
+  'sugar-cubes': ['sugar', 'cheeni', 'chini'],
+  jaggery: ['jaggery', 'gur', 'gud'],
+  'chips-packet': ['chips', 'namkeen', 'bhujia', 'mixture', 'sev', 'kurkure', 'papad', 'papadum', 'wafers'],
+  coriander: ['coriander', 'dhaniya', 'dhania', 'cilantro', 'mint', 'pudina', 'curry leaves', 'kadi patta', 'kari patta', 'herbs'],
+  'jar-with-orange-content': ['pickle', 'achaar', 'achar'],
+  'jar-with-green-content': ['chutney'],
+  'jar-with-red-content': ['sauce', 'ketchup', 'puree'],
+  'oil-bottle': ['oil', 'tel'],
+  'glass-bottle': ['water', 'mineral water'],
+  'french-fries': ['fries', 'french fries'],
   // drinks & frozen
   'hot-beverage': ['tea', 'chai', 'masala chai', 'coffee', 'cocoa powder', 'hot chocolate', 'bournvita', 'horlicks', 'boost'],
   'beverage-box': ['juice', 'frooti', 'maaza', 'tetra pack'],
@@ -136,7 +149,7 @@ function headMatch(n: string): (typeof INDEX)[number] | undefined {
 export function matchFoodIcon(name: string): string | null {
   const n = norm(name);
   if (n.trim() === '') return null;
-  return headMatch(n)?.icon ?? null;
+  return (headMatch(n) ?? searchTerms(name).map((w) => headMatch(norm(w))).find(Boolean))?.icon ?? null;
 }
 
 export const FOOD_ICON_NAMES = Object.keys(FOOD_KEYWORDS);
@@ -150,13 +163,14 @@ const ICON_CATEGORY: Record<string, string> = {
   egg: 'meat', 'poultry-leg': 'meat', 'cut-of-meat': 'meat', fish: 'meat', shrimp: 'meat', bacon: 'meat',
   bread: 'bakery', 'baguette-bread': 'bakery', flatbread: 'bakery', croissant: 'bakery', bagel: 'bakery', shortcake: 'bakery', cupcake: 'bakery', doughnut: 'bakery', pie: 'bakery', waffle: 'bakery', pancakes: 'bakery',
   'cooked-rice': 'grains', 'sheaf-of-rice': 'grains', beans: 'grains', spaghetti: 'grains', 'steaming-bowl': 'grains',
-  cooking: 'prep', 'bowl-with-spoon': 'prep', 'pot-of-food': 'prep', 'shallow-pan-of-food': 'prep', 'curry-rice': 'prep', pizza: 'prep', sandwich: 'prep', dumpling: 'prep', 'green-salad': 'prep', falafel: 'prep', burrito: 'prep',
+  cooking: 'prep', 'bowl-with-spoon': 'prep', 'curry-bowl': 'prep', 'shallow-pan-of-food': 'prep', 'curry-rice': 'prep', pizza: 'prep', sandwich: 'prep', dumpling: 'prep', 'green-salad': 'prep', falafel: 'prep', burrito: 'prep',
   cookie: 'snacks', popcorn: 'snacks', 'chocolate-bar': 'snacks', candy: 'snacks', peanuts: 'snacks', chestnut: 'snacks', pretzel: 'snacks',
+  paneer: 'dairy', dal: 'grains', 'jar-with-yellow-content': 'dairy', 'sugar-cubes': 'spices', jaggery: 'spices', 'chips-packet': 'snacks', 'jar-with-orange-content': 'sauces', 'jar-with-green-content': 'sauces', 'jar-with-red-content': 'sauces', 'oil-bottle': 'other', 'glass-bottle': 'drinks', 'french-fries': 'frozen',
   salt: 'spices', 'honey-pot': 'sauces', pickle: 'sauces', jar: 'sauces', 'canned-food': 'other',
   'hot-beverage': 'drinks', 'beverage-box': 'drinks', 'cup-with-straw': 'drinks', 'bubble-tea': 'drinks', 'beer-mug': 'drinks', 'wine-glass': 'drinks',
   ice: 'frozen', 'ice-cream': 'frozen', 'baby-bottle': 'other',
 };
-const PRODUCE_ICONS = ['tomato', 'onion', 'garlic', 'ginger-root', 'potato', 'carrot', 'hot-pepper', 'bell-pepper', 'cucumber', 'leafy-green', 'broccoli', 'pea-pod', 'ear-of-corn', 'mushroom', 'eggplant', 'lemon', 'banana', 'mango', 'red-apple', 'grapes', 'watermelon', 'melon', 'pineapple', 'strawberry', 'tangerine', 'pear', 'peach', 'cherries', 'kiwi-fruit', 'coconut', 'avocado', 'blueberries', 'pomegranate'];
+const PRODUCE_ICONS = ['tomato', 'onion', 'garlic', 'ginger-root', 'potato', 'carrot', 'hot-pepper', 'bell-pepper', 'cucumber', 'leafy-green', 'broccoli', 'pea-pod', 'ear-of-corn', 'brown-mushroom', 'coriander', 'eggplant', 'lemon', 'banana', 'mango', 'red-apple', 'grapes', 'watermelon', 'melon', 'pineapple', 'strawberry', 'tangerine', 'pear', 'peach', 'cherries', 'kiwi-fruit', 'coconut', 'avocado', 'blueberries', 'pomegranate'];
 for (const i of PRODUCE_ICONS) ICON_CATEGORY[i] = 'produce';
 
 /** Spices and masalas have no icon of their own, but they have a category (and a shelf). */

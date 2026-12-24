@@ -3,7 +3,7 @@ import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Platform, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { act, getStock, listEvents, listLocations, type EventView, type Location } from '@/db/repo';
+import { act, type Action, getStock, listEvents, listLocations, type EventView, type Location } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { amountFill, amountLabel, type Level } from '@/domain/categories';
 import { formatSize } from '@/domain/amounts';
@@ -11,7 +11,7 @@ import { addDays, describeAgo, describeDaysLeft, formatDate, moodFor, today } fr
 import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, shieldTaps, T } from '@/ui/components';
 import { UseFlow } from '@/ui/UseFlow';
 import { fx } from '@/ui/feedback';
-import { celebrate, goneToast, notGone, shortName, toast } from '@/ui/overlay';
+import { celebrate, goneToast, notGone, notSaved, openedText, shortName, toast } from '@/ui/overlay';
 import { WithTabBar } from '@/ui/QuickBar';
 import { clearAdded, knownStock, wasJustAdded } from '@/ui/stockCache';
 import { EASE, SPRING, useReducedMotion } from '@/ui/motion';
@@ -43,7 +43,7 @@ const ACTION_TEXT: Record<string, string> = {
 
 export default function ItemScreen() {
   useTheme();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, use } = useLocalSearchParams<{ id: string; use?: string }>();
   const db = useSQLiteContext();
   const router = useRouter();
   const { data: me } = useMe();
@@ -68,6 +68,7 @@ export default function ItemScreen() {
   const fill = amountFill(item.level, item.pct);
   const longName = item.name.length > 15;
   const pathOf = (locId: string | null) => locs.find((l) => l.id === locId)?.path;
+  const save = (a: Action, done: () => void) => act(db, id, a, who).then(done, notSaved);
   const buyAgain = () => {
     shieldTaps(350); // a double tap's second tap must not press something on the form
     router.push({ pathname: '/add', params: { name: item.name } });
@@ -76,7 +77,7 @@ export default function ItemScreen() {
   return (
     <WithTabBar>
       <Screen>
-        <Stack.Screen options={{ title: '' }} />
+        <Stack.Screen options={UNTITLED} />
         {/* the name, up in the empty space beside the peeking cat (the padding is the cat's) */}
         <View style={{ minHeight: 36, marginTop: -14, paddingRight: 112, justifyContent: 'center' }}>
           <T weight="bold" size={longName ? 22 : 28} numberOfLines={4} style={{ lineHeight: longName ? 26 : 34 }}>
@@ -114,7 +115,7 @@ export default function ItemScreen() {
             <Row
               icon="amount"
               k="Amount"
-              v={active ? [formatSize(item.size_qty, item.size_unit), item.level === 'na' ? '' : amountLabel(item.level, item.pct), item.count != null ? `${item.count} left` : ''].filter(Boolean).join(' · ') || 'Not tracked' : 'None left'}
+              v={active ? [formatSize(item.size_qty, item.size_unit), item.count != null ? `${item.count} left` : item.level === 'na' ? '' : amountLabel(item.level, item.pct)].filter(Boolean).join(' · ') || 'Not tracked' : 'None left'}
             />
             {active && fill != null ? <AmountBar fill={fill} /> : null}
           </View>
@@ -133,7 +134,7 @@ export default function ItemScreen() {
 
         {active ? (
           <>
-            <SectionTitle icon="paw">Quick paws</SectionTitle>
+            <SectionTitle icon="paw">Quick paws: what changed?</SectionTitle>
             {/* gone off: tossing it is the likely job, so it leads */}
             {item.freshness === 'expired' ? (
               <Button
@@ -142,15 +143,16 @@ export default function ItemScreen() {
                 color={C.rose}
                 textColor={C.ink}
                 sfx="none"
-                onPress={async () => {
+                onPress={() => {
                   shieldTaps();
-                  await act(db, id, { type: 'discarded' }, who);
-                  fx.discarded();
-                  goneToast(db, [id], who, `${shortName(item.name)} is out. Bye!`, 'sad');
+                  save({ type: 'discarded' }, () => {
+                    fx.discarded();
+                    goneToast(db, [id], who, `${shortName(item.name)} is out. Bye!`, 'sad');
+                  });
                 }}
               />
             ) : null}
-            <UseFlow item={item} locs={locs} who={who} quiet={item.freshness === 'expired'} />
+            <UseFlow item={item} locs={locs} who={who} quiet={item.freshness === 'expired'} moving={use === 'move'} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {item.kind === 'bought' && !item.opened_on ? (
                 <Button
@@ -159,10 +161,12 @@ export default function ItemScreen() {
                   label="Opened today"
                   variant="soft"
                   sfx="none"
-                  onPress={async () => {
-                    await act(db, id, { type: 'opened' }, who);
-                    fx.saved();
-                    toast('Opened. The countdown begins!', { icon: 'clock' });
+                  onPress={() => {
+                    shieldTaps(); // Move slides in under the finger
+                    save({ type: 'opened' }, () => {
+                      fx.saved();
+                      toast(openedText(item), { icon: 'clock' });
+                    });
                   }}
                 />
               ) : null}
@@ -176,15 +180,16 @@ export default function ItemScreen() {
                     <Chip
                       key={l.id}
                       label={l.parent_id ? l.path : l.name}
-                      icon={l.parent_id ? undefined : l.storage}
+                      icon={l.parent_id ? undefined : /store/i.test(l.name) ? 'storeroom' : l.storage}
                       selected={l.id === item.location_id}
                       color={C.lavender}
-                      onPress={async () => {
-                        await act(db, id, { type: 'moved', locationId: l.id }, who);
-                        fx.saved();
-                        toast(`Moved to ${l.path}.`, { icon: 'move' });
-                        setMoving(false);
-                      }}
+                      onPress={() =>
+                        save({ type: 'moved', locationId: l.id }, () => {
+                          fx.saved();
+                          toast(`Moved to ${l.path}.`, { icon: 'move' });
+                          setMoving(false);
+                        })
+                      }
                     />
                   ))}
                 </ChipRow>
@@ -192,52 +197,55 @@ export default function ItemScreen() {
             ) : null}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
               <Button
-                style={{ flex: 1 }}
+                style={{ flex: 1, paddingHorizontal: 10 }}
                 icon="sparkle"
-                label="All gone"
+                label="Finished it"
                 color={C.mint}
                 textColor={C.ink}
                 sfx="none"
-                onPress={async () => {
+                onPress={() => {
                   shieldTaps(); // a burst of taps logs it once
-                  await act(db, id, { type: 'finished' }, who);
-                  fx.finished();
-                  celebrate();
-                  goneToast(db, [id], who, 'All gone! Nicely done.');
+                  save({ type: 'finished' }, () => {
+                    fx.finished();
+                    celebrate();
+                    goneToast(db, [id], who, 'All gone! Nicely done.');
+                  });
                 }}
               />
               <Button
-                style={{ flex: 1 }}
+                style={{ flex: 1, paddingHorizontal: 10 }}
                 icon="trash"
                 label="Threw it out"
                 color={C.rose}
                 textColor={C.ink}
                 sfx="none"
-                onPress={async () => {
+                onPress={() => {
                   shieldTaps();
-                  await act(db, id, { type: 'discarded' }, who);
-                  fx.discarded();
-                  goneToast(db, [id], who, 'Oh no. Next time!', 'sad');
+                  save({ type: 'discarded' }, () => {
+                    fx.discarded();
+                    goneToast(db, [id], who, `${shortName(item.name)} is out. Next time!`, 'sad');
+                  });
                 }}
               />
             </View>
-            <Button small icon="cart" label="Bought another" variant="ghost" onPress={buyAgain} />
+            <Button small icon="cart" label="Add another" variant="ghost" onPress={buyAgain} />
           </>
         ) : (
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button
-              label="Oops, put it back"
+              label="We still have it"
               variant="ghost"
               style={{ flex: 1, paddingHorizontal: 10 }}
               sfx="none"
-              onPress={async () => {
-                notGone(id);
-                await act(db, id, { type: 'restored' }, who);
-                fx.saved();
-                toast('Back in the stash!');
-              }}
+              onPress={() =>
+                save({ type: 'restored' }, () => {
+                  notGone(id);
+                  fx.saved();
+                  toast('Back in the stash!');
+                })
+              }
             />
-            <Button label="Bought again" icon="cart" style={{ flex: 1, paddingHorizontal: 10 }} onPress={buyAgain} />
+            <Button label="Add it again" icon="cart" style={{ flex: 1, paddingHorizontal: 10 }} onPress={buyAgain} />
           </View>
         )}
 
@@ -264,6 +272,9 @@ export default function ItemScreen() {
     </WithTabBar>
   );
 }
+
+/** One object for good: a new one at every render redraws the header each time. */
+const UNTITLED = { title: '' };
 
 const HELLO = { id: 1, kind: 'perk' as const };
 
@@ -306,7 +317,7 @@ function Row({ k, v, bold, icon }: { k: string; v: string; bold?: boolean; icon:
         <Icon name={icon} size={24} />
         <T color={C.inkSoft}>{k}</T>
       </View>
-      <T weight={bold ? 'bold' : 'medium'} style={{ flexShrink: 1, textAlign: 'right' }}>
+      <T weight={bold ? 'bold' : 'medium'} style={{ flexShrink: 1, minWidth: 0, textAlign: 'right' }}>
         {v}
       </T>
     </View>

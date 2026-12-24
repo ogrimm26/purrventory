@@ -1,11 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { act, type Location, type StockView } from '@/db/repo';
 import { amountLabel, levelFromPct, STORAGE_INFO, type Storage } from '@/domain/categories';
 import { Button, Chip, ChipRow, Icon, shieldTaps, T } from './components';
 import { fx } from './feedback';
-import { toast } from './overlay';
+import { Stepper } from './controls';
+import { D } from './motion';
+import { notSaved, toast } from './overlay';
 import { Sheet, Swap } from './Sheet';
 import { useTheme } from './settings';
 import { C } from './theme';
@@ -24,18 +26,33 @@ const LEFT: [string, number][] = [
  * it?" asks for the new spot first. Every use still records where the item
  * lives. A double tap can't log it twice.
  */
-export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Location[]; who: string | null; /** a secondary button (when something else leads) */ quiet?: boolean }) {
+export function UseFlow({ item, locs, who, quiet, moving }: {
+  item: StockView;
+  locs: Location[];
+  who: string | null;
+  /** a secondary button (when something else leads) */
+  quiet?: boolean;
+  /** open at "Where is it now?" as soon as the page is in (chosen from the long-press sheet) */
+  moving?: boolean;
+}) {
   useTheme();
   const db = useSQLiteContext();
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2>(moving ? 2 : 1);
   const [pct, setPct] = useState<number | null>(null);
+  const counted = item.count != null;
+  const [count, setCount] = useState(1);
   const busy = useRef(false);
-  const tracked = item.level !== 'na';
+  const tracked = item.level !== 'na' && !counted;
+  useEffect(() => {
+    if (!moving) return;
+    const t = setTimeout(() => setOpen(true), D.screen + 60);
+    return () => clearTimeout(t);
+  }, [moving]);
 
   const current = locs.find((l) => l.id === item.location_id);
   /** Saves the use; with no new spot it goes back where it was (the usual case). */
-  const commit = async (p: number | null, locationId: string | null) => {
+  const commit = async (p: number | null, locationId: string | null, left: number | null = null) => {
     const to = locationId ?? item.location_id;
     if (!to) {
       setPct(p);
@@ -46,14 +63,18 @@ export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Loc
     shieldTaps(400); // the sheet closes: the second tap of a double tap must not land on the page behind
     setOpen(false); // while it saves, not after
     try {
+      // things that are counted: the bar follows the count
+      if (left != null && item.level !== 'na' && item.count) p = Math.min(100, Math.max(5, Math.round((((item.pct ?? 100) * left) / item.count) / 5) * 5));
       const level = p == null ? item.level : levelFromPct(p);
       // only moved (no amount picked): log a move, not a use
       if (p == null && tracked && locationId) await act(db, item.id, { type: 'moved', locationId: to }, who);
-      else await act(db, item.id, { type: 'used', level, pct: p ?? item.pct, locationId: to }, who);
+      else await act(db, item.id, { type: 'used', level, pct: p ?? item.pct, count: left, locationId: to }, who);
       const where = locs.find((x) => x.id === to)?.path ?? 'its spot';
       fx.saved();
       const moved = locationId && locationId !== item.location_id;
-      toast(`Noted${p != null ? `: ${amountLabel(level, p).toLowerCase()}` : ''}, ${moved ? 'now in' : 'back in'} ${where}.`, { mood: 'happy' });
+      toast(`Noted${left != null ? `: ${left} left` : p != null ? `: ${amountLabel(level, p).toLowerCase()}` : ''}, ${moved ? 'now in' : 'back in'} ${where}.`, { mood: 'happy' });
+    } catch (e) {
+      notSaved(e);
     } finally {
       busy.current = false;
     }
@@ -68,6 +89,7 @@ export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Loc
         sfx="open"
         onPress={() => {
           setPct(null);
+          setCount(Math.max(1, (item.count ?? 1) - 1));
           setStep(1);
           setOpen(true);
         }}
@@ -77,13 +99,19 @@ export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Loc
           {step === 1 ? (
             <>
               <T weight="bold" size={18}>
-                {tracked ? `How much is left? (${item.name})` : `Used some ${item.name}`}
+                {counted ? `How many are left? (${item.name})` : tracked ? `How much is left? (${item.name})` : `Used some ${item.name}`}
               </T>
               <T size={13} color={C.inkSoft}>
-                {tracked ? 'Tap one and you’re done' : 'Put it back and you’re done'}
+                {counted ? 'Set the number and save' : tracked ? 'Tap one and you’re done' : 'Put it back and you’re done'}
                 {current ? `: it goes back in ${current.path}.` : '.'}
+                {counted ? ' None left? Close this and tap Finished it.' : ''}
               </T>
-              {tracked ? (
+              {counted ? (
+                <>
+                  <Stepper label="Left now" value={count} min={1} max={99} onChange={(n) => setCount(n ?? 1)} />
+                  <Button label="Save" icon="done" sfx="none" onPress={() => commit(null, null, count)} />
+                </>
+              ) : tracked ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {LEFT.map(([label, p]) => (
                     <Button key={label} small label={label} sfx="none" color={C.mint} textColor={C.ink} onPress={() => commit(p, null)} style={{ flexGrow: 1 }} />

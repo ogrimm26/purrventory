@@ -1,8 +1,6 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { BoxCat, CatHead, Mascot } from './SpriteCat';
 import { useSwipeGuard } from './SwipeAway';
-import { LottieCat } from './LottieCat';
-import type { Scene } from './lottieScenes';
 import { formatSize } from '@/domain/amounts';
 import {
   Animated,
@@ -28,7 +26,7 @@ import type { StockView } from '@/db/repo';
 import { C, EDGE, F, R, freshStyle, sticker } from './theme';
 import { useTheme } from './settings';
 import { fx } from './feedback';
-import { iconSvg, type IconName } from './icons';
+import { iconSvg, MUTED, type IconName } from './icons';
 import { matchFoodIcon } from '@/domain/foodMatch';
 import { FOOD_ICON_BODIES, FOOD_ICON_SIZE } from './foodIcons.generated';
 import { D, EASE, SPRING, useReducedMotion } from './motion';
@@ -61,7 +59,7 @@ export const ItemIcon = memo(function ItemIcon({ name, category, size = 36, mute
   const xml = useMemo(() => {
     if (!match) return null;
     const body = FOOD_ICON_BODIES[match].replace(/#000000|#000(?![0-9a-f])/gi, C.catLine);
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FOOD_ICON_SIZE} ${FOOD_ICON_SIZE}"><g opacity="${muted ? 0.45 : 1}">${body}</g></svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FOOD_ICON_SIZE} ${FOOD_ICON_SIZE}"><g opacity="${muted ? MUTED : 1}">${body}</g></svg>`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match, muted, scheme]);
   if (!xml) return <Icon name={categoryById(category).id as IconName} size={size} muted={muted} />;
@@ -213,6 +211,8 @@ export function Squish({ children, onPress, onLongPress, disabled, dims = true, 
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={accessibilityState}
+      // react-native-web reads only the aria props
+      aria-checked={accessibilityRole === 'radio' ? accessibilityState?.selected : accessibilityRole === 'switch' || accessibilityRole === 'checkbox' ? accessibilityState?.checked === true : undefined}
       disabled={disabled}
       onPressIn={down}
       onPressOut={up}
@@ -291,7 +291,7 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
         {
           borderRadius: R.pill,
           paddingHorizontal: small ? 14 : 20,
-          paddingVertical: small ? 7 : 13,
+          paddingVertical: small ? 10 : 13,
           alignItems: 'center',
           justifyContent: 'center',
           flexDirection: 'row',
@@ -501,7 +501,7 @@ export const StockRowCard = memo(function StockRowCard({ item, index = 0, enter 
 }) {
   useTheme();
   const router = useRouter();
-  const level = item.level === 'na' || (item.level === 'full' && (item.pct ?? 100) >= 100) ? null : amountLabel(item.level, item.pct).toLowerCase();
+  const level = item.count != null ? `${item.count} left` : item.level === 'na' || (item.level === 'full' && (item.pct ?? 100) >= 100) ? null : amountLabel(item.level, item.pct).toLowerCase();
   const size = formatSize(item.size_qty, item.size_unit);
   const swiped = useSwipeGuard();
   return (
@@ -548,14 +548,12 @@ export function Empty({
   subtitle,
   coat = 'ginger',
   children,
-  scene,
   box,
 }: {
   title: string;
   subtitle?: string;
   coat?: string;
   children?: ReactNode;
-  scene?: Scene;
   /** the household's cat asleep in an empty box (drawn in the cats' own style) */
   box?: boolean;
 }) {
@@ -565,8 +563,6 @@ export function Empty({
         <View style={{ marginBottom: 10 }}>
           <BoxCat coat={coat} width={240} />
         </View>
-      ) : scene ? (
-        <LottieCat scene={scene} width={230} />
       ) : (
         <Mascot mood="sleepy" height={90} />
       )}

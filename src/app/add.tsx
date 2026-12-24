@@ -25,6 +25,7 @@ import { describeLife, LIFE_STOPS, nearestStop, PRESETS, type Preset } from '@/d
 import { Appear, Button, Card, CatFace, Chip, ChipRow, Field, ItemIcon, Screen, shieldTaps, Squish, T } from '@/ui/components';
 import { PawSlider, Segmented, Stepper, Toggle } from '@/ui/controls';
 import { fx } from '@/ui/feedback';
+import { keepData } from '@/ui/keepData';
 import { shortName, toast } from '@/ui/overlay';
 import { useTheme } from '@/ui/settings';
 import { keepStock, markAdded } from '@/ui/stockCache';
@@ -68,7 +69,14 @@ const blank = (name = ''): Form => ({
   note: '',
 });
 
+/** A form that opens with a name in it (Add another, Add from Search) guesses the category, and so the place, as typing does. */
+const started = (name: string): Form => {
+  const guess = matchCategory(name);
+  return guess ? { ...blank(name), category: guess, openLife: categoryById(guess).openLifeDays } : blank(name);
+};
+
 const NO_LIMIT = -1;
+const EDITING = { title: 'Edit item' };
 
 /** Day-first, as people here type dates (the form reads ISO too). */
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
@@ -83,9 +91,10 @@ export default function AddScreen() {
   const { data: me } = useMe();
   const { data: locs } = useDbQuery(listLocations, [], [] as Location[]);
   const { data: recent } = useDbQuery((d) => recentNames(d, 8), [], [] as NameSuggestion[]);
-  const [f, setF] = useState<Form>(blank(params.name ?? ''));
+  const [f, setF] = useState<Form>(() => started(params.name ?? ''));
   const [lifeTouched, setLifeTouched] = useState(false);
   const [catTouched, setCatTouched] = useState(false); // once the user picks a category, typing no longer guesses it
+  const [guessedDate, setGuessedDate] = useState(false); // a quick pick's date is a rough one, not the pack's
   const [allSpots, setAllSpots] = useState(false);
   const [nameFocused, setNameFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,10 +130,7 @@ export default function AddScreen() {
   }, [db, editingId]);
 
   const want = (f.kind === 'bought' && f.category === 'produce' && matchStorage(f.name)) || categoryById(f.category).storage; // aloo and pyaaz live in the basket
-  const locationId = f.locationId ?? (locs.find((l) => l.storage === want) ?? locs[0])?.id ?? null;
-
-  const { data: suggestions } = useDbQuery((d) => suggestNames(d, f.name), [f.name], [] as NameSuggestion[]);
-  const { data: dupes } = useDbQuery((d) => findSameName(d, f.name, editingId), [f.name, editingId], [] as StockView[]);
+  const locationId = (locs.some((l) => l.id === f.locationId) ? f.locationId : null) ?? (locs.find((l) => l.storage === want) ?? locs[0])?.id ?? null;
 
   const pickCategory = (id: string) => {
     const c = categoryById(id);
@@ -148,6 +154,7 @@ export default function AddScreen() {
     }));
     setLifeTouched(true);
     setCatTouched(true);
+    setGuessedDate(p.expiresIn != null);
   };
   const applySuggestion = (s: NameSuggestion) => {
     set({ name: s.name, category: s.category, kind: s.kind, locationId: s.location_id ?? null, openLife: s.open_life_days, sizeQty: s.size_qty, sizeUnit: s.size_unit });
@@ -155,6 +162,23 @@ export default function AddScreen() {
     setCatTouched(true);
     setNameFocused(false);
   };
+
+  // had it before: the same place, pack and kind as last time
+  const again = editingId ? undefined : params.name;
+  useEffect(() => {
+    if (!again) return;
+    let alive = true;
+    suggestNames(db, again)
+      .then((old) => {
+        const last = old.find((s) => s.name.toLowerCase() === again.toLowerCase());
+        if (alive && last) applySuggestion(last);
+      })
+      .catch(() => {}); // the guess stands
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, again]);
 
   const bought = parseUserDate(f.boughtOn);
   const expires = f.expiresOn.trim() ? parseUserDate(f.expiresOn) : null;
@@ -168,6 +192,7 @@ export default function AddScreen() {
     const fail = (m: string) => (fx.error(), setError(m));
     if (!f.name.trim()) return fail('Give it a name, even a silly one.');
     if (!bought) return fail(`${f.kind === 'prepped' ? 'Made' : 'Bought'} date should look like 15/12/2026.`);
+    if (bought > t) return fail(`${f.kind === 'prepped' ? 'Made' : 'Bought'} date is in the future. Check the day and year.`);
     if (f.expiresOn.trim() && !expires) return fail('That expiry date isn’t a real date. Try DD/MM/YYYY.');
     if (expires && diffDays(t, expires) > MAX_DAYS) return fail('That expiry date is more than 15 years away. Typo?');
     if (expires && diffDays(t, expires) < -2 * 366) return fail('That expiry date is years ago. Typo?');
@@ -195,7 +220,8 @@ export default function AddScreen() {
       await persist(input);
     } catch (e) {
       saving.current = false; // only a failed save may be retried; after success this screen is leaving
-      throw e;
+      console.warn('[add]', e);
+      fail('That didn’t save. Please try again.');
     }
   };
   const persist = async (input: StockInput) => {
@@ -206,16 +232,16 @@ export default function AddScreen() {
       router.back();
     } else {
       const id = await addStock(db, input, me?.id ?? null);
+      keepData();
       fx.added();
       markAdded(id);
       const saved = await getStock(db, id).catch(() => null);
       if (saved) keepStock(saved); // its page opens with it, not blank
-      toast(`${shortName(f.name.trim())} is in the stash!`, { food: { name: f.name, category: f.category } });
+      toast(`Added to the stash: ${shortName(f.name.trim())}`, { food: { name: f.name, category: f.category } });
       router.replace(`/item/${id}`);
     }
   };
 
-  const showSuggestions = nameFocused && suggestions.length > 0 && !(suggestions.length === 1 && suggestions[0].name === f.name);
   const showQuick = !editingId && !f.name.trim();
   const presets = PRESETS.filter((p) => p.kind === f.kind);
   const lifeStops = f.kind === 'prepped' ? LIFE_STOPS : ([NO_LIMIT, ...LIFE_STOPS] as const);
@@ -223,7 +249,7 @@ export default function AddScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: editingId ? 'Edit item' : 'Add to the stash' }} />
+      {editingId ? <Stack.Screen options={EDITING} /> : null}
       <Segmented<Kind>
         value={f.kind}
         onChange={(k) => (k === 'prepped' ? pickCategory('prep') : set({ kind: 'bought', category: f.category === 'prep' ? 'other' : f.category }))}
@@ -244,7 +270,7 @@ export default function AddScreen() {
                   onPress={() => applyPreset(p)}
                   sfx="select"
                   scaleTo={0.94}
-                  style={{ width: 74, alignItems: 'center', paddingVertical: 6, borderRadius: 14, backgroundColor: C.bg, borderWidth: 2, borderColor: C.line }}
+                  style={{ flexGrow: 1, flexBasis: 74, maxWidth: 92, alignItems: 'center', paddingVertical: 6, borderRadius: 14, backgroundColor: C.bg, borderWidth: 2, borderColor: C.line }}
                 >
                   <ItemIcon name={p.name} category={p.category} size={38} />
                   <T size={12} numberOfLines={1}>
@@ -256,7 +282,7 @@ export default function AddScreen() {
             {recent.length ? (
               <>
                 <T weight="bold" style={{ marginTop: 4 }}>
-                  Again?
+                  Add again
                 </T>
                 <ChipRow scroll>
                   {recent.map((r) => (
@@ -290,34 +316,8 @@ export default function AddScreen() {
       />
         </View>
       </View>
-      {showSuggestions ? (
-        <Card style={{ marginTop: -8, paddingVertical: 4 }}>
-          {suggestions.map((s) => (
-            <Squish key={s.name} onPress={() => applySuggestion(s)} sfx="select" scaleTo={0.98}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
-                <ItemIcon name={s.name} category={s.category} size={28} />
-                <T>{s.name}</T>
-              </View>
-            </Squish>
-          ))}
-        </Card>
-      ) : null}
-
-      {dupes.length > 0 ? (
-        <Appear>
-          <Card style={{ backgroundColor: C.butter, gap: 4, flexDirection: 'row', alignItems: 'center' }}>
-            <CatFace coat={me?.coat ?? 'ginger'} mood="smug" size={54} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <T weight="bold">Psst, you already have {dupes.length === 1 ? 'one' : dupes.length}:</T>
-              {dupes.map((d) => (
-                <T key={d.id} size={14} onPress={() => (keepStock(d), router.push(`/item/${d.id}`))}>
-                  {d.location_path ?? 'somewhere'} · {amountLabel(d.level, d.pct).toLowerCase()} · {describeDaysLeft(d.days_left)}
-                </T>
-              ))}
-            </View>
-          </Card>
-        </Appear>
-      ) : null}
+      {nameFocused ? <Suggestions name={f.name} onPick={applySuggestion} /> : null}
+      <Dupes name={f.name} editingId={editingId} coat={me?.coat ?? 'ginger'} />
 
       <Label>Category</Label>
       <ChipRow scroll>
@@ -358,7 +358,7 @@ export default function AddScreen() {
         <>
           <Label>Best before / use by (from the pack)</Label>
           <ChipRow>
-            <Chip label="N/A" color={C.lavender} selected={!f.expiresOn.trim()} onPress={() => set({ expiresOn: '' })} />
+            <Chip label="No date" color={C.lavender} selected={!f.expiresOn.trim()} onPress={() => (set({ expiresOn: '' }), setGuessedDate(false))} />
             {[
               ['+3 days', addDays(t, 3)],
               ['+1 week', addDays(t, 7)],
@@ -367,7 +367,7 @@ export default function AddScreen() {
               ['+6 months', addMonths(t, 6)],
               ['+1 year', addMonths(t, 12)],
             ].map(([label, d]) => (
-              <Chip key={label} label={label} selected={expires === d} onPress={() => set({ expiresOn: dmy(d) })} />
+              <Chip key={label} label={label} selected={expires === d} onPress={() => (set({ expiresOn: dmy(d) }), setGuessedDate(false))} />
             ))}
           </ChipRow>
           <Field
@@ -375,7 +375,7 @@ export default function AddScreen() {
             accessibilityLabel="Best before date"
             placeholder="DD/MM/YYYY, or tap above"
             value={f.expiresOn}
-            onChangeText={(expiresOn) => set({ expiresOn })}
+            onChangeText={(expiresOn) => (set({ expiresOn }), setGuessedDate(false))}
             hint={
               !f.expiresOn.trim()
                 ? 'Leave empty if there is no date.'
@@ -387,7 +387,7 @@ export default function AddScreen() {
                       ? 'That’s years ago. Typo?'
                     : diffDays(t, expires) < 0
                       ? `${formatDate(expires)} · already past. Typo, or adding something gone off?`
-                      : `${formatDate(expires)} · ${describeDaysLeft(diffDays(t, expires))}`
+                      : `${formatDate(expires)} · ${describeDaysLeft(diffDays(t, expires))}${guessedDate ? '. Our guess: check the pack.' : ''}`
             }
           />
           <Card>
@@ -457,5 +457,45 @@ function Label({ children }: { children: string }) {
         {children}
       </T>
     </View>
+  );
+}
+
+/** Names typed before that fit. On its own, so an answer from the database redraws this and not the whole form. */
+function Suggestions({ name, onPick }: { name: string; onPick: (s: NameSuggestion) => void }) {
+  const { data: suggestions } = useDbQuery((d) => suggestNames(d, name), [name], [] as NameSuggestion[]);
+  if (!suggestions.length || (suggestions.length === 1 && suggestions[0].name === name)) return null;
+  return (
+    <Card style={{ marginTop: -8, paddingVertical: 4 }}>
+      {suggestions.map((s) => (
+        <Squish key={s.name} onPress={() => onPick(s)} sfx="select" scaleTo={0.98}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
+            <ItemIcon name={s.name} category={s.category} size={28} />
+            <T>{s.name}</T>
+          </View>
+        </Squish>
+      ))}
+    </Card>
+  );
+}
+
+/** The "you already have this" note. */
+function Dupes({ name, editingId, coat }: { name: string; editingId?: string; coat: string }) {
+  const router = useRouter();
+  const { data: dupes } = useDbQuery((d) => findSameName(d, name, editingId), [name, editingId], [] as StockView[]);
+  if (!dupes.length) return null;
+  return (
+    <Appear>
+      <Card style={{ backgroundColor: C.butter, gap: 4, flexDirection: 'row', alignItems: 'center' }}>
+        <CatFace coat={coat} mood="smug" size={54} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <T weight="bold">Psst, you already have {dupes.length === 1 ? 'one' : dupes.length}:</T>
+          {dupes.map((d) => (
+            <T key={d.id} size={14} onPress={() => (keepStock(d), router.push(`/item/${d.id}`))}>
+              {d.location_path ?? 'somewhere'} · {amountLabel(d.level, d.pct).toLowerCase()} · {describeDaysLeft(d.days_left)}
+            </T>
+          ))}
+        </View>
+      </Card>
+    </Appear>
   );
 }

@@ -80,7 +80,7 @@ export default function Search() {
           <Card style={{ alignItems: 'center', gap: 8, backgroundColor: C.mint, borderColor: C.edgeMint }}>
             <Mascot mood="happy" height={64} />
             <T weight="bold" size={17} style={{ textAlign: 'center' }}>
-              No “{term}” in the house. Safe to buy!
+              Can’t find “{term}” at home. Check the spelling, then buy away!
             </T>
             <Button small icon="cart" label={`Add “${term}”`} onPress={() => buy(term)} />
           </Card>

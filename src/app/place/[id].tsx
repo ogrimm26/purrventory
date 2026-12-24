@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -24,6 +24,12 @@ export default function Place() {
   const items = loose ? all.filter((i) => i.location_id === id) : all;
   const loc = locs.find((l) => l.id === id);
   const [editing, setEditing] = useState(false);
+  const [sure, setSure] = useState(false); // removing takes a second tap: it has no Undo
+  useEffect(() => {
+    if (!sure) return;
+    const t = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(t);
+  }, [sure]);
   const [name, setName] = useState('');
 
   return (
@@ -81,16 +87,17 @@ export default function Place() {
             />
             <Button
               small
-              label="Remove spot"
+              label={sure ? 'Tap again to remove' : 'Remove this place'}
               icon="trash"
               color={C.rose}
               textColor={C.ink}
               sfx="none"
               onPress={async () => {
+                if (items.length === 0 && !sure) return (fx.select(), setSure(true));
                 const ok = await deleteLocation(db, id);
                 if (ok) {
                   fx.saved();
-                  toast('Spot removed.', { icon: 'trash' });
+                  toast('Place removed.', { icon: 'trash' });
                   router.back();
                 } else {
                   fx.error();

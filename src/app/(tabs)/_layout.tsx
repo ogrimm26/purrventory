@@ -82,7 +82,7 @@ export default function TabsLayout() {
           ),
         }}
       />
-      <Tabs.Screen name="places" options={{ title: 'Hiding spots', tabBarLabel: 'Places', tabBarIcon: icon('places') }} />
+      <Tabs.Screen name="places" options={{ title: 'Food hiding spots', tabBarLabel: 'Places', tabBarIcon: icon('places') }} />
       <Tabs.Screen name="cats" options={{ title: 'Cats & settings', tabBarLabel: 'Cats', tabBarIcon: icon('cats') }} />
     </Tabs>
   );

@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { FOOD_ICON_NAMES } from '../src/domain/foodMatch.ts';
-import { OPENMOJI_FOR } from '../src/ui/iconMap.ts';
+import { DRAWN_FOODS, OPENMOJI_FOR } from '../src/ui/iconMap.ts';
 
 const require = createRequire(import.meta.url);
 const set = require('@iconify-json/openmoji/icons.json');
@@ -13,6 +13,10 @@ const info = require('@iconify-json/openmoji/info.json');
 const out: Record<string, string> = {};
 const missing: string[] = [];
 for (const name of new Set([...FOOD_ICON_NAMES, ...Object.values(OPENMOJI_FOR)])) {
+  if (DRAWN_FOODS[name]) {
+    out[name] = DRAWN_FOODS[name];
+    continue;
+  }
   const icon = set.icons[name] ?? set.icons[set.aliases?.[name]?.parent];
   if (!icon) {
     missing.push(name);

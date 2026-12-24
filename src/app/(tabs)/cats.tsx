@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
-import { setSetting, upsertMember, type Member } from '@/db/repo';
+import { removeMember, setSetting, upsertMember, type Member } from '@/db/repo';
 import { COATS } from '@/cats/catSvg';
-import { Appear, Button, Card, Field, Screen, SectionTitle, T } from '@/ui/components';
+import { Appear, Button, Card, Field, Screen, SectionTitle, Squish, T } from '@/ui/components';
 import { Mascot } from '@/ui/SpriteCat';
 import { CoatPicker } from '@/ui/CoatPicker';
 import { PawSlider, Segmented, Toggle } from '@/ui/controls';
@@ -25,21 +25,24 @@ export default function Cats() {
   const { data: members } = useMembers();
   const [editing, setEditing] = useState<(Partial<Member> & { name: string; coat: string }) | null>(null);
 
+  const [sure, setSure] = useState(false); // removing a cat takes a second tap
+
   return (
     <Screen style={{ paddingTop: 4 }}>
       {members.map((m, k) => (
         <Appear key={m.id} index={k}>
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} onPress={() => setEditing({ ...m })}>
+          {/* the cat, the name and "This is me" side by side: a button inside a button can't be reached by a screen reader */}
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Mascot coat={m.coat} mood={m.id === me?.id ? 'happy' : 'neutral'} height={64} />
-            <View style={{ flex: 1 }}>
+            <Squish style={{ flex: 1, minHeight: 64, justifyContent: 'center' }} accessibilityLabel={`Edit ${m.name}`} onPress={() => (setSure(false), setEditing({ ...m }))}>
               <T weight="bold" size={18}>
                 {m.name}
               </T>
               <T size={13} color={C.inkSoft}>
                 {COATS[m.coat]?.label ?? m.coat}
-                {m.id === me?.id ? ' · this phone' : ''}
+                {m.id === me?.id ? ' · this phone' : ''} · tap to edit
               </T>
-            </View>
+            </Squish>
             {m.id !== me?.id ? (
               <Button
                 small
@@ -76,6 +79,23 @@ export default function Cats() {
               />
               <Button label="Cancel" variant="ghost" onPress={() => setEditing(null)} />
             </View>
+            {editing.id && editing.id !== me?.id ? (
+              <Button
+                small
+                icon="trash"
+                label={sure ? 'Tap again to remove' : 'Remove this cat'}
+                variant="ghost"
+                sfx="none"
+                style={{ marginTop: 6 }}
+                onPress={async () => {
+                  if (!sure) return (fx.select(), setSure(true));
+                  await removeMember(db, editing.id!);
+                  fx.saved();
+                  toast(`${editing.name.trim() || 'The cat'} has left the house.`);
+                  setEditing(null);
+                }}
+              />
+            ) : null}
           </Card>
         </Appear>
       ) : (
@@ -107,44 +127,45 @@ export default function Cats() {
             if (v) setTimeout(() => sound('mrrp'), 50);
           }}
         />
-        <Toggle label="Haptics (little buzzes)" icon="haptics" value={settings.haptics} onChange={(v) => update('haptics', v)} />
-        <Toggle label="Cats around the app (peeking, batting)" icon="cats" value={settings.companions} onChange={(v) => update('companions', v)} />
+        {/* browsers don't get them (feedback.ts) */}
+        {Platform.OS !== 'web' ? <Toggle label="Haptics (little buzzes)" icon="haptics" value={settings.haptics} onChange={(v) => update('haptics', v)} /> : null}
+        <Toggle label="Playful cats on screen" icon="cats" value={settings.companions} onChange={(v) => update('companions', v)} />
         <View style={{ gap: 4 }}>
           <T weight="medium" size={14} color={C.inkSoft}>
-            Warn me before things go off
+            Call it “eat soon” when it has…
           </T>
           <PawSlider
             stops={SOON_STOPS}
             value={settings.soonDays}
             onChange={(v) => update('soonDays', v)}
-            label={(v) => `${v} day${v === 1 ? '' : 's'} ahead`}
-            ends={['Last minute', 'A week ahead']}
+            label={(v) => `${v} day${v === 1 ? '' : 's'} left`}
+            ends={['1 day', '7 days']}
           />
         </View>
       </Card>
 
       <SectionTitle icon="bell">Reminders</SectionTitle>
       <Card style={{ gap: 12 }}>
-        <Toggle
-          label="Remind us when food needs eating"
-          value={settings.remind}
-          onChange={async (v) => {
-            if (!v) return update('remind', false);
-            if (!remindersSupported) {
-              fx.error();
-              return toast('Reminders work in the phone app, not the browser.', { mood: 'smug' });
-            }
-            const ok = await askReminderPermission();
-            if (!ok) {
-              fx.error();
-              return toast('Notifications are off for Purrventory. Turn them on in your phone settings.', { mood: 'sad' });
-            }
-            update('remind', true);
-            fx.saved();
-            toast('I’ll meow when something needs eating.');
-          }}
-        />
-        {settings.remind ? (
+        {remindersSupported ? (
+          <Toggle
+            label="Remind us when food needs eating"
+            value={settings.remind}
+            onChange={async (v) => {
+              if (!v) return update('remind', false);
+              const ok = await askReminderPermission();
+              if (!ok) {
+                fx.error();
+                return toast('Notifications are off for Purrventory. Turn them on in your phone settings.', { mood: 'sad' });
+              }
+              update('remind', true);
+              fx.saved();
+              toast('I’ll meow when something needs eating.');
+            }}
+          />
+        ) : (
+          <T size={14}>Reminders need the phone app. Here, Home shows what to eat first.</T>
+        )}
+        {remindersSupported && settings.remind ? (
           <>
             <PawSlider
               stops={HOUR_STOPS}
@@ -181,10 +202,10 @@ export default function Cats() {
       <Card style={{ gap: 6 }}>
         <T size={14}>Purrventory: made with love for one kitchen and two cats.</T>
         <T size={13} color={C.inkSoft}>
-          Cat art, category icons and sounds are original to this app.
+          Cat art, a few food icons and the sounds are original to this app.
         </T>
         <T size={13} color={C.inkSoft}>
-          Food and app icons by{' '}
+          Most food and app icons by{' '}
           <T size={13} color={C.link} weight="medium" onPress={() => Linking.openURL('https://openmoji.org')}>
             OpenMoji
           </T>

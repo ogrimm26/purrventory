@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Platform, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { act, byUrgency, getSetting, listActive, setSetting, type StockView } from '@/db/repo';
+import { actAll, byUrgency, getSetting, listActive, setSetting, type StockView } from '@/db/repo';
 import { addSampleFood, DEMO } from '@/db/demo';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SwipeAway } from '@/ui/SwipeAway';
@@ -11,7 +11,7 @@ import { moodFor, today, worst } from '@/domain/expiry';
 import { isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
 import { Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, shieldTaps, StockRowCard, T } from '@/ui/components';
-import { goneToast, openItemSheet, shortName, toast } from '@/ui/overlay';
+import { goneToast, notSaved, openItemSheet, shortName, toast } from '@/ui/overlay';
 import { Cell, LayoutAnimationConfig } from '@/ui/Reflow';
 import { D, EASE, SPRING, useReducedMotion } from '@/ui/motion';
 import type { IconName } from '@/ui/icons';
@@ -185,10 +185,10 @@ export default function Home() {
   const throwOut = async (list: StockView[]) => {
     const ids = list.map((i) => i.id);
     try {
-      for (const id of ids) await act(db, id, { type: 'discarded' }, me?.id ?? null);
+      await actAll(db, ids, { type: 'discarded' }, me?.id ?? null);
     } catch (e) {
       putBack(ids);
-      throw e;
+      return notSaved(e);
     }
     goneToast(db, ids, me?.id ?? null, list.length === 1 ? `${shortName(list[0].name)} is out. Bye!` : `${list.length} gone-off things are out.`, 'sad', () => putBack(ids));
   };
@@ -254,7 +254,7 @@ export default function Home() {
         </View>
       </Cell>,
     );
-  section('opened', 'Opened', opened, 'open');
+  section('opened', urgent.some((i) => i.opened_on) ? 'Also opened' : 'Opened', opened, 'open');
   section('low', 'Running low', low, 'cart');
   section('rest', urgent.length + opened.length + low.length ? 'Everything else' : 'In the stash', rest, 'shelf');
   if (rows.length)
@@ -303,11 +303,11 @@ export default function Home() {
 
         {/* no napping cat on the tiles: it didn't fit, and its drop behind the tile read as falling off (owner, 22 Dec) */}
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Stat n={loading ? null : all.length} label="in the stash" color={C.lavender} edge={C.edgeLavender} />
+          <Stat n={loading ? null : all.length} label="at home" color={C.lavender} edge={C.edgeLavender} />
           <Stat
             key={spoilt ? 'spoilt' : 'soon'} // they count different things: no rolling from one to the other
             n={loading ? null : spoilt || soon}
-            label={spoilt ? `gone off\n${soon} eat soon` : twoLines ? 'eat soon\n ' : 'eat soon'}
+            label={spoilt ? `gone off\n+ ${soon} to eat soon` : twoLines ? 'eat soon\n ' : 'eat soon'}
             color={spoilt ? freshStyle('expired').bg : dueToday ? freshStyle('today').bg : C.butter}
             edge={spoilt ? C.edgeRose : dueToday ? C.edgeToday : C.edgeButter}
             ink={spoilt ? freshStyle('expired').fg : dueToday ? freshStyle('today').fg : undefined}
@@ -364,7 +364,7 @@ function Tip({ rows }: { rows: number }) {
   return (
     <Animated.View style={{ opacity: v }}>
       <T size={13} color={C.inkSoft} style={{ textAlign: 'center', marginTop: 6 }}>
-        Tip: press and hold an item for quick paws.
+        Tip: press and hold an item to use, open or finish it.
       </T>
     </Animated.View>
   );

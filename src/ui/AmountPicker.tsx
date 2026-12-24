@@ -18,7 +18,7 @@ const QUICK: [string, number][] = [
 
 /**
  * How much is left, roughly: a paw slider in 5 % steps with quick picks
- * (full, ¾, ½, ¼, nearly out), plus "N/A" for things you don't track.
+ * (full, ¾, ½, ¼, nearly out), plus "Don’t track" for things you don't track.
  * Reports the percentage and the coarse level it falls in.
  */
 export function AmountPicker({
@@ -33,7 +33,7 @@ export function AmountPicker({
   onChange: (level: Level, pct: number | null) => void;
   /** a quick pick was tapped (e.g. to save at once) */
   onQuick?: (level: Level, pct: number) => void;
-  /** heading beside N/A; null hides it (when the card already asks) */
+  /** heading beside "Don’t track"; null hides it (when the card already asks) */
   label?: string | null;
 }) {
   useTheme();
@@ -46,7 +46,7 @@ export function AmountPicker({
         <T weight="medium" size={14} color={C.inkSoft}>
           {label ?? ''}
         </T>
-        <Chip label="N/A" selected={na} color={C.lavender} onPress={() => (na ? set(100) : onChange('na', null))} />
+        <Chip label="Don’t track" selected={na} color={C.lavender} onPress={() => (na ? set(100) : onChange('na', null))} />
       </View>
       {na ? (
         <T size={13} color={C.inkSoft}>
@@ -74,7 +74,7 @@ export function AmountPicker({
   );
 }
 
-/** Pack size chips (250 g, 500 g, 1 kg…), N/A, and a box for anything else. */
+/** Pack size chips (250 g, 500 g, 1 kg…), Skip, and a box for anything else. */
 export function SizePicker({ category, qty, unit, onChange }: { category: string; qty: number | null; unit: SizeUnit | null; onChange: (qty: number | null, unit: SizeUnit | null) => void }) {
   useTheme();
   const chips = sizeChipsFor(category);
@@ -88,7 +88,7 @@ export function SizePicker({ category, qty, unit, onChange }: { category: string
         Pack size
       </T>
       <ChipRow scroll>
-        <Chip label="N/A" selected={qty == null && !open} color={C.lavender} onPress={() => (setOpen(false), onChange(null, null))} />
+        <Chip label="Skip" selected={qty == null && !open} color={C.lavender} onPress={() => (setOpen(false), onChange(null, null))} />
         {chips.map((c) => (
           <Chip key={`${c.qty}${c.unit}`} label={formatSize(c.qty, c.unit)} selected={qty === c.qty && unit === c.unit} onPress={() => (setOpen(false), onChange(c.qty, c.unit))} />
         ))}
