@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useDbQuery } from '@/db/bus';
 import { DEMO } from '@/db/demo';
 import { getPairing, startSharing, SyncError, useSync } from '@/sync/engine';
 import { inviteLink } from '@/sync/invite';
@@ -98,7 +99,7 @@ function SetUp({ someone, onDone }: { someone: boolean; onDone: (p: Pairing) => 
     setProblem(null);
     try {
       const p = await startSharing(db, url, key);
-      fx.finished();
+      fx.saved();
       onDone(p);
     } catch (e) {
       if (e instanceof SyncError) {
@@ -173,6 +174,18 @@ function Invite({ pairing }: { pairing: Pairing }) {
   const router = useRouter();
   const { data: me } = useMe();
   const [shown, setShown] = useState(false); // the clipboard was refused: show it to copy by hand
+  // how far this phone has read the other's changes: 0 until there is another phone. Its first ones here say hello.
+  const s = useSync();
+  const matched = s.on && s.last != null;
+  const { data: read } = useDbQuery((d) => d.getFirstAsync<{ value: string }>(`SELECT value FROM sync_meta WHERE key = 'cursor'`), [], null);
+  const alone = useRef(false);
+  useEffect(() => {
+    if (matched && read?.value === '0') alone.current = true;
+    else if (alone.current && Number(read?.value) > 0) {
+      alone.current = false;
+      fx.hello();
+    }
+  }, [matched, read]);
   const link = inviteLink(pairing);
   const text = `Join our kitchen list in Purrventory: ${link}`;
 

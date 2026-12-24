@@ -80,7 +80,7 @@ export default function PutAwayScreen() {
       await setShopping(db, x.ids, 'need');
       toast(`Back on the list: ${shortName(x.name)}`, {
         food: x,
-        action: { label: 'Undo', onPress: () => setShopping(db, x.ids, 'got').then(fx.saved, notSaved) },
+        action: { label: 'Undo', onPress: () => setShopping(db, x.ids, 'got').then(fx.undone, notSaved) },
       });
     } catch (e) {
       notSaved(e);
@@ -112,7 +112,7 @@ export default function PutAwayScreen() {
       setLeaving(all);
       const done = await putAway(db, all, all.flatMap((x) => (changes[x.id]?.old ? x.old.map((o) => o.id) : [])), who);
       keepData();
-      fx.added();
+      fx.away();
       if (router.canDismiss()) router.dismissAll();
       router.navigate('/');
       const n = done.stock.length;
@@ -120,7 +120,7 @@ export default function PutAwayScreen() {
       if (!n) return toast('That was put away already.'); // by the other phone
       toast(n === 1 && one ? `Put away: ${shortName(one.name)}` : `${n} things are away.`, {
         mood: 'happy',
-        action: { label: 'Undo', onPress: () => undoPutAway(db, done, who).then(() => (fx.saved(), toast('Back in the basket.', { icon: 'cart' })), notSaved) },
+        action: { label: 'Undo', onPress: () => undoPutAway(db, done, who).then(() => (fx.undone(), toast('Back in the basket.', { icon: 'cart' })), notSaved) },
       });
     } catch (e) {
       saving.current = false; // only a failed save may be tried again: after success this page is leaving
@@ -256,7 +256,7 @@ function Row({ thing, place, old, onPlace, onDays, onOld, onNotBought }: {
 /** Small to look at, a full-size target to hit. */
 function Pill({ icon, text, label, onPress }: { icon: IconName; text: string; label: string; onPress: () => void }) {
   return (
-    <Squish onPress={onPress} sfx="select" accessibilityLabel={label} style={{ minHeight: 44, flexShrink: 1, justifyContent: 'center' }}>
+    <Squish onPress={onPress} sfx="open" accessibilityLabel={label} style={{ minHeight: 44, flexShrink: 1, justifyContent: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: R.pill, borderWidth: 2, borderColor: C.line, backgroundColor: C.bg, paddingHorizontal: 10, paddingVertical: 5 }}>
         <Icon name={icon} size={16} />
         <T size={14} style={{ flexShrink: 1 }}>

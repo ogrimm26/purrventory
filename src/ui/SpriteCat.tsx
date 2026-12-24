@@ -251,8 +251,8 @@ export function Mascot({
   const tw = (v: Animated.Value, to: number, ms: number, ease: Ease) => Animated.timing(v, { toValue: to, duration: ms, easing: EASES[ease], useNativeDriver: NATIVE }).start();
 
   const beside = (what?: Aside) => {
-    if (what === 'mrrp') fx.mrrp();
-    if (what === 'land') fx.pet('bonk');
+    if (what === 'mrrp') fx.mrrp(c);
+    if (what === 'land') fx.touch();
     if (what === 'ballIn') {
       ball.setValue(0);
       tw(ball, 1, YARN_ROLL, 'out');
@@ -322,13 +322,13 @@ export function Mascot({
     const n = now.current;
     if (leaps && !n.asleep && !yarnPlayed) {
       yarnPlayed = true;
-      fx.mrrp();
+      fx.mrrp(c);
       return play(YARN_CHASE, live);
     }
     const tap = n.taps++ % 3;
-    if (tap === 2 && n.asleep) return play(WAKE, live); // enough: it gets up, stretches, and lies down again
+    if (tap === 2 && n.asleep) return fx.mrrp(c), play(WAKE, live); // enough: it gets up, stretches, and lies down again
     if (tap === 1 && leaps && !n.asleep) return play(LEAP_AWAY, live);
-    fx.pet('purr');
+    fx.pet(c);
     if (n.asleep) return play(STIR, live, 'rig_sleep');
     return tap === 2 ? play(HOP, live) : react('pet', live);
   };
@@ -445,7 +445,7 @@ export function Mascot({
   const pet = () => {
     const n = now.current;
     onPet?.();
-    if (reduce) return fx.pet('purr');
+    if (reduce) return fx.pet(c);
     if (!n.busy || n.soft) return void perform(onTap);
     if (lookBack()) n.tapped = true;
     else n.again = true;

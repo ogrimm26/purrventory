@@ -73,6 +73,7 @@ export function BringBack({ alone }: { alone?: boolean }) {
   const look = (text: string) => {
     const r = readCopy(text);
     if ('problem' in r) fx.error();
+    else fx.tap();
     setCopy('copy' in r ? r.copy : null);
     setProblem('problem' in r ? r.problem : null);
   };
@@ -111,7 +112,7 @@ export function BringBack({ alone }: { alone?: boolean }) {
       {pasting ? (
         <>
           <Field label="Paste the whole copy here" value={pasted} onChangeText={(t) => (setPasted(t), setProblem(null))} multiline numberOfLines={4} autoCapitalize="none" autoCorrect={false} style={{ maxHeight: 140, minHeight: 88, textAlignVertical: 'top' }} />
-          <Button label="Look at this copy" disabled={!pasted.trim()} onPress={() => look(pasted)} />
+          <Button label="Look at this copy" sfx="none" disabled={!pasted.trim()} onPress={() => look(pasted)} />
         </>
       ) : (
         <Button

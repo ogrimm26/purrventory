@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Platform, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -8,15 +8,14 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SwipeAway } from '@/ui/SwipeAway';
 import { useDbQuery } from '@/db/bus';
 import { manyOf, moodFor, today, worst } from '@/domain/expiry';
-import { ideas } from '@/domain/meals';
 import { isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
-import { Appear, Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, shieldTaps, StockRowCard, T } from '@/ui/components';
+import { Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, shieldTaps, StockRowCard, T } from '@/ui/components';
+import { fx } from '@/ui/feedback';
 import { goneToast, notSaved, openItemSheet, shortName, toast } from '@/ui/overlay';
 import { Cell, LayoutAnimationConfig } from '@/ui/Reflow';
 import { D, EASE, SPRING, useReducedMotion } from '@/ui/motion';
 import type { IconName } from '@/ui/icons';
-import { CookFirst } from '@/ui/CookFirst';
 import { HeroScene } from '@/ui/HeroScene';
 import { BatPaw, useHouseholdCoats } from '@/ui/companions';
 import { useMe } from '@/ui/useMe';
@@ -42,17 +41,19 @@ let expiredNoticeSeen = false;
 /** The cat stretches awake on the day's first look at a stash with food in it. */
 let greetingChecked = false;
 
-/** Short enough for one line beside the cat. */
+/** Short, for the narrow space beside the cat: at most 24 letters each (tests/catlines.test.ts checks). */
 const PET_LINES = [
   'Prrrrrr…',
-  'More chin scratches, please.',
-  'I also accept paneer as payment.',
-  'I guard the fridge with my life.',
-  'You may pet me three more times.',
-  'I checked the fridge. Twice.',
-  'Is it dinner time? Feels like it.',
-  'Knocked nothing over today. Yet.',
+  'Chin scratches, please.',
+  'Payable in paneer.',
+  'I guard this fridge.',
+  'You get three more pets.',
+  'Fridge checked. Twice.',
+  'Is it dinner time yet?',
+  'I broke nothing. Yet.',
 ];
+/** Holds the reply's room open while the cat says nothing: a line where it fits, more on a small phone with big text. */
+const LONGEST_PET_LINE = PET_LINES.reduce((a, b) => (b.length > a.length ? b : a));
 
 type Filter = 'all' | Storage;
 /** A row swiped away: kept on the list while it slides off, however fast the save is. `lap`: which copy of the row. */
@@ -142,7 +143,6 @@ export default function Home() {
   const opened = items.filter((i) => i.opened_on && !shown.has(i.id));
   opened.forEach((i) => shown.add(i.id));
   const rest = items.filter((i) => !shown.has(i.id));
-  const meals = useMemo(() => ideas(all, 3), [all]);
 
   const dated = all.filter((i) => i.freshness !== 'unknown');
   const rawMood: Mood = all.length === 0 ? 'sleepy' : dated.length === 0 ? 'neutral' : moodFor(worst(dated.map((i) => i.freshness)));
@@ -260,16 +260,8 @@ export default function Home() {
     cells.push(
       <Cell key="throw-all" fades>
         <View style={{ alignItems: 'center' }}>
-          <Button label={`Throw out all ${goneOff.length}`} icon="trash" onPress={() => (shieldTaps(), throwOut(goneOff))} small />
+          <Button label={`Throw out all ${goneOff.length}`} icon="trash" sfx="none" onPress={() => (shieldTaps(), fx.discarded(), throwOut(goneOff))} small />
         </View>
-      </Cell>,
-    );
-  if (filter === 'all' && rows.length && meals.length)
-    cells.push(
-      <Cell key="cook" fades>
-        <Appear index={n++} on={!settled} style={{ marginTop: 10 }}>
-          <CookFirst ideas={meals} who={me?.id ?? null} />
-        </Appear>
       </Cell>,
     );
   section('urgent', 'Eat me first', urgent, null, 'shocked');
@@ -313,10 +305,17 @@ export default function Home() {
             <T size={15}>
               {line}
             </T>
-            {/* a pet gets a reply under the status line, never instead of it */}
-            <T size={13} numberOfLines={1} style={{ opacity: petLine ? 1 : 0 }}>
-              {petLine ?? ' '}
-            </T>
+            {/* a pet gets a reply under the status line, never instead of it: never cut, and nothing below moves for it */}
+            <View>
+              <View aria-hidden style={{ opacity: 0 }}>
+                <T size={13}>{LONGEST_PET_LINE}</T>
+              </View>
+              {petLine ? (
+                <T size={13} style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>
+                  {petLine}
+                </T>
+              ) : null}
+            </View>
           </View>
         </Card>
 

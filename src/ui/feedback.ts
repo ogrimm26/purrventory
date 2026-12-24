@@ -1,69 +1,49 @@
 import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { allow, play, setUp } from './player';
+import { chooser, type Ask, type Sfx } from './soundRules';
 
 /**
- * One place for "juice": sounds (original, synthesised by scripts/make_sfx.py)
- * and haptics, both switchable in settings. Every call is fire-and-forget and
- * never throws.
+ * One place for "juice": sounds (original, synthesised by scripts/make_sfx.py, their loudness baked in) and haptics,
+ * both switchable in settings. Every call is fire-and-forget and never throws.
+ *
+ * A sound only ever answers the person's own touch, one per action: where a tap also saves, throws out or undoes
+ * something, that is what is heard and the button itself keeps quiet (sfx="none").
  */
-
-const SOURCES = {
+const SOURCES: Record<Sfx, unknown> = {
   tap: require('../../assets/sfx/tap.wav'),
   tick: require('../../assets/sfx/tick.wav'),
-  pop: require('../../assets/sfx/pop.wav'),
-  chime: require('../../assets/sfx/chime.wav'),
-  sad: require('../../assets/sfx/sad.wav'),
+  open: require('../../assets/sfx/open.wav'),
+  save: require('../../assets/sfx/save.wav'),
+  add: require('../../assets/sfx/add.wav'),
+  basket: require('../../assets/sfx/basket.wav'),
+  undo: require('../../assets/sfx/undo.wav'),
+  error: require('../../assets/sfx/error.wav'),
+  finish: require('../../assets/sfx/finish.wav'),
+  toss: require('../../assets/sfx/toss.wav'),
+  away: require('../../assets/sfx/away.wav'),
+  mrrp1: require('../../assets/sfx/mrrp1.wav'),
+  mrrp2: require('../../assets/sfx/mrrp2.wav'),
+  mrrp3: require('../../assets/sfx/mrrp3.wav'),
   purr: require('../../assets/sfx/purr.wav'),
-  mrrp: require('../../assets/sfx/mrrp.wav'),
-  whoosh: require('../../assets/sfx/whoosh.wav'),
-} as const;
-
-export type Sfx = keyof typeof SOURCES;
-
-const VOLUME: Record<Sfx, number> = { tap: 0.4, tick: 0.2, pop: 0.5, chime: 0.55, sad: 0.45, purr: 0.7, mrrp: 0.5, whoosh: 0.25 };
+  meow: require('../../assets/sfx/meow.wav'),
+  hello: require('../../assets/sfx/hello.wav'),
+};
+setUp(SOURCES);
 
 const prefs = { sound: true, haptics: true };
 export function setFeedbackPrefs(p: { sound: boolean; haptics: boolean }) {
   prefs.sound = p.sound;
   prefs.haptics = p.haptics;
+  allow(p.sound);
 }
 
-const players: Partial<Record<Sfx, AudioPlayer>> = {};
-let audioReady = false;
-
-function player(name: Sfx): AudioPlayer | null {
-  try {
-    if (!audioReady) {
-      audioReady = true;
-      // UI sounds respect the iPhone's silent switch and mix with the user's music.
-      // Safari has its own word for the same thing, and expo-audio doesn't pass it on.
-      const session = Platform.OS === 'web' ? (navigator as Navigator & { audioSession?: { type: string } }).audioSession : undefined;
-      if (session) session.type = 'ambient';
-      setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' }).catch(() => {});
-    }
-    let p = players[name];
-    if (!p) {
-      p = createAudioPlayer(SOURCES[name]);
-      players[name] = p;
-    }
-    return p;
-  } catch {
-    return null;
-  }
-}
-
-export function sound(name: Sfx) {
+const choose = chooser();
+/** `coat`: whose voice, for a cat. */
+function sound(ask: Ask, coat?: string | null) {
   if (!prefs.sound) return;
-  const p = player(name);
-  if (!p) return;
-  try {
-    p.volume = VOLUME[name];
-    p.seekTo(0).catch(() => {});
-    p.play();
-  } catch {
-    /* audio is a nicety */
-  }
+  const s = choose(ask, performance.now(), coat);
+  if (s) play(s.name, s.rate);
 }
 
 type Buzz = 'light' | 'medium' | 'heavy' | 'select' | 'success' | 'warning' | 'error';
@@ -94,14 +74,26 @@ export const fx = {
   tap: () => (haptic('light'), sound('tap')),
   select: () => (haptic('select'), sound('tick')),
   tick: () => (haptic('select'), sound('tick')),
-  open: () => (haptic('light'), sound('whoosh')),
-  added: () => (haptic('success'), sound('pop')),
-  saved: () => (haptic('success'), sound('pop')),
-  finished: () => (haptic('success'), sound('chime')),
-  discarded: () => (haptic('warning'), sound('sad')),
-  /** Petting: purring / leaning in purr, a head-bonk gets a trill, a slow blink is quiet. */
-  pet: (how: 'purr' | 'lean' | 'bonk' | 'blink' = 'purr') => (haptic(how === 'blink' ? 'select' : 'light'), how === 'blink' ? undefined : sound(how === 'bonk' ? 'mrrp' : 'purr')),
+  /** Felt, not heard: something with its own sound follows. */
+  touch: () => haptic('light'),
+  open: () => (haptic('light'), sound('open')),
+  added: () => (haptic('success'), sound('add')),
+  saved: () => (haptic('success'), sound('save')),
+  /** Ticked on the shopping list, and unticked again. */
+  basket: () => (haptic('select'), sound('basket')),
+  unbasket: () => (haptic('select'), sound('undo')),
+  /** The whole shop is put away. */
+  away: () => (haptic('success'), sound('away')),
+  finished: () => (haptic('success'), sound('finish')),
+  discarded: () => (haptic('warning'), sound('toss')),
+  undone: () => (haptic('success'), sound('undo')),
+  /** Welcome: this phone has its cat, or the other phone has joined. */
+  hello: () => (haptic('success'), sound('hello')),
+  /** Stroked: it purrs, and purrs on for as long as it is stroked. */
+  pet: (coat?: string | null) => (haptic('light'), sound('purr', coat)),
   /** A cat in the UI notices you. */
-  mrrp: () => (haptic('select'), sound('mrrp')),
-  error: () => (haptic('error'), sound('tap')),
+  mrrp: (coat?: string | null) => (haptic('select'), sound('mrrp', coat)),
+  error: () => (haptic('error'), sound('error')),
+  /** Sounds were just switched on: worth waiting a moment for, the files may not be here yet. */
+  soundsOn: () => (setFeedbackPrefs({ ...prefs, sound: true }), play('meow', 1, 1500)),
 };

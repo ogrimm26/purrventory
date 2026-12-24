@@ -19,6 +19,7 @@ import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
 import { useMe } from '@/ui/useMe';
 
+const ASK = 'Do we have it? Check first.';
 const NOTHING = { term: '', results: [] as StockView[] };
 const NO_LIST: Shopping = { need: [], got: [], low: [], usual: [] };
 
@@ -53,7 +54,7 @@ export default function ShoppingScreen() {
   const tick = async (r: ShoppingRow) => {
     try {
       await setShopping(db, r.ids, 'got');
-      fx.saved();
+      fx.basket();
       setQ('');
       toast(`In the basket: ${shortName(r.name)}`, { food: r });
     } catch (e) {
@@ -68,7 +69,7 @@ export default function ShoppingScreen() {
       ) : (
         <Button small icon="cart" label="Put on the list" sfx="none" onPress={() => wanted(name)} />
       )}
-      {listed?.status === 'got' ? null : <Button small variant="ghost" label="Already bought it" onPress={() => (listed ? tick(listed) : buy(name))} />}
+      {listed?.status === 'got' ? null : <Button small variant="ghost" label="Already bought it" sfx={listed ? 'none' : 'tap'} onPress={() => (listed ? tick(listed) : buy(name))} />}
     </View>
   );
   const buy = (name: string) => {
@@ -79,16 +80,23 @@ export default function ShoppingScreen() {
   return (
     <Screen>
       <View style={{ height: 14 }} />
-      <Peeker coat={coats[1]} edge={26}>
-        <Field
-          label="Do we have it? Check before you buy."
-          placeholder="e.g. paneer, jeera, oat milk…"
-          value={q}
-          onChangeText={setQ}
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-        />
-      </Peeker>
+      {/* the label stands outside: it grows with the phone's text size, and the cat peeks over the box itself */}
+      <View>
+        <T weight="medium" size={14} color={C.inkSoft} style={{ marginBottom: 6, paddingRight: 92 }}>
+          {ASK}
+        </T>
+        <Peeker coat={coats[1]}>
+          <Field
+            label=""
+            accessibilityLabel={ASK}
+            placeholder="e.g. paneer, jeera, oat milk…"
+            value={q}
+            onChangeText={setQ}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+          />
+        </Peeker>
+      </View>
       {!q.trim() && !loading ? <ShoppingList list={list} /> : null}
 
       {term && active.length > 0 && usable.length === 0 ? (

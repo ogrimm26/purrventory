@@ -64,7 +64,7 @@ export default function TabsLayout() {
         headerTitleStyle: { fontFamily: F.bold, color: C.ink, fontSize: 26 },
         tabBarStyle: { backgroundColor: C.tabBar, borderTopColor: C.line, borderTopWidth: 2, height: TAB_BAR + insets.bottom, paddingTop: 6 },
         tabBarIconStyle: { width: 56, height: 32 },
-        tabBarLabelStyle: { fontFamily: F.medium, fontSize: 12, marginHorizontal: -5 }, // over the tab's own padding: "Shopping" needs it on a small phone with big text
+        tabBarLabelStyle: { fontFamily: F.medium, fontSize: 12, marginHorizontal: -11 }, // over the tab's own padding: "Shopping" needs it on a small phone with big text
         tabBarActiveTintColor: C.ink,
         tabBarInactiveTintColor: C.inkSoft,
         sceneStyle: { backgroundColor: C.bg },

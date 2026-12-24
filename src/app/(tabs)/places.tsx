@@ -32,7 +32,7 @@ export default function Places() {
     saving.current = true;
     try {
       await addLocation(db, name, storage, parent);
-      fx.added();
+      fx.saved();
       toast(`New place: ${shortName(name.trim())}!`, { icon: 'pin' });
       setName('');
     } catch (e) {

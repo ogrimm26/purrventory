@@ -154,6 +154,13 @@ export function TabBarIcon({ name, active }: { name: 'home' | 'search' | 'places
   );
 }
 
+/** Where each face sits in the round button, pt at 54: the drawings differ, and an ear or cheek would touch the ring. */
+const IN_RING: Partial<Record<SpriteName, { x: number; y: number; scale: number }>> = {
+  face_happy: { x: 2.4, y: 1.1, scale: 0.97 },
+  face_wink: { x: 1.7, y: 1.1, scale: 1 },
+  face_curious: { x: -1.5, y: 1.1, scale: 0.94 },
+};
+
 /** The add button's entrance plays once per launch; the bar is redrawn on every item page. */
 let fabShown = false;
 
@@ -201,13 +208,19 @@ export function CatFab({ onPress, size = 54 }: { onPress: () => void; size?: num
     };
   }, [a, reducedMotion]);
 
+  const shows = reducedMotion ? 'face_neutral' : face;
+  const sits = IN_RING[shows] ?? { x: 0, y: 0, scale: 1 };
   const plus = size * 0.3;
   return (
     <Animated.View style={{ alignItems: 'center', marginTop: -4, opacity: a.pop, transform: [{ scale: a.pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
       <Squish onPress={onPress} sfx="open" accessibilityLabel="Add item" scaleTo={0.92}>
         <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.card, borderWidth: 2.5, borderColor: C.catLine, overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' }}>
           <Animated.View style={{ transformOrigin: '50% 90%', transform: [{ rotate: a.bob.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-7deg'] }) }] }}>
-            {me ? <CatHead coat={me.coat} size={size * 0.86} face={reducedMotion ? 'face_neutral' : face} /> : null}
+            {me ? (
+              <View style={{ transformOrigin: '50% 90%', transform: [{ translateX: (sits.x * size) / 54 }, { translateY: (sits.y * size) / 54 }, { scale: sits.scale }] }}>
+                <CatHead coat={me.coat} size={size * 0.86} face={shows} />
+              </View>
+            ) : null}
           </Animated.View>
         </View>
         <View style={{ position: 'absolute', right: -2, top: -2, width: plus, height: plus, borderRadius: plus / 2, backgroundColor: C.card, borderWidth: 2, borderColor: C.catLine, alignItems: 'center', justifyContent: 'center' }}>

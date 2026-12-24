@@ -3,7 +3,7 @@ import { COATS } from '@/cats/catSvg';
 import { CatFace, Squish, T } from './components';
 import { Sprite } from './SpriteCat';
 import { useTheme } from './settings';
-import { sound } from './feedback';
+import { fx } from './feedback';
 import { C } from './theme';
 
 export function CoatPicker({ value, onChange }: { value: string; onChange: (coat: string) => void }) {
@@ -18,11 +18,12 @@ export function CoatPicker({ value, onChange }: { value: string; onChange: (coat
             accessibilityLabel={c.label}
             accessibilityRole="radio"
             accessibilityState={{ selected: sel }}
-            sfx="select"
+            sfx="none"
             scaleTo={0.94}
             popOn={sel}
             onPress={() => {
-              if (!sel) sound('mrrp');
+              if (sel) fx.select();
+              else fx.mrrp(id);
               onChange(id);
             }}
             style={{

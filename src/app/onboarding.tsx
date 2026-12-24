@@ -52,7 +52,7 @@ export default function Onboarding() {
       if (await askReminderPermission().catch(() => false)) update('remind', true);
       else toast('Reminders are blocked. Turn on notifications for Purrventory in your phone settings.', { mood: 'sad' });
     }
-    fx.finished();
+    fx.hello();
     toast(`Welcome home, ${(two && !meIsA ? b : a).name.trim()}!`);
     router.replace('/');
   };

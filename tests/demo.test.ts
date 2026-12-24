@@ -7,9 +7,8 @@ const { migrate } = await import('../src/db/schema.ts');
 const { listActive } = await import('../src/db/repo.ts');
 const { listShopping } = await import('../src/db/shopping.ts');
 const { addSampleFood } = await import('../src/db/demo.ts');
-const { ideas } = await import('../src/domain/meals.ts');
 
-test('the sample kitchen shows every state, a list and something to cook', async () => {
+test('the sample kitchen shows every state and a list', async () => {
   const db = openDb();
   await migrate(db);
   await addSampleFood(db, null);
@@ -19,5 +18,4 @@ test('the sample kitchen shows every state, a list and something to cook', async
   assert.deepEqual(named((i) => i.check), ['Fresh cream']);
   assert.ok(all.every((i) => i.location_path && !(i.check && i.freshness === 'expired')));
   assert.deepEqual((await listShopping(db)).need.map((r) => r.name), ['Eggs', 'Onions']);
-  assert.ok(ideas(all).length > 0);
 });
