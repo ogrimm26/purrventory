@@ -61,3 +61,7 @@ docs/          installing, sharing, decisions
 ## Art
 
 The cats are cut from the owner's own sprite sheet and recoloured for nine coats (`scripts/build_cats.py`, `scripts/build_rigs.py`). Food and action icons are from [OpenMoji](https://openmoji.org), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Everything else is in [CREDITS.md](CREDITS.md).
+
+## Copyright
+
+Copyright (c) 2026 ogrimm26. All rights reserved. The code is here to look at, not to reuse: see [COPYRIGHT.md](COPYRIGHT.md).
