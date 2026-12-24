@@ -359,10 +359,17 @@ export async function act(db: SQLiteDatabase, id: string, a: Action, memberId: s
       );
       await logEvent(db, id, memberId, a.type);
       break;
-    case 'restored':
+    case 'restored': {
+      // finishing it counted as a use: go back to the last real one
+      const s = await db.getFirstAsync<{ status: string }>('SELECT status FROM stock WHERE id = ?', id);
+      if (s?.status === 'finished') {
+        const u = await db.getFirstAsync<{ member_id: string | null; at: string }>(`SELECT member_id, at FROM events WHERE stock_id = ? AND action = 'used' ORDER BY at DESC LIMIT 1`, id);
+        await db.runAsync('UPDATE stock SET last_used_on = ?, last_used_by = ? WHERE id = ?', u ? today(new Date(u.at)) : null, u?.member_id ?? null, id);
+      }
       await db.runAsync(`UPDATE stock SET status = 'active', updated_at = ? WHERE id = ?`, ts, id);
       await logEvent(db, id, memberId, 'restored');
       break;
+    }
   }
   bump();
 }

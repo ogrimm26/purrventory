@@ -47,7 +47,6 @@ export const CatFace = memo(function CatFace({ coat, mood = 'neutral', size = 48
 /** `line`: the outline colour, for an icon on a colour that is light in both themes (an orange button). */
 export const Icon = memo(function Icon({ name, size = 28, muted, line }: { name: IconName; size?: number; muted?: boolean; line?: string }) {
   const scheme = useTheme();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const xml = useMemo(() => iconSvg(name, line ?? C.catLine, muted, scheme === 'dark' && !line), [name, muted, line, scheme]);
   return <SvgXml xml={xml} width={size} height={size} />;
 });
@@ -312,7 +311,7 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
   );
 }
 
-export function Chip({ label, selected, onPress, color, icon }: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName }) {
+export function Chip({ label, selected, onPress, color, icon, food }: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName; food?: { name: string; category: string } }) {
   useTheme();
   return (
     <Squish
@@ -324,9 +323,9 @@ export function Chip({ label, selected, onPress, color, icon }: { label: string;
       scaleTo={0.94}
       style={{
         borderRadius: R.pill,
-        paddingLeft: icon ? 6 : 12,
+        paddingLeft: icon || food ? 6 : 12,
         paddingRight: 12,
-        paddingVertical: icon ? 4 : 7,
+        paddingVertical: icon || food ? 4 : 7,
         minHeight: 44, // a comfortable thumb target (round 5 review: chips were 34–38 pt)
         borderWidth: 2,
         flexDirection: 'row',
@@ -336,7 +335,7 @@ export function Chip({ label, selected, onPress, color, icon }: { label: string;
         borderColor: selected ? C.ink : C.line,
       }}
     >
-      {icon ? <Icon name={icon} size={24} /> : null}
+      {food ? <ItemIcon name={food.name} category={food.category} size={26} /> : icon ? <Icon name={icon} size={24} /> : null}
       <T size={14} weight={selected ? 'bold' : 'regular'}>
         {label}
       </T>

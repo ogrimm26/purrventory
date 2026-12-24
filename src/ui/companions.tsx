@@ -124,7 +124,7 @@ export function Peeker({
 
   useEffect(() => {
     if (!on) {
-      if (here) duckOut(0, WITHDRAW, gone);
+      if (here) duckOut(0, WITHDRAW, () => (setEvent(null), gone())); // or the next cat to rise replays this one's scowl
       return;
     }
     const first = setTimeout(prowl, rand(2500, 5000));
@@ -166,7 +166,8 @@ export function Peeker({
 
 /**
  * Every so often a paw reaches in from the right edge of the screen and bats
- * at the wrapped card twice (the card gets nudged), then withdraws.
+ * at the wrapped card's edge (the card gets nudged), then withdraws. It stays
+ * short of what the card says.
  */
 export function BatPaw({ coat, children, every = BAT_EVERY }: { coat?: string; children: ReactNode; every?: [number, number] }) {
   const scheme = useTheme();
@@ -187,24 +188,22 @@ export function BatPaw({ coat, children, every = BAT_EVERY }: { coat?: string; c
     const live = clock.start();
     while (live()) {
       setShown(true);
-      ease(reach, 0.75, 900, Easing.out(Easing.cubic)).start(); // creep in
-      await clock.sleep(900 + 500);
-      for (let i = 0; i < 2 && live(); i++) {
-        // bat: the paw darts the last bit, the card gets pushed a little
-        ease(reach, 1, 160, Easing.out(Easing.quad)).start();
-        await clock.sleep(90);
-        if (!live()) return;
-        ease(nudge, 1, 120, Easing.out(Easing.quad)).start();
-        await clock.sleep(120);
-        if (!live()) return;
-        ease(reach, 0.75, 320).start();
-        ease(nudge, 0, 420).start();
-        await clock.sleep(420 + 380);
-      }
-      await clock.sleep(400);
+      ease(reach, 0.45, 700, Easing.out(Easing.cubic)).start(); // creep in
+      await clock.sleep(700 + 300);
       if (!live()) return;
-      ease(reach, 0, 800).start();
-      await clock.sleep(850);
+      // bat: the paw darts the last bit, the card gets pushed a little
+      ease(reach, 0.7, 160, Easing.out(Easing.quad)).start();
+      await clock.sleep(90);
+      if (!live()) return;
+      ease(nudge, 1, 120, Easing.out(Easing.quad)).start();
+      await clock.sleep(120);
+      if (!live()) return;
+      ease(reach, 0.45, 320).start();
+      ease(nudge, 0, 420).start();
+      await clock.sleep(420 + 150);
+      if (!live()) return;
+      ease(reach, 0, 500).start();
+      await clock.sleep(550);
       if (!live()) return;
       setShown(false);
       await clock.sleep(rand(every[0], every[1]));

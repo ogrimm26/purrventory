@@ -4,7 +4,7 @@ import { Canvas, Group, ImageShader, Path, Skia, useImage, Vertices, type SkPoin
 import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { boneMatrices, skin } from '@/cats/rig';
 import { createCat, stepCat, stepWalk, type CatEvent, type CatState, type Temper } from '@/cats/behaviour';
-import { RIG_LID, RIG_SRC, RIGS, type RigName } from '@/cats/rigs';
+import { RIG_LASH, RIG_LID, RIG_SRC, RIGS, type RigName } from '@/cats/rigs';
 
 /**
  * A cat drawn as a bendable mesh at the display's frame rate: the drawing is
@@ -107,7 +107,9 @@ export default function RigCatImpl({
     if (L >= 0.02) {
       for (const e of rig.eyes) {
         const ye = e.y + e.h * Math.min(1.08, L * 1.08);
-        const bow = e.h * 0.16 * Math.min(1, L * 1.5);
+        // on its way down the lid's edge arches (sagging, it left two sharp corners of eye: a glare); shut, it smiles
+        const smile = L < 0.7 ? -1 : -1 + (2 * (Math.min(1, L) - 0.7)) / 0.3;
+        const bow = e.h * 0.16 * Math.min(1, L * 1.5) * smile;
         const inset = e.w * 0.08;
         // lid = eye oval ∩ above the edge curve; built as the oval's top arc down to the edge curve
         const cx = e.x + e.w / 2;
@@ -129,7 +131,8 @@ export default function RigCatImpl({
   const lidShape = useDerivedValue(() => lids.value.shape);
   const lashPath = useDerivedValue(() => lids.value.lash);
   const lashA = useDerivedValue(() => lids.value.a);
-  const lashW = Math.max(1.2, 3.2 * k);
+  const lashColor = RIG_LASH[coat] ?? RIG_LASH.ginger;
+  const lashW = lashColor === RIG_LASH.ginger ? Math.max(1.2, 3.2 * k) : Math.max(1.6, 4 * k); // the pale lash of the black coats needs more
 
   if (!image || !skinImg) return <>{fallback ?? <Canvas style={{ width: W, height: H, margin: -rig.pad * k }} />}</>;
   return (
@@ -149,7 +152,7 @@ export default function RigCatImpl({
           </Vertices>
         </Group>
       ) : null}
-      <Path path={lashPath} style="stroke" strokeWidth={lashW} strokeCap="round" color="#2b1a12" opacity={lashA} />
+      <Path path={lashPath} style="stroke" strokeWidth={lashW} strokeCap="round" color={lashColor} opacity={lashA} />
     </Canvas>
   );
 }

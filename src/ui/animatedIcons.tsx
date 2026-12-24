@@ -122,7 +122,7 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
 
 /** A tab's icon in the bar; the chosen one sits on a peach pill. */
 export function TabBarIcon({ name, active }: { name: 'home' | 'search' | 'places' | 'cats'; active: boolean }) {
-  useTheme();
+  const dark = useTheme() === 'dark';
   const reducedMotion = useReducedMotion();
   const [v] = useState(() => new Animated.Value(active ? 1 : 0));
   useEffect(() => {
@@ -140,7 +140,7 @@ export function TabBarIcon({ name, active }: { name: 'home' | 'search' | 'places
           top: 0,
           bottom: 0,
           borderRadius: 16,
-          backgroundColor: C.peach,
+          backgroundColor: dark ? C.peach : C.butter, // the house icon is peach itself
           opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
           transform: [{ scaleX: v.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }],
         }}

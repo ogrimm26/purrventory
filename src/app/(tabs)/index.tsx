@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Platform, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -10,15 +10,16 @@ import { useDbQuery } from '@/db/bus';
 import { moodFor, today, worst } from '@/domain/expiry';
 import { isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
-import { Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
-import { goneToast, openItemSheet, toast } from '@/ui/overlay';
+import { Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, shieldTaps, StockRowCard, T } from '@/ui/components';
+import { goneToast, openItemSheet, shortName, toast } from '@/ui/overlay';
 import { Cell, LayoutAnimationConfig } from '@/ui/Reflow';
 import { D, EASE, SPRING, useReducedMotion } from '@/ui/motion';
 import type { IconName } from '@/ui/icons';
+import { HeroScene } from '@/ui/HeroScene';
 import { BatPaw, useHouseholdCoats } from '@/ui/companions';
 import { useMe } from '@/ui/useMe';
 import { useTheme } from '@/ui/settings';
-import { C, freshStyle } from '@/ui/theme';
+import { C, freshStyle, sticker } from '@/ui/theme';
 
 const NATIVE = Platform.OS !== 'web';
 
@@ -39,15 +40,16 @@ let expiredNoticeSeen = false;
 /** The cat stretches awake on the day's first look at a stash with food in it. */
 let greetingChecked = false;
 
+/** Short enough for one line beside the cat. */
 const PET_LINES = [
   'Prrrrrr…',
   'More chin scratches, please.',
-  'I would also accept paneer as payment.',
-  'Mrrp! I guard the fridge with my life.',
+  'I also accept paneer as payment.',
+  'I guard the fridge with my life.',
   'You may pet me three more times.',
-  'I checked the fridge. Twice. For science.',
-  'Is it dinner time? It feels like dinner time.',
-  'I knocked nothing off the shelf today. You are welcome.',
+  'I checked the fridge. Twice.',
+  'Is it dinner time? Feels like it.',
+  'Knocked nothing over today. Yet.',
 ];
 
 type Filter = 'all' | Storage;
@@ -60,9 +62,12 @@ export default function Home() {
   const db = useSQLiteContext();
   const { data: all, loading } = useDbQuery(listActive, [], [] as StockView[]);
   const [petLine, setPetLine] = useState<string | null>(null);
+  const petTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(petTimer.current), []);
   const [picked, setFilter] = useState<Filter>('all');
   const storages = (Object.keys(STORAGE_INFO) as Storage[]).filter((s) => all.some((i) => i.storage === s));
-  const filter = picked !== 'all' && storages.includes(picked) ? picked : 'all'; // its last item gone: back to everything
+  const filter = picked !== 'all' && storages.includes(picked) ? picked : 'all';
+  if (!loading && picked !== filter) setFilter('all'); // its last item gone: back to everything, and it stays there
   const here = (list: StockView[]) => (filter === 'all' ? list : list.filter((i) => i.storage === filter));
 
   const [slides, setSlides] = useState<Slide[]>([]);
@@ -95,6 +100,12 @@ export default function Home() {
       if (fresh.length <= 3) setArrived((a) => ({ id: a.id + 1, ids: fresh }));
     }, [all, loading]),
   );
+  // the flash is for now, not for whenever a filter brings the row back
+  useEffect(() => {
+    if (!arrived.ids.length) return;
+    const t = setTimeout(() => setArrived((a) => ({ ...a, ids: [] })), 700);
+    return () => clearTimeout(t);
+  }, [arrived]);
   // On the web a cell remembers where it was at its last render, to fade out from there; a render while this screen was
   // hidden left it with nothing, so render once more when the screen is back and still.
   const [, setVisit] = useState(0);
@@ -179,7 +190,7 @@ export default function Home() {
       putBack(ids);
       throw e;
     }
-    goneToast(db, ids, me?.id ?? null, list.length === 1 ? `${list[0].name} is out. Bye!` : `${list.length} gone-off things are out.`, 'sad', () => putBack(ids));
+    goneToast(db, ids, me?.id ?? null, list.length === 1 ? `${shortName(list[0].name)} is out. Bye!` : `${list.length} gone-off things are out.`, 'sad', () => putBack(ids));
   };
   /** Forget that rows were swiped away, so they show again (as new copies: the old ones are off to the side). */
   const putBack = (ids: string[]) => {
@@ -187,6 +198,7 @@ export default function Home() {
     setLaps((l) => ({ ...l, ...Object.fromEntries(ids.map((id) => [id, (l[id] ?? 0) + 1])) }));
   };
   const spoilt = all.filter((i) => i.freshness === 'expired').length; // the tile counts the whole stash, like its neighbours
+  const soon = all.filter((i) => ['soon', 'today'].includes(i.freshness)).length;
   const goneOff = here(all).filter((i) => i.freshness === 'expired');
   const dueToday = all.some((i) => i.freshness === 'today');
 
@@ -225,7 +237,8 @@ export default function Home() {
         );
       cells.push(
         <Cell key={i.id} fades>
-          {i.id === firstId ? <BatPaw coat={coats[1]}>{row}</BatPaw> : row}
+          {/* every row has the wrapper: one that becomes the first must not be rebuilt under the finger */}
+          <BatPaw coat={i.id === firstId ? coats[1] : undefined}>{row}</BatPaw>
         </Cell>,
       );
     }
@@ -235,7 +248,7 @@ export default function Home() {
     cells.push(
       <Cell key="throw-all" fades>
         <View style={{ alignItems: 'center' }}>
-          <Button label={`Throw out all ${goneOff.length} gone-off`} icon="trash" onPress={() => throwOut(goneOff)} small />
+          <Button label={`Throw out all ${goneOff.length} gone-off`} icon="trash" onPress={() => (shieldTaps(), throwOut(goneOff))} small />
         </View>
       </Cell>,
     );
@@ -244,16 +257,15 @@ export default function Home() {
   section('rest', urgent.length + opened.length + low.length ? 'Everything else' : 'In the stash', rest, 'shelf');
   if (rows.length)
     cells.push(
-      <Cell key="tip" fades>
-        <T size={13} color={C.inkSoft} style={{ textAlign: 'center', marginTop: 6 }}>
-          Tip: press and hold an item for quick paws.
-        </T>
-      </Cell>,
+      // not a Cell: gliding, it would cross the rows
+      <T key="tip" size={13} color={C.inkSoft} style={{ textAlign: 'center', marginTop: 6 }}>
+        Tip: press and hold an item for quick paws.
+      </T>,
     );
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Screen>
+      <Screen style={{ paddingTop: 4 }}>
         <Card
           style={{
             flexDirection: 'row',
@@ -263,6 +275,7 @@ export default function Home() {
             borderColor: C.heroLine,
           }}
         >
+          <HeroScene />
           <Mascot
             leaps
             mood={mood}
@@ -270,18 +283,19 @@ export default function Home() {
             cue={cue}
             onPet={() => {
               setPetLine(PET_LINES[Math.floor(Math.random() * PET_LINES.length)]);
-              setTimeout(() => setPetLine(null), 2400);
+              clearTimeout(petTimer.current);
+              petTimer.current = setTimeout(() => setPetLine(null), 2400);
             }}
           />
           <View style={{ flex: 1, gap: 4 }}>
-            <T weight="bold" size={24}>
+            <T weight="bold" size={26}>
               {me ? `Hi ${me.name}!` : 'Hello!'}
             </T>
-            <T size={15} color={C.inkSoft}>
+            <T size={15}>
               {line}
             </T>
             {/* a pet gets a reply under the status line, never instead of it */}
-            <T size={13} color={C.inkSoft} numberOfLines={1} style={{ opacity: petLine ? 1 : 0 }}>
+            <T size={13} numberOfLines={1} style={{ opacity: petLine ? 1 : 0 }}>
               {petLine ?? ' '}
             </T>
           </View>
@@ -289,14 +303,16 @@ export default function Home() {
 
         {/* no napping cat on the tiles: it didn't fit, and its drop behind the tile read as falling off (owner, 22 Dec) */}
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Stat n={loading ? null : all.length} label="in the stash" color={C.lavender} />
+          <Stat n={loading ? null : all.length} label="in the stash" color={C.lavender} edge={C.edgeLavender} />
           <Stat
-            n={loading ? null : all.filter((i) => ['soon', 'today'].includes(i.freshness)).length}
-            label={spoilt ? `eat soon\n${spoilt} gone off` : 'eat soon'}
+            key={spoilt ? 'spoilt' : 'soon'} // they count different things: no rolling from one to the other
+            n={loading ? null : spoilt || soon}
+            label={spoilt ? `gone off\n${soon} eat soon` : 'eat soon'}
             color={spoilt ? freshStyle('expired').bg : dueToday ? freshStyle('today').bg : C.butter}
+            edge={spoilt ? C.edgeRose : dueToday ? C.edgeToday : C.edgeButter}
             ink={spoilt ? freshStyle('expired').fg : dueToday ? freshStyle('today').fg : undefined}
           />
-          <Stat n={loading ? null : all.filter((i) => i.opened_on).length} label="opened" color={C.mint} />
+          <Stat n={loading ? null : all.filter((i) => i.opened_on).length} label="opened" color={C.mint} edge={C.edgeMint} />
         </View>
 
         {storages.length > 1 ? (
@@ -336,13 +352,14 @@ export default function Home() {
 }
 
 /** `n` null while the stash is still being read: the first real number is simply there, only changes move. */
-function Stat({ n, label, color, ink }: { n: number | null; label: string; color: string; ink?: string }) {
+function Stat({ n, label, color, edge, ink }: { n: number | null; label: string; color: string; edge: string; ink?: string }) {
   const reducedMotion = useReducedMotion();
   const [num, setNum] = useState<{ now: number | null; was: number | null }>({ now: n, was: null });
   if (n !== num.now) setNum({ now: n, was: num.now });
   const [roll] = useState(() => new Animated.Value(1)); // 0: the old number, 1: the new one
   const [pop] = useState(() => new Animated.Value(1));
-  useEffect(() => {
+  // before the browser paints, or the new number shows for a frame before it rolls in
+  useLayoutEffect(() => {
     if (num.was === null || reducedMotion) return;
     roll.setValue(0);
     pop.setValue(1.04);
@@ -364,7 +381,8 @@ function Stat({ n, label, color, ink }: { n: number | null; label: string; color
         paddingVertical: 8,
         alignItems: 'center',
         borderWidth: 2,
-        borderColor: C.line,
+        borderColor: edge,
+        boxShadow: sticker(edge),
         backgroundColor: color,
         transform: [{ scale: pop }],
       }}
@@ -373,12 +391,12 @@ function Stat({ n, label, color, ink }: { n: number | null; label: string; color
         {num.was === null ? null : (
           <Animated.View
             aria-hidden
-            style={{ position: 'absolute', left: -20, right: -20, top: 0, alignItems: 'center', opacity: roll.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), transform: [{ translateY: roll.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) }] }}
+            style={{ position: 'absolute', left: -20, right: -20, top: 0, alignItems: 'center', opacity: roll.interpolate({ inputRange: [0, 0.45, 1], outputRange: [1, 0, 0] }), transform: [{ translateY: roll.interpolate({ inputRange: [0, 1], outputRange: [0, -20] }) }] }}
           >
             {digits(num.was)}
           </Animated.View>
         )}
-        <Animated.View style={{ opacity: roll, transform: [{ translateY: roll.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>{digits(num.now)}</Animated.View>
+        <Animated.View style={{ opacity: roll.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1] }), transform: [{ translateY: roll.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }] }}>{digits(num.now)}</Animated.View>
       </View>
       <T size={13} color={ink ?? C.inkSoft} style={{ textAlign: 'center', paddingHorizontal: 6 }}>
         {label}

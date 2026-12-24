@@ -5,8 +5,9 @@ import { D } from './motion';
 export { LayoutAnimationConfig } from 'react-native-reanimated';
 
 const SLIDE = LinearTransition.duration(D.enter);
-const COME = FadeIn.duration(D.exit);
-const GO = FadeOut.duration(D.micro);
+// what leaves is gone before the rest closes up over it, and what comes waits for its place to open
+const COME = FadeIn.duration(140).delay(100);
+const GO = FadeOut.duration(70);
 
 /**
  * One cell of a list that closes up smoothly: when others come, go or change places it glides to its new spot.

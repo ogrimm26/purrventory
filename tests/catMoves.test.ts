@@ -16,10 +16,10 @@ test('every move hands over at rest: awake on the front drawing, asleep on the l
   for (const [name, move] of Object.entries(ALL)) assert.deepEqual(track(move).at(-1)!.to, REST_BODY, name);
 });
 
-test('moves from sitting start on the front drawing too; waking starts on the sleeping one', () => {
+test('moves from sitting start on the front drawing or its neighbour (a tap must show at once); waking starts on the sleeping one', () => {
   for (const [name, move] of Object.entries(ALL)) {
     if (move === WAKE) continue;
-    assert.deepEqual([move[0].n, move[0].f], ['turn', 2], name);
+    assert.ok(move[0].n === 'turn' && (move[0].f === 2 || move[0].f === 3), name);
   }
   assert.deepEqual([WAKE[0].n, WAKE[0].f], ['wake', 1]);
 });

@@ -63,6 +63,11 @@ const FACE_FRONT: Step[] = [
   { n: 'turn', f: 0, ms: 60, cut: ROUND, to: { sx: 1, x: 0 }, ease: 'out' },
   ...turn([0, 70], [1, 70]),
 ];
+/** From lying to sitting in profile (facing right), through the half-risen drawings: they face left, so they are flipped. */
+const sitUp = (from: number, to: number): Step[] => [
+  { n: 'sit_up_l', f: 2, flip: true, ms: 60, cut: (from + to) / 2 + ROUND },
+  { n: 'sit_up_l', f: 3, flip: true, ms: 60, cut: to + ROUND },
+];
 /** Where the profile sits, so that lying down or getting up from a stretch keeps its paws and flower in place. */
 const SAT = -0.07;
 /** The way back: front → sitting in profile, facing right. */
@@ -75,7 +80,7 @@ const FRONT: Step = { n: 'turn', f: 2, ms: 40 };
 
 /** Turns round to the left, head first, and sinks to a half-crouch. */
 const TURN_LEFT: Step[] = [
-  ...turn([2, 50], [3, 50], [4, 55], [5, 70]),
+  ...turn([3, 50], [4, 55], [5, 70]),
   { n: 'sit_up_l', f: 3, ms: 60 },
   { n: 'sit_up_l', f: 2, ms: 70 },
 ];
@@ -97,7 +102,8 @@ const OUT_AND_BACK: Step[] = [
   { n: 'leap', f: 5, ms: 80, to: { x: -ROUND, y: 0 }, ease: 'out', easeY: 'in', aside: 'land' },
   { n: 'leap', f: 6, ms: 70, to: { sx: 1.06, sy: 0.92 }, ease: 'out' },
   { n: 'leap', f: 6, ms: 110, to: { sx: 1, sy: 1 }, ease: 'out' },
-  { n: 'leap', f: 7, ms: 100, cut: 0 }, // sits forward onto its front paws
+  ...sitUp(-ROUND, 0),
+  { n: 'leap', f: 7, ms: 100, cut: 0 },
   ...FACE_FRONT,
   FRONT,
 ];
@@ -109,8 +115,8 @@ export const LEAP_AWAY: Move = [{ ...TURN_LEFT[0], aside: 'mrrp' }, ...TURN_LEFT
 export const YARN_ROLL = 700;
 export const YARN_OFF = 260;
 export const YARN_CHASE: Move = [
-  { n: 'turn', f: 2, ms: 170, aside: 'ballIn' },
-  ...turn([3, 90], [4, 90], [5, 220]),
+  { n: 'turn', f: 3, ms: 90, aside: 'ballIn' },
+  ...turn([4, 90], [5, 290]),
   { n: 'sit_up_l', f: 3, ms: 60 },
   { n: 'sit_up_l', f: 2, ms: 70 },
   ...crouch(70),
@@ -120,7 +126,7 @@ export const YARN_CHASE: Move = [
 
 /** Tapped: a happy hop on the spot, seen from the side so the tail stays on its own side throughout. */
 export const HOP: Move = [
-  ...turn([2, 50], [3, 50], [4, 50]),
+  ...turn([3, 50], [4, 50]),
   { n: 'sit_up_l', f: 3, ms: 60 },
   { n: 'sit_up_l', f: 2, ms: 70 },
   { n: 'leap', f: 1, flip: true, ms: 130, to: { sx: 1.08, sy: 0.9 }, ease: 'out' },
@@ -139,10 +145,11 @@ export const HOP: Move = [
 const STRETCHED = -0.16;
 const HIND = 0.4; // hind feet, heights behind the middle of the drawing
 const STRETCH_OUT: Step[] = [
-  { n: 'leap', f: 6, ms: 110, cut: STRETCHED },
-  { n: 'wake', f: 4, ms: 500, to: { sx: 1.04, x: STRETCHED + 0.04 * HIND }, ease: 'inOut' },
-  { n: 'wake', f: 4, ms: 400, to: { sx: 1, x: STRETCHED }, ease: 'inOut' },
-  { n: 'leap', f: 6, ms: 110 },
+  { n: 'leap', f: 6, ms: 110, cut: STRETCHED, to: { sy: 0.9 }, ease: 'in' }, // sinks, then the rump comes up
+  { n: 'wake', f: 4, ms: 140, to: { sy: 1 }, ease: 'out' },
+  { n: 'wake', f: 4, ms: 380, to: { sx: 1.04, x: STRETCHED + 0.04 * HIND }, ease: 'inOut' },
+  { n: 'wake', f: 4, ms: 380, to: { sx: 1, sy: 0.93, x: STRETCHED }, ease: 'inOut' },
+  { n: 'leap', f: 6, ms: 110, to: { sy: 1 }, ease: 'out' },
 ];
 
 /** From the sleeping cat: stirs, opens its eyes, lifts its head, has a long stretch, sits up and faces front. */
@@ -151,13 +158,22 @@ export const WAKE: Move = [
   { n: 'wake', f: 2, ms: 420 },
   { n: 'wake', f: 3, ms: 300 },
   ...STRETCH_OUT,
+  ...sitUp(STRETCHED, SAT),
   { n: 'leap', f: 7, ms: 160, cut: SAT },
   ...FACE_FRONT,
   FRONT,
 ];
 
+/** The sleeping cat, tapped: opens an eye at you and dozes off again. */
+export const STIR: Move = [
+  { n: 'wake', f: 1, ms: 200 },
+  { n: 'wake', f: 2, ms: 500 },
+  { n: 'wake', f: 1, ms: 200 },
+  { n: 'curl', f: 5, ms: 60 },
+];
+
 /** Now and then: a stretch, from sitting and back. */
-export const STRETCH: Move = [...FACE_RIGHT, { n: 'leap', f: 7, ms: 140 }, ...STRETCH_OUT, { n: 'leap', f: 7, ms: 160, cut: SAT }, ...FACE_FRONT, FRONT];
+export const STRETCH: Move = [...FACE_RIGHT, { n: 'leap', f: 7, ms: 140 }, ...STRETCH_OUT, ...sitUp(STRETCHED, SAT), { n: 'leap', f: 7, ms: 160, cut: SAT }, ...FACE_FRONT, FRONT];
 
 /** Now and then: looks away over its shoulder, blinks, glances back at you, flicks its tail. */
 export const LOOK_AWAY: Move = [
@@ -190,12 +206,13 @@ export const LIE_DOWN: Move = [
 /** One bound: which leap drawing, how long. */
 export const STRIDE = [
   [2, 80],
-  [3, 110],
+  [3, 100],
   [4, 90],
-  [5, 80],
-  [6, 70],
+  [5, 90],
 ] as const;
 export const STRIDE_MS = STRIDE.reduce((t, [, ms]) => t + ms, 0);
+/** The drawings don't float quite where the arc wants them: this much lower (pt, on a 64 pt cat). */
+export const NUDGE: Partial<Record<number, number>> = { 2: 6, 3: -8 };
 /** Off the ground from the push (2) until the front paws land (5). */
 export const AIR_MS = STRIDE[0][1] + STRIDE[1][1] + STRIDE[2][1];
 export const GALLOP_SPEED = 238; // pt a second: 1.6 cat heights a bound

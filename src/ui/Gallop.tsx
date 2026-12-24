@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, useWindowDimensions, View } from 'react-native';
 import { SPRITES, SPRITE_SRC } from '@/cats/sprites';
 import { FRAME_LIFT } from '@/cats/spriteScale';
-import { AIR_MS, gallopPlan, PRINT_MS, STRIDE, STRIDE_MS } from './catMoves';
+import { AIR_MS, gallopPlan, NUDGE, PRINT_MS, STRIDE, STRIDE_MS } from './catMoves';
 import { Icon } from './components';
 import { useReducedMotion } from './motion';
 import { coatId, sized } from './SpriteCat';
@@ -76,7 +76,7 @@ function Run({ coat, bottom, onDone }: { coat: string; bottom: number; onDone: (
       x: t.interpolate({ inputRange: [0, plan.runMs], outputRange: [plan.from - w / 2, plan.to - w / 2], extrapolate: 'clamp' }),
       arc: stride.interpolate(ARC),
       // the strip's drawings already float: put each on the ground, so the arc is the only height
-      ground: stride.interpolate(perFrame((f) => (FRAME_LIFT.leap?.[f] ?? 0) * box)),
+      ground: stride.interpolate(perFrame((f) => (FRAME_LIFT.leap?.[f] ?? 0) * box + (NUDGE[f] ?? 0))),
       frame: stride.interpolate(perFrame((f) => -f * w)),
     };
   });

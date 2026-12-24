@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -26,6 +26,7 @@ export default function Onboarding() {
   const [cue, setCue] = useState<{ id: number; who: 'a' | 'b' }>({ id: 0, who: 'a' });
   const react = (who: 'a' | 'b') => setCue((c) => ({ id: c.id + 1, who }));
   const cueFor = (who: 'a' | 'b') => (cue.who === who ? { id: cue.id, kind: 'perk' as const } : undefined);
+  const saving = useRef(false); // a double tap must not add the cats twice
   const ready = a.name.trim().length > 0;
 
   return (
@@ -68,12 +69,14 @@ export default function Onboarding() {
         </Card>
 
         <Button
-          label="Let's go"
+          label={ready ? "Let's go" : 'Add a name first'}
           icon="paw"
           sfx="none"
           disabled={!ready || (!meIsA && !b.name.trim())}
           style={{ marginTop: 8 }}
           onPress={async () => {
+            if (saving.current) return;
+            saving.current = true;
             const idA = await upsertMember(db, a);
             const idB = b.name.trim() ? await upsertMember(db, b) : null;
             await setSetting(db, 'me', meIsA ? idA : idB);

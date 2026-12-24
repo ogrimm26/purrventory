@@ -11,7 +11,7 @@ import { addDays, describeAgo, describeDaysLeft, formatDate, moodFor, today } fr
 import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, shieldTaps, T } from '@/ui/components';
 import { UseFlow } from '@/ui/UseFlow';
 import { fx } from '@/ui/feedback';
-import { celebrate, goneToast, toast } from '@/ui/overlay';
+import { celebrate, goneToast, shortName, toast } from '@/ui/overlay';
 import { WithTabBar } from '@/ui/QuickBar';
 import { clearAdded, knownStock, wasJustAdded } from '@/ui/stockCache';
 import { EASE, SPRING, useReducedMotion } from '@/ui/motion';
@@ -146,7 +146,7 @@ export default function ItemScreen() {
                   shieldTaps();
                   await act(db, id, { type: 'discarded' }, who);
                   fx.discarded();
-                  goneToast(db, [id], who, `${item.name} is out. Bye!`, 'sad');
+                  goneToast(db, [id], who, `${shortName(item.name)} is out. Bye!`, 'sad');
                 }}
               />
             ) : null}
@@ -203,7 +203,7 @@ export default function ItemScreen() {
                   await act(db, id, { type: 'finished' }, who);
                   fx.finished();
                   celebrate();
-                  goneToast(db, [id], who, 'All gone! Add more when you buy it.');
+                  goneToast(db, [id], who, 'All gone! Nicely done.');
                 }}
               />
               <Button

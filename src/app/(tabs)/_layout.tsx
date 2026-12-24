@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Redirect, router, Tabs, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,18 +7,19 @@ import { C, F, TAB_BAR } from '@/ui/theme';
 import { useTheme } from '@/ui/settings';
 import { fx } from '@/ui/feedback';
 import { CatFab, TabBarIcon } from '@/ui/animatedIcons';
+import { lastTab } from '@/ui/QuickBar';
 import { D, EASE, useReducedMotion } from '@/ui/motion';
 
 type TabsOptions = Extract<React.ComponentProps<typeof Tabs>['screenOptions'], object>;
 
-/** The tab you're in slides out a little and fades, the next one follows from the side it sits on. */
+/** The tab you're in slides aside and fades, then the next one comes in from its own side: never both at once. */
 const SHIFT: TabsOptions = {
   animation: 'shift',
   transitionSpec: { animation: 'timing', config: { duration: D.back, easing: EASE.in } },
   sceneStyleInterpolator: ({ current }) => ({
     sceneStyle: {
-      opacity: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, 1, 0] }),
-      transform: [{ translateX: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [-28, 0, 28] }) }],
+      opacity: current.progress.interpolate({ inputRange: [-1, -0.5, 0, 0.5, 1], outputRange: [0, 0, 1, 0, 0] }),
+      transform: [{ translateX: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [-20, 0, 20] }) }],
     },
   }),
 };
@@ -35,12 +36,14 @@ function useTabOpen(name: Name) {
   const path = usePathname();
   const [last, setLast] = useState(path);
   if (path !== last && Object.values(PATHS).includes(path)) setLast(path);
+  useEffect(() => {
+    lastTab.path = last;
+  }, [last]);
   return last === PATHS[name];
 }
 const icon = (name: Name) =>
-  function Icon({ focused }: { focused: boolean }) {
-    const open = useTabOpen(name);
-    return <TabBarIcon name={name} active={focused && open} />;
+  function Icon() {
+    return <TabBarIcon name={name} active={useTabOpen(name)} />;
   };
 
 export default function TabsLayout() {
@@ -56,7 +59,7 @@ export default function TabsLayout() {
         ...(reduced ? FADE : SHIFT),
         headerStyle: { backgroundColor: C.bg },
         headerShadowVisible: false,
-        headerTitleStyle: { fontFamily: F.bold, color: C.ink, fontSize: 20 },
+        headerTitleStyle: { fontFamily: F.bold, color: C.ink, fontSize: 26 },
         tabBarStyle: { backgroundColor: C.tabBar, borderTopColor: C.line, borderTopWidth: 2, height: TAB_BAR + insets.bottom, paddingTop: 6 },
         tabBarIconStyle: { width: 56, height: 32 },
         tabBarLabelStyle: { fontFamily: F.medium, fontSize: 12 },

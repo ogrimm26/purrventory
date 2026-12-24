@@ -9,6 +9,8 @@ import { C, R } from './theme';
 const NATIVE = Platform.OS !== 'web';
 /** Extra panel below the screen's edge, so the spring's overshoot never lifts it off the bottom. */
 const BELOW = 40;
+/** Its own layer on the web, so the browser needn't repaint it as it moves. */
+const LAYER = (Platform.OS === 'web' ? { willChange: 'transform' } : {}) as ViewStyle;
 /** On the web, dragging the handle must not also scroll or refresh the page. */
 const NO_PAGE_DRAG = (Platform.OS === 'web' ? { touchAction: 'none' } : {}) as ViewStyle;
 
@@ -29,7 +31,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   const [y] = useState(() => new Animated.Value(screen)); // out of sight until its height is known
   const height = useRef(0); // 0 until measured
   const opened = useRef(open);
-  const drag = useRef<{ from: number; at: number; dy: number; v: number } | null>(null);
+  const drag = useRef<{ from: number; at: number; dy: number; v: number; base: number } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -66,13 +68,14 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
     const d = drag.current;
     drag.current = null;
     if (!d) return;
-    if (d.dy > 90 || d.v > 0.7) onClose();
+    const flick = Date.now() - d.at < 80 && d.v > 0.7; // held still before letting go: not a flick
+    if (d.dy > 90 || flick) onClose();
     else rise();
   };
   const moved = (e: GestureResponderEvent) => {
     const d = drag.current;
     if (!d) return;
-    const dy = Math.max(0, e.nativeEvent.pageY - d.from);
+    const dy = Math.max(0, d.base + e.nativeEvent.pageY - d.from);
     const now = Date.now();
     d.v = (dy - d.dy) / Math.max(1, now - d.at);
     d.dy = dy;
@@ -86,11 +89,20 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
       <Pressable accessibilityRole="button" accessibilityLabel="Close" style={{ flex: 1 }} onPress={onClose} />
       <Animated.View
         onLayout={(e) => {
-          const first = !height.current;
-          height.current = e.nativeEvent.layout.height;
-          if (!first || !opened.current) return;
-          y.setValue(reduced ? 0 : height.current);
-          rise();
+          const was = height.current;
+          const now = e.nativeEvent.layout.height;
+          height.current = now;
+          if (!opened.current) return;
+          if (!was) {
+            y.setValue(reduced ? 0 : now);
+            rise();
+          } else if (now > was && !drag.current && !reduced) {
+            // a taller step: grow from where the panel's edge is now, not in one jump
+            y.stopAnimation((at) => {
+              y.setValue(at + now - was);
+              rise();
+            });
+          }
         }}
         style={{
           maxHeight: screen * 0.85 + BELOW,
@@ -102,6 +114,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           borderColor: C.ink,
           opacity: reduced ? dim : 1,
           transform: [{ translateY: y }],
+          ...LAYER,
         }}
       >
         <View
@@ -110,7 +123,9 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           onMoveShouldSetResponder={() => true}
           onResponderTerminationRequest={() => false}
           onResponderGrant={(e) => {
-            drag.current = { from: e.nativeEvent.pageY, at: Date.now(), dy: 0, v: 0 };
+            const d = { from: e.nativeEvent.pageY, at: Date.now(), dy: 0, v: 0, base: 0 };
+            drag.current = d;
+            y.stopAnimation((at) => (d.base = at)); // caught while still springing: carry on from there
           }}
           onResponderMove={moved}
           onResponderRelease={letGo}
@@ -138,7 +153,7 @@ export function Swap({ id, children }: { id: string | number; children: ReactNod
 }
 function Fade({ on, children }: { on: boolean; children: ReactNode }) {
   const reduced = useReducedMotion();
-  const [v] = useState(() => new Animated.Value(on ? 0 : 1));
+  const [v] = useState(() => new Animated.Value(on ? 0.3 : 1));
   useEffect(() => {
     Animated.timing(v, { toValue: 1, duration: reduced ? 120 : D.micro, useNativeDriver: NATIVE }).start();
   }, [v, reduced]);

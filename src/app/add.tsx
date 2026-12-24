@@ -25,7 +25,7 @@ import { describeLife, LIFE_STOPS, nearestStop, PRESETS, type Preset } from '@/d
 import { Appear, Button, Card, CatFace, Chip, ChipRow, Field, ItemIcon, Screen, shieldTaps, Squish, T } from '@/ui/components';
 import { PawSlider, Segmented, Stepper, Toggle } from '@/ui/controls';
 import { fx } from '@/ui/feedback';
-import { toast } from '@/ui/overlay';
+import { shortName, toast } from '@/ui/overlay';
 import { useTheme } from '@/ui/settings';
 import { keepStock, markAdded } from '@/ui/stockCache';
 import { useMe } from '@/ui/useMe';
@@ -210,7 +210,7 @@ export default function AddScreen() {
       markAdded(id);
       const saved = await getStock(db, id).catch(() => null);
       if (saved) keepStock(saved); // its page opens with it, not blank
-      toast(`${f.name.trim()} is in the stash!`, { icon: categoryById(f.category).id as IconName });
+      toast(`${shortName(f.name.trim())} is in the stash!`, { food: { name: f.name, category: f.category } });
       router.replace(`/item/${id}`);
     }
   };
@@ -260,7 +260,7 @@ export default function AddScreen() {
                 </T>
                 <ChipRow scroll>
                   {recent.map((r) => (
-                    <Chip key={r.name} label={r.name} icon={r.category as IconName} onPress={() => applySuggestion(r)} />
+                    <Chip key={r.name} label={r.name} food={r} onPress={() => applySuggestion(r)} />
                   ))}
                 </ChipRow>
               </>

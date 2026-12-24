@@ -26,7 +26,7 @@ export interface CatEvent {
 /** How long each event lasts, seconds. */
 export const EVENT_S: Record<CatEventKind, number> = { pet: 1.75, perk: 1.85, blink: 1.43, duck: 0.7 };
 /** Going to the drawn pose before a drawing takes over, and back to life after it, seconds. */
-export const HOLD_S = 0.09;
+export const HOLD_S = 0.055;
 const LIVE_S = 0.5;
 
 export interface CatState {
@@ -246,7 +246,7 @@ export function stepCat(s: CatState, dt: number, temper: Temper, ev: CatEvent | 
     } else if (s.evKind === 'perk') {
       busy = swell(u, 0.22, 1.2, 0.4);
       const nods = u > 1.2 && u < 1.8 ? Math.sin((Math.PI * (u - 1.2)) / 0.3) ** 2 : 0;
-      evHead = -0.12 * swell(u, 0.22, 0.7, 0.3) + 0.06 * nods;
+      evHead = -0.18 * swell(u, 0.22, 0.7, 0.3) + 0.06 * nods;
       evY = 3 * nods;
       evEar = flickAt(u) + 0.9 * flickAt(u - 0.3);
     } else if (s.evKind === 'blink') {
@@ -284,8 +284,8 @@ export function stepCat(s: CatState, dt: number, temper: Temper, ev: CatEvent | 
     if (u < 1) deep = 1 + 0.9 * Math.sin(Math.PI * u);
     else s.sighAt = t + between(s, sleepy ? 10 : 14, sleepy ? 20 : 30);
   }
-  p.sy[iChest] = 1 + (sleepy ? 0.024 : 0.011) * breath * deep;
-  p.sx[iChest] = 1 + (sleepy ? 0.012 : 0.007) * breath * deep;
+  p.sy[iChest] = 1 + (sleepy ? 0.03 : 0.011) * breath * deep;
+  p.sx[iChest] = 1 + (sleepy ? 0.015 : 0.007) * breath * deep;
   // slow weight shift
   p.rot[iBody] = 0.006 * Math.sin((2 * Math.PI * t) / 9.3) + 0.003 * Math.sin((2 * Math.PI * t) / 5.1 + 1.3);
 

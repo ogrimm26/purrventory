@@ -9,7 +9,7 @@ import { RigCat } from './RigCat';
 import { useReducedMotion } from './motion';
 import { useOnStage } from './companionState';
 import { catClock } from './catClock';
-import { HOP, LEAP_AWAY, LIE_DOWN, LOOK_AWAY, REST_BODY, STRETCH, strips, WAKE, YARN_CHASE, YARN_OFF, YARN_ROLL, type Body, type Ease, type Move } from './catMoves';
+import { HOP, LEAP_AWAY, LIE_DOWN, LOOK_AWAY, REST_BODY, STRETCH, strips, WAKE, YARN_CHASE, YARN_OFF, YARN_ROLL, type Body, type Ease, type Move, STIR, type Aside } from './catMoves';
 import { EVENT_S, HOLD_S, type CatEvent, type CatEventKind, type Temper } from '@/cats/behaviour';
 
 /**
@@ -175,7 +175,7 @@ const BALL_OUT = -1.7;
 const rolls = (heights: number, height: number) => `${((heights * height) / (Math.PI * BALL)) * 360}deg`;
 let yarnPlayed = false; // the ball comes once per app opening
 
-const VEIL = 180;
+const VEIL = 120;
 
 export type CueKind = 'perk' | 'blink' | 'pet' | 'wake';
 export interface Cue {
@@ -227,11 +227,13 @@ export function Mascot({
   // a screen that is still loading looks like an empty one, so a cat that starts asleep appears a moment late: by then
   // it is known whether it really sleeps
   const [veil] = useState(() => new Animated.Value(mood === 'sleepy' ? 0 : 1));
+  const pressed = useRef(false);
   const now = useRef({
     busy: false,
     soft: false, // busy, but a tap may take over at once
     hurry: false, // go to the move's way home
     tapped: false, // a tap waiting for that
+    again: false, // tapped during a move: it gets a quick answer afterwards
     asleep: mood === 'sleepy',
     mood,
     cue: null as CueKind | null,
@@ -248,6 +250,16 @@ export function Mascot({
 
   const tw = (v: Animated.Value, to: number, ms: number, ease: Ease) => Animated.timing(v, { toValue: to, duration: ms, easing: EASES[ease], useNativeDriver: NATIVE }).start();
 
+  const beside = (what?: Aside) => {
+    if (what === 'mrrp') fx.mrrp();
+    if (what === 'land') fx.pet('bonk');
+    if (what === 'ballIn') {
+      ball.setValue(0);
+      tw(ball, 1, YARN_ROLL, 'out');
+    }
+    if (what === 'ballOff') tw(ball, 2, YARN_OFF, 'linear');
+  };
+
   /** Play a drawn move; `then` is the living cat that takes over (it loads behind the drawings meanwhile). */
   const play = async (move: Move, live: () => boolean, then: Rig = 'rig') => {
     const n = now.current;
@@ -255,7 +267,8 @@ export function Mascot({
     setHold(true);
     setEvent(null);
     setScene({ move, at: -1, x: n.cut }); // the strips load, still unseen
-    await clock.sleep(HOLD_S * 1000 + 30);
+    beside(move[0].aside); // what the first step sets off starts with the tap itself
+    await clock.sleep(HOLD_S * 1000 + 16);
     let x = 0;
     let due = Date.now();
     for (let i = 0; i < move.length; i++) {
@@ -279,13 +292,7 @@ export function Mascot({
         const to = k === 'x' ? (x - n.cut) * height : k === 'y' ? s.to![k]! * height : s.to![k]!;
         tw(body[k], to, s.ms, (k === 'y' && s.easeY) || s.ease || 'inOut');
       }
-      if (s.aside === 'mrrp') fx.mrrp();
-      if (s.aside === 'land') fx.pet('bonk');
-      if (s.aside === 'ballIn') {
-        ball.setValue(0);
-        tw(ball, 1, YARN_ROLL, 'out');
-      }
-      if (s.aside === 'ballOff') tw(ball, 2, YARN_OFF, 'linear');
+      if (i > 0) beside(s.aside);
       // on the beat even when a frame comes late, but no drawing is ever skipped
       due = Math.max(due + s.ms, Date.now() + s.ms * 0.6);
       await clock.sleep(due - Date.now());
@@ -322,6 +329,7 @@ export function Mascot({
     if (tap === 2 && n.asleep) return play(WAKE, live); // enough: it gets up, stretches, and lies down again
     if (tap === 1 && leaps && !n.asleep) return play(LEAP_AWAY, live);
     fx.pet('purr');
+    if (n.asleep) return play(STIR, live, 'rig_sleep');
     return tap === 2 ? play(HOP, live) : react('pet', live);
   };
   const onCue = async (kind: CueKind, live: () => boolean) => {
@@ -352,6 +360,9 @@ export function Mascot({
       } else if (cueNow) {
         n.cue = null;
         await onCue(cueNow, live);
+      } else if (n.again) {
+        n.again = false;
+        if (!n.asleep) await react('pet', live);
       } else {
         n.busy = false;
         return;
@@ -401,7 +412,7 @@ export function Mascot({
     if (!still) return;
     const n = now.current;
     clock.stop();
-    n.busy = n.soft = n.hurry = n.tapped = false;
+    n.busy = n.soft = n.hurry = n.tapped = n.again = false;
     n.cut = 0;
     for (const k of Object.keys(body) as (keyof Body)[]) {
       body[k].stopAnimation();
@@ -437,6 +448,15 @@ export function Mascot({
     if (reduce) return fx.pet('purr');
     if (!n.busy || n.soft) return void perform(onTap);
     if (lookBack()) n.tapped = true;
+    else n.again = true;
+  };
+  /** It gives a little under the finger at once, so a touch is always answered. */
+  const press = (down: boolean) => {
+    if (reduce || (down && now.current.busy && !now.current.soft)) return;
+    if (!down && !pressed.current) return;
+    pressed.current = down;
+    tw(body.sy, down ? 0.95 : 1, down ? 70 : 120, 'out');
+    tw(body.sx, down ? 1.03 : 1, down ? 70 : 120, 'out');
   };
 
   const temper = rig === 'rig_sleep' ? 'sleepy' : TEMPER[mood];
@@ -462,7 +482,7 @@ export function Mascot({
   if (!known) return <View style={{ height, minWidth: height }} />;
   const step = scene.move?.[scene.at];
   return (
-    <Pressable onPress={pet} disabled={noPet} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? 'The cat' : 'Pet the cat'}>
+    <Pressable onPress={pet} onPressIn={() => press(true)} onPressOut={() => press(false)} disabled={noPet} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? 'The cat' : 'Pet the cat'}>
       <Animated.View style={{ height, minWidth: height, opacity: veil, transform: [{ translateX: scene.x * height }] }}>
         <Animated.View
           style={{
