@@ -1,11 +1,11 @@
-import { Platform } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { still, vibrate } from './buzz';
+import { buzzer, type Buzz } from './buzzRules';
 import { allow, play, setUp } from './player';
 import { chooser, type Ask, type Sfx } from './soundRules';
 
 /**
- * One place for "juice": sounds (original, synthesised by scripts/make_sfx.py, their loudness baked in) and haptics,
- * both switchable in settings. Every call is fire-and-forget and never throws.
+ * One place for "juice": sounds (original, synthesised by scripts/make_sfx.py, their loudness baked in) and vibration
+ * (buzzRules.ts), both switchable in settings. Every call is fire-and-forget and never throws.
  *
  * A sound only ever answers the person's own touch, one per action: where a tap also saves, throws out or undoes
  * something, that is what is heard and the button itself keeps quiet (sfx="none").
@@ -34,6 +34,7 @@ setUp(SOURCES);
 const prefs = { sound: true, haptics: true };
 export function setFeedbackPrefs(p: { sound: boolean; haptics: boolean }) {
   prefs.sound = p.sound;
+  if (prefs.haptics && !p.haptics) still();
   prefs.haptics = p.haptics;
   allow(p.sound);
 }
@@ -46,54 +47,43 @@ function sound(ask: Ask, coat?: string | null) {
   if (s) play(s.name, s.rate);
 }
 
-type Buzz = 'light' | 'medium' | 'heavy' | 'select' | 'success' | 'warning' | 'error';
-
-export function haptic(kind: Buzz) {
-  if (!prefs.haptics || Platform.OS === 'web') return;
-  const done = (p: Promise<void>) => p.catch(() => {});
-  switch (kind) {
-    case 'select':
-      return done(Haptics.selectionAsync());
-    case 'success':
-      return done(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
-    case 'warning':
-      return done(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning));
-    case 'error':
-      return done(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error));
-    case 'heavy':
-      return done(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy));
-    case 'medium':
-      return done(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
-    default:
-      return done(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
-  }
+const feel = buzzer();
+function haptic(buzz: Buzz) {
+  if (!prefs.haptics) return;
+  const p = feel(buzz, performance.now());
+  if (p) vibrate(buzz, p);
 }
 
 /** Named moments, so screens say what happened rather than which buzz to use. */
 export const fx = {
-  tap: () => (haptic('light'), sound('tap')),
-  select: () => (haptic('select'), sound('tick')),
-  tick: () => (haptic('select'), sound('tick')),
-  /** Felt, not heard: something with its own sound follows. */
-  touch: () => haptic('light'),
-  open: () => (haptic('light'), sound('open')),
-  added: () => (haptic('success'), sound('add')),
-  saved: () => (haptic('success'), sound('save')),
+  tap: () => (haptic('tap'), sound('tap')),
+  select: () => (haptic('tick'), sound('tick')),
+  tick: () => (haptic('tick'), sound('tick')),
+  /** Felt, not heard: a swipe has gone far enough, a cat lands. */
+  touch: () => haptic('open'),
+  open: () => (haptic('open'), sound('open')),
+  added: () => (haptic('add'), sound('add')),
+  saved: () => (haptic('save'), sound('save')),
   /** Ticked on the shopping list, and unticked again. */
-  basket: () => (haptic('select'), sound('basket')),
-  unbasket: () => (haptic('select'), sound('undo')),
+  basket: () => (haptic('basket'), sound('basket')),
+  unbasket: () => (haptic('unbasket'), sound('undo')),
   /** The whole shop is put away. */
-  away: () => (haptic('success'), sound('away')),
-  finished: () => (haptic('success'), sound('finish')),
-  discarded: () => (haptic('warning'), sound('toss')),
-  undone: () => (haptic('success'), sound('undo')),
+  away: () => (haptic('away'), sound('away')),
+  finished: () => (haptic('finish'), sound('finish')),
+  discarded: () => (haptic('toss'), sound('toss')),
+  undone: () => (haptic('undo'), sound('undo')),
   /** Welcome: this phone has its cat, or the other phone has joined. */
-  hello: () => (haptic('success'), sound('hello')),
+  hello: () => (haptic('hello'), sound('hello')),
   /** Stroked: it purrs, and purrs on for as long as it is stroked. */
-  pet: (coat?: string | null) => (haptic('light'), sound('purr', coat)),
+  pet: (coat?: string | null) => (haptic('purr'), sound('purr', coat)),
   /** A cat in the UI notices you. */
-  mrrp: (coat?: string | null) => (haptic('select'), sound('mrrp', coat)),
+  mrrp: (coat?: string | null) => (haptic('mrrp'), sound('mrrp', coat)),
   error: () => (haptic('error'), sound('error')),
+  /** Vibration was just switched on: this is what a purr feels like. */
+  hapticsOn: () => {
+    prefs.haptics = true;
+    haptic('purr');
+  },
   /** Sounds were just switched on: worth waiting a moment for, the files may not be here yet. */
   soundsOn: () => (setFeedbackPrefs({ ...prefs, sound: true }), play('meow', 1, 1500)),
 };

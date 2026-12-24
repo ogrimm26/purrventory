@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Platform, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { removeMember, setSetting, upsertMember, type Member } from '@/db/repo';
 import { COATS } from '@/cats/catSvg';
@@ -7,6 +7,7 @@ import { Appear, Button, Card, Field, Screen, SectionTitle, Squish, T } from '@/
 import { Mascot } from '@/ui/SpriteCat';
 import { CoatPicker } from '@/ui/CoatPicker';
 import { PawSlider, Segmented, Toggle } from '@/ui/controls';
+import { canBuzz } from '@/ui/buzz';
 import { fx } from '@/ui/feedback';
 import { notSaved, shortName, toast } from '@/ui/overlay';
 import { BackupCard } from '@/ui/BackupCard';
@@ -146,8 +147,18 @@ export default function Cats() {
             if (v) fx.soundsOn();
           }}
         />
-        {/* browsers don't get them (feedback.ts) */}
-        {Platform.OS !== 'web' ? <Toggle label="Haptics (little buzzes)" icon="haptics" value={settings.haptics} onChange={(v) => update('haptics', v)} /> : null}
+        {/* iPhone browsers and computers can't (buzz.web.ts) */}
+        {canBuzz() ? (
+          <Toggle
+            label="Vibration"
+            icon="haptics"
+            value={settings.haptics}
+            onChange={(v) => {
+              update('haptics', v);
+              if (v) fx.hapticsOn();
+            }}
+          />
+        ) : null}
         <Toggle label="Playful cats on screen" icon="cats" value={settings.companions} onChange={(v) => update('companions', v)} />
         <View style={{ gap: 4 }}>
           <T weight="medium" size={14} color={C.inkSoft}>

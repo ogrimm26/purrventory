@@ -15,7 +15,7 @@ const SAME = 60;
 const CAT = 700;
 
 /** Things ticked soon after each other climb a pentatonic scale, and stay at the top; after a pause it starts over. */
-const RUN = 2500;
+export const RUN = 2500;
 const STEPS = [0, 2, 4, 7, 9, 12]; // semitones
 
 /** Every coat has its own voice, a step of 0.035 from the next. The usual pairs of cats are far apart. */
