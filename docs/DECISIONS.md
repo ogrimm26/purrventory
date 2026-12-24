@@ -31,7 +31,7 @@
 - [x] **M1.5: Cuteness + put-back**: varied, animated cats; put-back step after every use; install guide (`docs/INSTALL.md`).
 - [x] **M2: Shared data** (24 Dec): see "Sharing, as built" below and `docs/SHARING.md`.
 - [x] **M3: Reminders**: local notifications in the phone app (daily digest). Browsers can't do this without a server, so the website shows what to eat first instead.
-- [x] **M4, what earned its place** (24 Dec): shopping list with one-go put-away, "Cook first", backup file, home-screen app that opens with no signal. **Left out on purpose:** barcode scanning (loose veg has none, packs still need a date, coverage of Indian products is patchy), zero-waste streaks (they punish honest throwing out), recipe pages, web push.
+- [x] **M4, what earned its place** (24 Dec): shopping list with one-go put-away, backup file, home-screen app that opens with no signal. **Left out on purpose:** barcode scanning (loose veg has none, packs still need a date, coverage of Indian products is patchy), zero-waste streaks (they punish honest throwing out), recipe pages, web push. "Cook first" suggestions on Home were built and taken out again (owner, 24 Dec: unnecessary).
 
 ## Open questions
 - Should the cats get names of their own (separate from ours)?

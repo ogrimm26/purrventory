@@ -8,7 +8,6 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SwipeAway } from '@/ui/SwipeAway';
 import { useDbQuery } from '@/db/bus';
 import { manyOf, moodFor, today, worst } from '@/domain/expiry';
-import { ideas } from '@/domain/meals';
 import { isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
 import { Appear, Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, shieldTaps, StockRowCard, T } from '@/ui/components';
@@ -16,7 +15,6 @@ import { goneToast, notSaved, openItemSheet, shortName, toast } from '@/ui/overl
 import { Cell, LayoutAnimationConfig } from '@/ui/Reflow';
 import { D, EASE, SPRING, useReducedMotion } from '@/ui/motion';
 import type { IconName } from '@/ui/icons';
-import { CookFirst } from '@/ui/CookFirst';
 import { HeroScene } from '@/ui/HeroScene';
 import { BatPaw, useHouseholdCoats } from '@/ui/companions';
 import { useMe } from '@/ui/useMe';
@@ -142,7 +140,6 @@ export default function Home() {
   const opened = items.filter((i) => i.opened_on && !shown.has(i.id));
   opened.forEach((i) => shown.add(i.id));
   const rest = items.filter((i) => !shown.has(i.id));
-  const meals = useMemo(() => ideas(all, 3), [all]);
 
   const dated = all.filter((i) => i.freshness !== 'unknown');
   const rawMood: Mood = all.length === 0 ? 'sleepy' : dated.length === 0 ? 'neutral' : moodFor(worst(dated.map((i) => i.freshness)));
@@ -262,14 +259,6 @@ export default function Home() {
         <View style={{ alignItems: 'center' }}>
           <Button label={`Throw out all ${goneOff.length}`} icon="trash" onPress={() => (shieldTaps(), throwOut(goneOff))} small />
         </View>
-      </Cell>,
-    );
-  if (filter === 'all' && rows.length && meals.length)
-    cells.push(
-      <Cell key="cook" fades>
-        <Appear index={n++} on={!settled} style={{ marginTop: 10 }}>
-          <CookFirst ideas={meals} who={me?.id ?? null} />
-        </Appear>
       </Cell>,
     );
   section('urgent', 'Eat me first', urgent, null, 'shocked');
