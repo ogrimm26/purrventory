@@ -17,6 +17,7 @@ import {
   type StockInput,
   type StockView,
 } from '@/db/repo';
+import { boughtFood } from '@/db/shopping';
 import { useDbQuery } from '@/db/bus';
 import { amountLabel, CATEGORIES, categoryById, pctFromLevel, type Level } from '@/domain/categories';
 import { matchCategory, matchStorage } from '@/domain/foodMatch';
@@ -261,6 +262,7 @@ export default function AddScreen() {
       else router.replace(`/item/${editingId}`);
     } else {
       await addStock(db, input, me?.id ?? null, newId);
+      if (input.kind === 'bought') await boughtFood(db, input.name).catch(() => {}); // the food is saved; a row left on the list is easily ticked
       keepData();
       fx.added();
       markAdded(newId);

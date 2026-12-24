@@ -226,3 +226,10 @@ test('the same food from both phones is one row, and an action goes to both', as
   assert.deepEqual((await shop.listShopping(b)).need, []);
   assert.deepEqual(names(await repo.listActive(b)), ['Milk']);
 });
+
+test('bought through the Add form: off the list, whatever it was called there', async () => {
+  const db = await phone();
+  await shop.addToList(db, [{ name: 'Kanda' }, { name: 'Milk' }], null);
+  await shop.boughtFood(db, 'Onions');
+  assert.deepEqual(names((await shop.listShopping(db)).need), ['Milk']);
+});

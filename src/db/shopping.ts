@@ -207,6 +207,16 @@ export async function setShopping(db: SQLiteDatabase, ids: string[], status: 'ne
 
 // ---------- finishing something ----------
 
+/** Bought and put in the stash through the Add form: it is off the list. */
+export async function boughtFood(db: SQLiteDatabase, name: string): Promise<void> {
+  const rows = await db.getAllAsync<{ id: string; name: string }>("SELECT id, name FROM shopping WHERE deleted = 0 AND status IN ('need', 'got')");
+  const ids = rows.filter((r) => sameFood(r.name, name)).map((r) => r.id);
+  if (!ids.length) return;
+  await write(db, () =>
+    db.runAsync("UPDATE shopping SET status = 'done', updated_at = ? WHERE id IN (SELECT value FROM json_each(?))", new Date().toISOString(), JSON.stringify(ids)),
+  );
+}
+
 /** Finished: bought food goes on the list, unless there is more of it at home. Returns the rows it added to the list. */
 export async function finishStock(db: SQLiteDatabase, items: StockView[], who: string | null): Promise<string[]> {
   return write(db, async () => {
