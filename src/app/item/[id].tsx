@@ -11,7 +11,7 @@ import { addDays, describeAgo, describeDaysLeft, formatDate, moodFor, today } fr
 import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, shieldTaps, T } from '@/ui/components';
 import { UseFlow } from '@/ui/UseFlow';
 import { fx } from '@/ui/feedback';
-import { celebrate, goneToast, shortName, toast } from '@/ui/overlay';
+import { celebrate, goneToast, notGone, shortName, toast } from '@/ui/overlay';
 import { WithTabBar } from '@/ui/QuickBar';
 import { clearAdded, knownStock, wasJustAdded } from '@/ui/stockCache';
 import { EASE, SPRING, useReducedMotion } from '@/ui/motion';
@@ -79,7 +79,7 @@ export default function ItemScreen() {
         <Stack.Screen options={{ title: '' }} />
         {/* the name, up in the empty space beside the peeking cat (the padding is the cat's) */}
         <View style={{ minHeight: 36, marginTop: -14, paddingRight: 112, justifyContent: 'center' }}>
-          <T weight="bold" size={longName ? 22 : 28} numberOfLines={2} style={{ lineHeight: longName ? 26 : 34 }}>
+          <T weight="bold" size={longName ? 22 : 28} numberOfLines={4} style={{ lineHeight: longName ? 26 : 34 }}>
             {item.name}
           </T>
         </View>
@@ -231,6 +231,7 @@ export default function ItemScreen() {
               style={{ flex: 1, paddingHorizontal: 10 }}
               sfx="none"
               onPress={async () => {
+                notGone(id);
                 await act(db, id, { type: 'restored' }, who);
                 fx.saved();
                 toast('Back in the stash!');

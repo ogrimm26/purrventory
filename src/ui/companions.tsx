@@ -188,17 +188,17 @@ export function BatPaw({ coat, children, every = BAT_EVERY }: { coat?: string; c
     const live = clock.start();
     while (live()) {
       setShown(true);
-      ease(reach, 0.45, 700, Easing.out(Easing.cubic)).start(); // creep in
+      ease(reach, 0.38, 700, Easing.out(Easing.cubic)).start(); // creep in
       await clock.sleep(700 + 300);
       if (!live()) return;
       // bat: the paw darts the last bit, the card gets pushed a little
-      ease(reach, 0.7, 160, Easing.out(Easing.quad)).start();
+      ease(reach, 0.55, 160, Easing.out(Easing.quad)).start();
       await clock.sleep(90);
       if (!live()) return;
       ease(nudge, 1, 120, Easing.out(Easing.quad)).start();
       await clock.sleep(120);
       if (!live()) return;
-      ease(reach, 0.45, 320).start();
+      ease(reach, 0.38, 320).start();
       ease(nudge, 0, 420).start();
       await clock.sleep(420 + 150);
       if (!live()) return;

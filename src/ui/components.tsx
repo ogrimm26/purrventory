@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { BoxCat, CatHead, Mascot } from './SpriteCat';
 import { useSwipeGuard } from './SwipeAway';
 import { LottieCat } from './LottieCat';
@@ -343,10 +343,16 @@ export function Chip({ label, selected, onPress, color, icon, food }: { label: s
   );
 }
 
-export function ChipRow({ children, scroll }: { children: ReactNode; scroll?: boolean }) {
+/** `start`: when it turns true, the row scrolls back to its first chip (it has just been chosen for you). */
+export function ChipRow({ children, scroll, start }: { children: ReactNode; scroll?: boolean; start?: boolean }) {
+  const row = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (start) row.current?.scrollTo({ x: 0, animated: true });
+  }, [start]);
   if (scroll)
     return (
       <ScrollView
+        ref={row}
         horizontal
         showsHorizontalScrollIndicator={false}
         style={{ margin: -4 }} // room for a chosen chip to swell without being clipped

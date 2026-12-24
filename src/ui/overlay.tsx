@@ -54,24 +54,31 @@ export function openItemSheet(item: StockView) {
 export const shortName = (name: string) => (name.length > 24 ? `${name.slice(0, 23).trimEnd()}…` : name);
 
 const UNDO_MS = 4500;
-/** Tosses that can still be undone. Another one while they can joins them: one message, one Undo for all. */
-let tossed: { ids: string[]; undo: (() => void)[]; until: number } = { ids: [], undo: [], until: 0 };
+/** What can still be undone. Something else gone meanwhile joins in: one message, one Undo for all. */
+let recent: { ids: string[]; undo: (() => void)[]; until: number; tossed: boolean } = { ids: [], undo: [], until: 0, tossed: true };
+/** Put back some other way: the Undo on screen no longer counts it. */
+export const notGone = (id: string) => {
+  recent.ids = recent.ids.filter((i) => i !== id);
+};
 
 /** Something was finished or tossed ('sad'): say so, with a way back for a while. */
 export function goneToast(db: SQLiteDatabase, gone: string[], who: string | null, text: string, mood: Mood = 'happy', onUndo?: () => void) {
   const toss = mood === 'sad';
-  const joins = toss && Date.now() < tossed.until;
-  const ids = joins ? [...tossed.ids, ...gone] : gone;
-  const undo = [...(joins ? tossed.undo : []), ...(onUndo ? [onUndo] : [])];
-  tossed = { ids: toss ? ids : [], undo, until: toss ? Date.now() + UNDO_MS : 0 };
-  toast(joins ? `${ids.length} things are out.` : text, {
+  const joins = Date.now() < recent.until && recent.ids.some((id) => !gone.includes(id));
+  const mine = (recent = {
+    ids: joins ? [...new Set([...recent.ids, ...gone])] : gone,
+    undo: [...(joins ? recent.undo : []), ...(onUndo ? [onUndo] : [])],
+    until: Date.now() + UNDO_MS,
+    tossed: toss && (!joins || recent.tossed),
+  });
+  toast(joins ? `${mine.ids.length} things are ${mine.tossed ? 'out' : 'gone'}.` : text, {
     mood,
     action: {
       label: 'Undo',
       onPress: async () => {
-        tossed.until = 0;
-        undo.forEach((u) => u());
-        for (const id of ids) await act(db, id, { type: 'restored' }, who);
+        mine.until = 0;
+        mine.undo.forEach((u) => u());
+        for (const id of mine.ids) await act(db, id, { type: 'restored' }, who);
         fx.saved();
       },
     },

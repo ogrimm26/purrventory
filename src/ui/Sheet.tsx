@@ -96,8 +96,8 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           if (!was) {
             y.setValue(reduced ? 0 : now);
             rise();
-          } else if (now > was && !drag.current && !reduced) {
-            // a taller step: grow from where the panel's edge is now, not in one jump
+          } else if (now !== was && !drag.current && !reduced) {
+            // a taller or shorter step: from where the panel's edge is now, not in one jump
             y.stopAnimation((at) => {
               y.setValue(at + now - was);
               rise();
@@ -111,12 +111,15 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           borderTopLeftRadius: R.lg,
           borderTopRightRadius: R.lg,
           borderWidth: 2,
+          borderBottomWidth: 0,
           borderColor: C.ink,
           opacity: reduced ? dim : 1,
           transform: [{ translateY: y }],
           ...LAYER,
         }}
       >
+        {/* more panel below it, for the moment a shorter step is still up where the taller one was */}
+        <View pointerEvents="none" style={{ position: 'absolute', left: -2, right: -2, top: '100%', marginTop: -4, height: screen, backgroundColor: C.bg, borderLeftWidth: 2, borderRightWidth: 2, borderColor: C.ink }} />
         <View
           style={[{ paddingTop: 10, paddingBottom: 12, alignItems: 'center' }, NO_PAGE_DRAG]}
           onStartShouldSetResponder={() => true}

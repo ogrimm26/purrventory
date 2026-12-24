@@ -43,9 +43,10 @@ function sceneSvg({ sky, disc, floor, star }: Look) {
  */
 export function HeroScene({ width }: { width?: number }) {
   const dark = useTheme() === 'dark';
-  const xml = sceneSvg(LOOKS[dark ? 'dark' : timeOfDay(new Date().getHours())]);
+  const look = LOOKS[dark ? 'dark' : timeOfDay(new Date().getHours())];
+  const xml = sceneSvg(look);
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: width == null ? 0 : undefined, width, top: 0, bottom: 0, borderRadius: R.md - 2, overflow: 'hidden' }}>
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: width == null ? 0 : undefined, width, top: 0, bottom: 0, borderRadius: R.md - 2, backgroundColor: look.floor, overflow: 'hidden' }}>
       <SvgXml xml={xml} width="100%" height="100%" />
     </View>
   );

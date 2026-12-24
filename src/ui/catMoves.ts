@@ -66,7 +66,7 @@ const FACE_FRONT: Step[] = [
 /** From lying to sitting in profile (facing right), through the half-risen drawings: they face left, so they are flipped. */
 const sitUp = (from: number, to: number): Step[] => [
   { n: 'sit_up_l', f: 2, flip: true, ms: 60, cut: (from + to) / 2 + ROUND },
-  { n: 'sit_up_l', f: 3, flip: true, ms: 60, cut: to + ROUND },
+  { n: 'sit_up_l', f: 3, flip: true, ms: 60, cut: to + ROUND - 0.06 },
 ];
 /** Where the profile sits, so that lying down or getting up from a stretch keeps its paws and flower in place. */
 const SAT = -0.07;

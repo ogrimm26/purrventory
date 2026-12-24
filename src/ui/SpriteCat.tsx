@@ -9,7 +9,7 @@ import { RigCat } from './RigCat';
 import { useReducedMotion } from './motion';
 import { useOnStage } from './companionState';
 import { catClock } from './catClock';
-import { HOP, LEAP_AWAY, LIE_DOWN, LOOK_AWAY, REST_BODY, STRETCH, strips, WAKE, YARN_CHASE, YARN_OFF, YARN_ROLL, type Body, type Ease, type Move, STIR, type Aside } from './catMoves';
+import { HOP, LEAP_AWAY, LIE_DOWN, LOOK_AWAY, NUDGE, REST_BODY, STRETCH, strips, WAKE, YARN_CHASE, YARN_OFF, YARN_ROLL, type Body, type Ease, type Move, STIR, type Aside } from './catMoves';
 import { EVENT_S, HOLD_S, type CatEvent, type CatEventKind, type Temper } from '@/cats/behaviour';
 
 /**
@@ -106,7 +106,7 @@ export function Sprite({
         width: w - 2 * m,
         height,
         transform: [
-          ...(grounded ? [{ translateY: (FRAME_LIFT[name]?.[frame % s.frames] ?? 0) * height * (FRAME_SCALE[name]?.[frame % s.frames] ?? 1) }] : []),
+          ...(grounded ? [{ translateY: (FRAME_LIFT[name]?.[frame % s.frames] ?? 0) * height * (FRAME_SCALE[name]?.[frame % s.frames] ?? 1) + (name === 'leap' ? ((NUDGE[frame] ?? 0) / 64) * ((height * TALLEST) / boxH('leap')) : 0) }] : []),
           ...(flip ? [{ scaleX: -1 }] : []),
         ],
       }}

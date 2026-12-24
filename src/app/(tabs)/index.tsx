@@ -198,6 +198,8 @@ export default function Home() {
     setLaps((l) => ({ ...l, ...Object.fromEntries(ids.map((id) => [id, (l[id] ?? 0) + 1])) }));
   };
   const spoilt = all.filter((i) => i.freshness === 'expired').length; // the tile counts the whole stash, like its neighbours
+  const [twoLines, setTwoLines] = useState(false); // once a tile has needed a second line, it keeps its room: the list mustn't jump
+  if (spoilt > 0 && !twoLines) setTwoLines(true);
   const soon = all.filter((i) => ['soon', 'today'].includes(i.freshness)).length;
   const goneOff = here(all).filter((i) => i.freshness === 'expired');
   const dueToday = all.some((i) => i.freshness === 'today');
@@ -258,9 +260,7 @@ export default function Home() {
   if (rows.length)
     cells.push(
       // not a Cell: gliding, it would cross the rows
-      <T key="tip" size={13} color={C.inkSoft} style={{ textAlign: 'center', marginTop: 6 }}>
-        Tip: press and hold an item for quick paws.
-      </T>,
+      <Tip key="tip" rows={items.length} />,
     );
 
   return (
@@ -307,7 +307,7 @@ export default function Home() {
           <Stat
             key={spoilt ? 'spoilt' : 'soon'} // they count different things: no rolling from one to the other
             n={loading ? null : spoilt || soon}
-            label={spoilt ? `gone off\n${soon} eat soon` : 'eat soon'}
+            label={spoilt ? `gone off\n${soon} eat soon` : twoLines ? 'eat soon\n ' : 'eat soon'}
             color={spoilt ? freshStyle('expired').bg : dueToday ? freshStyle('today').bg : C.butter}
             edge={spoilt ? C.edgeRose : dueToday ? C.edgeToday : C.edgeButter}
             ink={spoilt ? freshStyle('expired').fg : dueToday ? freshStyle('today').fg : undefined}
@@ -316,7 +316,7 @@ export default function Home() {
         </View>
 
         {storages.length > 1 ? (
-          <ChipRow scroll>
+          <ChipRow scroll start={filter === 'all'}>
             <Chip label="Everywhere" icon="everywhere" selected={filter === 'all'} onPress={() => setFilter('all')} />
             {storages.map((s) => (
               <Chip key={s} label={STORAGE_INFO[s].label} icon={s} selected={filter === s} onPress={() => setFilter(s)} color={C.lavender} />
@@ -348,6 +348,25 @@ export default function Home() {
         )}
       </Screen>
     </View>
+  );
+}
+
+/** Steps out while the rows above it rearrange, and is back once they are still. */
+function Tip({ rows }: { rows: number }) {
+  const [v] = useState(() => new Animated.Value(1));
+  const last = useRef(rows);
+  useLayoutEffect(() => {
+    if (last.current === rows) return;
+    last.current = rows;
+    v.setValue(0);
+    Animated.timing(v, { toValue: 1, duration: D.exit, delay: D.enter + 40, useNativeDriver: NATIVE }).start();
+  }, [rows, v]);
+  return (
+    <Animated.View style={{ opacity: v }}>
+      <T size={13} color={C.inkSoft} style={{ textAlign: 'center', marginTop: 6 }}>
+        Tip: press and hold an item for quick paws.
+      </T>
+    </Animated.View>
   );
 }
 
