@@ -1,5 +1,5 @@
-import { Suspense, useEffect, useState } from 'react';
-import { Animated, Easing, Platform, View } from 'react-native';
+import { Suspense } from 'react';
+import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppStack } from '@/ui/AppStack';
 import { StatusBar } from 'expo-status-bar';
@@ -11,18 +11,9 @@ import { SettingsProvider, useTheme } from '@/ui/settings';
 import { OverlayHost } from '@/ui/overlay';
 import { Icon } from '@/ui/components';
 import { useReminderSync } from '@/ui/reminders';
-import { useReducedMotion } from '@/ui/motion';
 
+/** Stands still on purpose: on the web an Animated loop re-renders every frame, which kept the app from ever taking over. */
 function Loading() {
-  const reduced = useReducedMotion();
-  const [breath] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (reduced) return;
-    const step = (toValue: number) => Animated.timing(breath, { toValue, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== 'web' });
-    const loop = Animated.loop(Animated.sequence([step(1), step(0)]));
-    loop.start();
-    return () => loop.stop();
-  }, [breath, reduced]);
   return (
     <View
       style={{
@@ -33,9 +24,7 @@ function Loading() {
       }}
     >
       {/* a paw, not a cat: until the database opens we don't know whose cat to show */}
-      <Animated.View style={{ transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }}>
-        <Icon name="paw" size={72} muted />
-      </Animated.View>
+      <Icon name="paw" size={72} muted />
     </View>
   );
 }
