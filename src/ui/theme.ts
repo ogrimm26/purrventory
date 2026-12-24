@@ -17,10 +17,10 @@ const LIGHT = {
   lavender: '#E4D7F0',
   butter: '#FFF0B8',
   rose: '#FFD3DA',
-  danger: '#D64B5C',
+  danger: '#C23A4C', // 5:1 on bg (was 4:1)
   ok: '#2E6B52',
   shadow: '#3D2C2E',
-  placeholder: '#8C7B78', // was #B8A9A6 (2.3:1)
+  placeholder: '#7A6A67', // 4.9:1 on bg (was 3.8:1)
   catLine: '#3B2A2C',
   tabBar: '#FFFFFF',
   heroLine: '#F6A55B', // the Home card: warm accent, not the loudest ink line on the screen

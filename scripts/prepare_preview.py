@@ -16,7 +16,8 @@ SRC, OUT = "dist", "dist-preview"
 DESC = (
     "Purrventory is a cute household food inventory with hand-drawn kawaii cats. "
     "Add groceries and leftovers, see where each item lives in the kitchen, and get "
-    "nudged by cat moods before things expire. A pantry and fridge tracker app preview."
+    "nudged by cat moods before things expire. It keeps a shopping list, puts a whole shop away in one go and "
+    "suggests what to cook first. A pantry and fridge tracker app preview."
 )
 
 
@@ -30,7 +31,8 @@ mapping = {}  # old served path -> new served path
 for root, _, names in os.walk(SRC):
     for n in names:
         rel = os.path.relpath(os.path.join(root, n), SRC).replace(os.sep, "/")
-        if rel == "metadata.json":
+        # the preview isn't put on a home screen, and has no offline copy
+        if rel in ("metadata.json", "manifest.webmanifest", "sw.js") or rel.startswith("icons/"):
             continue
         new = "/".join(clean(s) for s in rel.split("/"))
         mapping[rel] = new
@@ -73,6 +75,7 @@ for new in mapping.values():
             text = text.replace(o, n)
             applied.add(o)
     if new == "index.html":
+        text = re.sub(r"\s*<!-- home screen.*?<!-- /home screen -->", "", text, flags=re.S)
         text = text.replace('href="/favicon.ico"', 'href="favicon.ico"')
         base = (
             "<script>(function(){var b=document.createElement('base');"

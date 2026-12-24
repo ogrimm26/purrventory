@@ -1,8 +1,9 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
+import { firstClocksSql, triggerSql } from './tables';
 
 /**
- * Schema notes (sync-ready for milestone M2):
+ * Schema notes (two phones share these rows, see tables.ts and src/sync):
  *  - TEXT UUID primary keys so two phones can create rows offline without clashes.
  *  - every mutable row has updated_at (ISO timestamp) and a soft-delete flag.
  *  - events is an append-only log of who did what, so merges never lose history.
@@ -101,7 +102,31 @@ const MIGRATIONS: string[] = [
   ALTER TABLE stock ADD COLUMN pct INTEGER;
   UPDATE stock SET pct = CASE level WHEN 'full' THEN 100 WHEN 'half' THEN 50 WHEN 'low' THEN 25 WHEN 'out' THEN 8 END;
   `,
+  /* v4: the shopping list, dates that are only our guess, and what sharing needs: a clock per changed field and the
+     rows not sent yet (tables.ts). `clock` holds one '*' row per item until a field of it changes. */
+  `
+  ALTER TABLE stock ADD COLUMN expires_guess INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE shopping (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'other',
+    status TEXT NOT NULL DEFAULT 'need', -- need, got (in the basket), done (put away), removed
+    why TEXT,                            -- low, finished, gone (thrown out), typed, meal
+    stock_id TEXT,                       -- the item that ran out
+    added_by TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE clock (tbl TEXT NOT NULL, id TEXT NOT NULL, field TEXT NOT NULL, ms INTEGER NOT NULL, dev TEXT NOT NULL,
+    PRIMARY KEY (tbl, id, field)) WITHOUT ROWID;
+  CREATE TABLE outbox (tbl TEXT NOT NULL, id TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (tbl, id)) WITHOUT ROWID;
+  CREATE TABLE sync_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT) WITHOUT ROWID;
+  INSERT INTO sync_meta VALUES ('applying', '0'), ('dev', lower(hex(randomblob(6))));
+  ${firstClocksSql()}
+  `,
 ];
+export const SCHEMA_VERSION = MIGRATIONS.length;
 
 type Seed = { name: string; storage: 'fridge' | 'freezer' | 'shelf' | 'counter'; children?: string[] };
 const DEFAULT_LOCATIONS: Seed[] = [
@@ -123,7 +148,9 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
       await db.execAsync(`PRAGMA user_version = ${version + 1}`);
     });
   }
-  await db.execAsync('PRAGMA foreign_keys = ON;');
+  // Foreign keys stay off: another phone's rows can arrive before the place or person they name, and nothing is ever
+  // really deleted here. Every query copes with a missing one.
+  await db.execAsync(`${triggerSql()}\n UPDATE sync_meta SET value = '0' WHERE key = 'applying';`);
   await addMissingLocations(db);
 }
 

@@ -19,7 +19,7 @@ const pct = ([x, y]: [number, number]) => `${x}% ${y}%`;
 /**
  * Tab icons whose *parts* react when the tab is selected:
  * home — ears twitch one after the other, then a blink;
- * search — the lens-cat glances left and right;
+ * search (Shopping) — the basket swings by its handle and the cat on it glances left and right;
  * places — a cat pops its head out of the box;
  * cats — the toe beans press down in turn, then the pad.
  */

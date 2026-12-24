@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Animated, Platform, View, type LayoutChangeEvent } from 'react-native';
+import { Animated, Platform, View, type KeyDownEvent, type LayoutChangeEvent } from 'react-native';
 import { C, R } from './theme';
 import { useTheme } from './settings';
 import { fx } from './feedback';
@@ -25,7 +25,9 @@ function useSpring(to: number, native = NATIVE) {
  * ticks with a haptic + sound on every stop it passes, and shows the current
  * stop's label above the track.
  */
-export function PawSlider<V extends string | number>({ stops, value, onChange, label, color, ends }: {
+export function PawSlider<V extends string | number>({ name, stops, value, onChange, label, color, ends }: {
+  /** what it sets, for a screen reader */
+  name?: string;
   stops: readonly V[];
   value: V;
   onChange: (v: V) => void;
@@ -60,6 +62,26 @@ export function PawSlider<V extends string | number>({ stops, value, onChange, l
     }
   };
 
+  const go = (to: number) => {
+    const i = Math.min(n, Math.max(0, to));
+    if (i === idx) return;
+    fx.tick();
+    onChange(stops[i]);
+  };
+  // the web's sliders move by the arrow keys; a phone has its own gesture for it (accessibilityActions)
+  const keys =
+    Platform.OS === 'web'
+      ? {
+          tabIndex: 0 as const,
+          onKeyDown: (e: KeyDownEvent) => {
+            const to = { ArrowLeft: idx - 1, ArrowDown: idx - 1, ArrowRight: idx + 1, ArrowUp: idx + 1, PageDown: idx - 3, PageUp: idx + 3, Home: 0, End: n }[e.nativeEvent.key];
+            if (to == null) return;
+            e.preventDefault(); // or the page scrolls too
+            go(to);
+          },
+        }
+      : null;
+
   const fill = color ?? C.peachDeep;
   const THUMB = 38;
 
@@ -87,16 +109,16 @@ export function PawSlider<V extends string | number>({ stops, value, onChange, l
         onResponderMove={(e) => pick(e.nativeEvent.pageX)}
         onResponderRelease={() => setHeld(false)}
         onResponderTerminate={() => setHeld(false)}
+        {...keys}
+        accessible
         accessibilityRole="adjustable"
+        accessibilityLabel={name}
         aria-valuemin={0}
         aria-valuemax={n}
         aria-valuenow={idx}
         aria-valuetext={label(value)}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(e) => {
-          const i = Math.min(n, Math.max(0, idx + (e.nativeEvent.actionName === 'increment' ? 1 : -1)));
-          onChange(stops[i]);
-        }}
+        onAccessibilityAction={(e) => go(idx + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
       >
         {/* track: the fill is as wide as the track and slides in from the left */}
         <View style={{ marginHorizontal: THUMB / 2, height: 12, borderRadius: R.pill, backgroundColor: C.line, overflow: 'hidden' }}>
@@ -193,7 +215,13 @@ export function Toggle({ value, onChange, label, icon }: { value: boolean; onCha
 }
 
 /** A row of options, one selected; the highlight slides between them. */
-export function Segmented<V extends string>({ options, value, onChange }: { options: { value: V; label: string; icon?: IconName }[]; value: V; onChange: (v: V) => void }) {
+export function Segmented<V extends string>({ label, options, value, onChange }: {
+  /** what is being chosen, for a screen reader */
+  label?: string;
+  options: { value: V; label: string; icon?: IconName }[];
+  value: V;
+  onChange: (v: V) => void;
+}) {
   useTheme();
   const [w, setW] = useState(0);
   const i = Math.max(0, options.findIndex((o) => o.value === value));
@@ -202,8 +230,10 @@ export function Segmented<V extends string>({ options, value, onChange }: { opti
   const seg = Math.max(0, (w - 10) / options.length);
   return (
     <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
-      style={{ flexDirection: 'row', backgroundColor: C.track, borderRadius: R.pill, padding: 3, borderWidth: 2, borderColor: C.track }}
+      style={{ flexDirection: 'row', backgroundColor: C.track, borderRadius: R.pill, paddingHorizontal: 3, borderWidth: 2, borderColor: C.track }}
     >
       {w > 0 ? (
         <Animated.View
@@ -223,7 +253,7 @@ export function Segmented<V extends string>({ options, value, onChange }: { opti
       ) : null}
       {options.map((o) => (
         <Squish key={o.value} onPress={() => onChange(o.value)} sfx="select" accessibilityRole="radio" accessibilityState={{ selected: o.value === value }} style={{ flex: 1 }} scaleTo={0.95}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 44 }}>
             {o.icon ? <Icon name={o.icon} size={20} muted={o.value !== value} /> : null}
             <T size={14} weight={o.value === value ? 'bold' : 'regular'} color={o.value === value ? C.ink : C.inkSoft}>
               {o.label}
@@ -236,7 +266,7 @@ export function Segmented<V extends string>({ options, value, onChange }: { opti
 }
 
 /** − n + with a little bounce on the number. */
-export function Stepper({ value, onChange, min = 0, max = 99, label }: { value: number | null; onChange: (v: number | null) => void; min?: number; max?: number; label: string }) {
+export function Stepper({ value, onChange, min = 0, max = 99, label, name = label }: { value: number | null; onChange: (v: number | null) => void; min?: number; max?: number; label: string; name?: string }) {
   useTheme();
   const reducedMotion = useReducedMotion();
   const [b] = useState(() => new Animated.Value(1));
@@ -249,7 +279,7 @@ export function Stepper({ value, onChange, min = 0, max = 99, label }: { value: 
   const v = value ?? 0;
   const btn = (txt: string, on: () => void, disabled: boolean) => (
     <Squish onPress={on} disabled={disabled} sfx="tick" scaleTo={0.9}
-      accessibilityLabel={txt === '+' ? 'One more' : 'One fewer'}
+      accessibilityLabel={`${name}: ${txt === '+' ? 'one more' : 'one fewer'}`}
       style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: C.ink, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
       <T weight="bold" size={22} style={{ marginTop: -2 }}>
         {txt}
@@ -262,7 +292,7 @@ export function Stepper({ value, onChange, min = 0, max = 99, label }: { value: 
         {label}
       </T>
       {btn('−', () => bump(v - 1 <= min ? (min === 0 ? null : min) : v - 1), v <= min)}
-      <Animated.View style={{ minWidth: 36, alignItems: 'center', transform: [{ scale: b }] }}>
+      <Animated.View accessibilityLiveRegion="polite" style={{ minWidth: 36, alignItems: 'center', transform: [{ scale: b }] }}>
         <T weight="bold" size={20}>
           {value == null ? '–' : value}
         </T>

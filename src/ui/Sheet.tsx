@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sheetOpen } from './companionState';
 import { D, EASE, SPRING, useReducedMotion } from './motion';
 import { useTheme } from './settings';
+import { closeOnBack } from './sheetBack';
 import { C, R } from './theme';
 
 const NATIVE = Platform.OS !== 'web';
@@ -32,6 +33,14 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   const height = useRef(0); // 0 until measured
   const opened = useRef(open);
   const drag = useRef<{ from: number; at: number; dy: number; v: number; base: number } | null>(null);
+
+  const closing = useRef(onClose);
+  useEffect(() => {
+    closing.current = onClose;
+  });
+  useEffect(() => {
+    if (open) return closeOnBack(() => closing.current());
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

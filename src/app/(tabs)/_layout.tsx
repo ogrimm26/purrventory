@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Redirect, router, Tabs, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useMe } from '@/ui/useMe';
+import { useMe, useMembers } from '@/ui/useMe';
 import { C, F, TAB_BAR } from '@/ui/theme';
 import { useTheme } from '@/ui/settings';
 import { fx } from '@/ui/feedback';
@@ -51,7 +51,9 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const { data: me, loading } = useMe();
-  if (!loading && !me) return <Redirect href="/onboarding" />;
+  const { data: members, loading: counting } = useMembers();
+  // cats but no me: this phone's person was removed, or it has just joined a household
+  if (!loading && !counting && !me) return <Redirect href={members.length ? '/who' : '/onboarding'} />;
   return (
     <Tabs
       screenListeners={{ tabPress: () => fx.select() }}
@@ -62,14 +64,14 @@ export default function TabsLayout() {
         headerTitleStyle: { fontFamily: F.bold, color: C.ink, fontSize: 26 },
         tabBarStyle: { backgroundColor: C.tabBar, borderTopColor: C.line, borderTopWidth: 2, height: TAB_BAR + insets.bottom, paddingTop: 6 },
         tabBarIconStyle: { width: 56, height: 32 },
-        tabBarLabelStyle: { fontFamily: F.medium, fontSize: 12 },
+        tabBarLabelStyle: { fontFamily: F.medium, fontSize: 12, marginHorizontal: -5 }, // over the tab's own padding: "Shopping" needs it on a small phone with big text
         tabBarActiveTintColor: C.ink,
         tabBarInactiveTintColor: C.inkSoft,
         sceneStyle: { backgroundColor: C.bg },
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Purrventory', tabBarLabel: 'Home', tabBarIcon: icon('home') }} />
-      <Tabs.Screen name="search" options={{ title: 'Do we have…?', tabBarLabel: 'Search', tabBarIcon: icon('search') }} />
+      <Tabs.Screen name="search" options={{ title: 'Shopping', tabBarLabel: 'Shopping', tabBarIcon: icon('search') }} />
       <Tabs.Screen
         name="new"
         options={{

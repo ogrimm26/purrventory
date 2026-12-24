@@ -15,7 +15,7 @@
 | Art (revised 15 Dec) | **Hand-drawn doodle / riso-print style, whole kawaii cats.** Wobbly seeded ink lines, colour printed slightly off-register, big head and small body, dot eyes, hatch-mark blush. A pose per mood: sitting when fresh, loafing and judging when use-soon, fur puffed for today, melted under a rain cloud when expired, curled asleep when empty. 9 coats (stable ids). Head close-ups below 44 px. Picked from three style sketches (pixel / doodle / mochi) | The first set looked generic and machine-made. Doodle chosen by the user |
 | Animation (15 Dec) | RN Animated + SVG frame swaps, plus a hand-drawn **line boil** (3 re-seeded wobble frames at ~5 fps on cats ≥ 64 px): an idle motion per mood (hop, shiver, head tilt, droop, breathing), random blinks and ear twitches, tap-to-pet (heart eyes, bounce, floating hearts, light haptic). Off when the phone's reduce-motion setting is on | Runs in Expo Go with no extra native modules |
 | Put-back (15 Dec) | "I used some" is two steps: how much is left → where it went back. Nothing is saved until a spot is picked. Logged as a `put_back` event | So the location is always current after every use |
-| Data location (15 Dec) | **Local only, no cloud** | The user's preference |
+| Data location (15 Dec; revised 24 Dec) | On each phone. Shared, if the household turns it on, through a free database of their own that only ever holds scrambled rows | One list on two phones was asked for on 24 Dec |
 | Feel (15 Dec, eve) | **Every press squishes** (spring scale) with a haptic + sound. Original synthesised SFX (`scripts/make_sfx.py`: tap, tick, pop, chime, sad, purr, mrrp, whoosh) via expo-audio; they respect the iPhone silent switch. Haptics via expo-haptics. Both switchable in settings | Tactile and playful without being noisy |
 | Theme (15 Dec, eve) | Day / Night / Auto. Palettes in `ui/theme.ts`; cats and icons swap to cream outlines at night while faces stay dark | Night kitchen raids |
 | Icons (15 Dec, eve) | Hand-drawn riso icons (`ui/icons.ts`): 12 food categories with tiny kawaii faces, 4 storage types, cat-eared tab icons, a cat-head add button | Emoji clashed with the art style |
@@ -29,18 +29,12 @@
 - [x] **M1: Local MVP**: add/edit/use/move/finish, places, search, duplicate warning, eat-by logic, household cats.
 - [x] **M1.6: Polish**: icons, sounds, haptics, dark mode, sliders, quick picks, long-press actions, confetti.
 - [x] **M1.5: Cuteness + put-back**: varied, animated cats; put-back step after every use; install guide (`docs/INSTALL.md`).
-- [ ] **M2: Shared data without the cloud** (to decide). With one Android and one iPhone and no cloud, each phone has its own list. Options:
-  1. **One shared kitchen device** (old phone or tablet), with a quick "who's using it" switch. Simplest.
-  2. **Backup/export file + merge**: share a file between the phones now and then (manual, but no servers).
-  3. **Direct sync over home Wi-Fi**: automatic, but needs a development build with a networking native module, so not Expo Go. The most work.
-
-  The schema is already merge-ready (UUIDs, `updated_at`, event log) for options 2 and 3.
-- [ ] **M3: Reminders + polish**: local notifications via expo-notifications (daily digest at 19:00 IST plus same-day alerts), home-screen cat animations, sounds, empty-state jokes.
-- [ ] **M4: Nice-to-haves**: barcode scanning (expo-camera, remembering barcodes locally; Open Food Facts as a bonus, since its coverage of Indian products is patchy), shopping list, waste stats and a zero-waste streak, "what can I cook with what's expiring?"
+- [x] **M2: Shared data** (24 Dec): see "Sharing, as built" below and `docs/SHARING.md`.
+- [x] **M3: Reminders**: local notifications in the phone app (daily digest). Browsers can't do this without a server, so the website shows what to eat first instead.
+- [x] **M4, what earned its place** (24 Dec): shopping list with one-go put-away, "Cook first", backup file, home-screen app that opens with no signal. **Left out on purpose:** barcode scanning (loose veg has none, packs still need a date, coverage of Indian products is patchy), zero-waste streaks (they punish honest throwing out), recipe pages, web push.
 
 ## Open questions
 - Should the cats get names of their own (separate from ours)?
-- Do we want Hindi names in search (e.g. *dhaniya* ↔ coriander)?
 - Store app builds: Expo Go is fine for us two. A standalone install needs EAS builds (free tier), and iOS needs an Apple developer account for anything beyond Expo Go.
 
 ## Options under discussion (15 Dec)
@@ -61,7 +55,7 @@
 
 **Sync — decided 15 Dec, parked until the app is finished.** Use a free hosted database (Supabase; Firebase as the fallback if the free plan's pause after a week of inactivity becomes a nuisance). Each phone keeps its own SQLite copy and works offline; changed rows go up and come down when online, newest edit per field wins, history merges. Both of us sign in by email link, and access rules keep the data to our household. Rejected: home hub (no extra hardware), direct phone-to-phone over Wi‑Fi (needs custom builds, both apps open, flaky iOS permissions), Ditto (alpha, paid), file push/pull (more taps).
 
-**Ready-made animations (15 Dec).** Lottie for one-off scenes, alongside our own cats: `lottie-react-native` on phones (in Expo Go), `lottie-web`'s light SVG player on web (the package's own web player fetches its engine from a CDN). Files must have no After Effects expressions, because the phone players ignore them: bake them into keyframes first (sample with lottie-web frame by frame) and check the result renders identically in the expression-free player. First scene: a cat playing with yarn on the empty Home. A commissioned Rive cat in our style remains the option for a fully interactive mascot (needs our own app builds).
+**Ready-made animations (15 Dec; removed 24 Dec: nothing used them any more).** Lottie for one-off scenes, alongside our own cats: `lottie-react-native` on phones (in Expo Go), `lottie-web`'s light SVG player on web (the package's own web player fetches its engine from a CDN). Files must have no After Effects expressions, because the phone players ignore them: bake them into keyframes first (sample with lottie-web frame by frame) and check the result renders identically in the expression-free player. First scene: a cat playing with yarn on the empty Home. A commissioned Rive cat in our style remains the option for a fully interactive mascot (needs our own app builds).
 
 **Art style — revised 16 Dec: clean flat.** Matched to the Lottie cat we liked: smooth shapes (no hand wobble, no off-register colour), hairline edges in a deeper shade of each coat, tiny dot eyes, soft round pink cheeks, fine whiskers, navy features, and a softer palette (navy, white, soft pink, lavender, warm yellow). Coats recoloured to suit (e.g. calico is now white with yellow and navy patches). Tab icons, the add button and the batting paw follow the same style. The rig and all animations are unchanged.
 
@@ -94,3 +88,12 @@ Where they appear: the mascot (my coat) rests in a pose per mood — idle loop (
 Art pipeline improvements: sprites are re-enlarged from the original sheet with the cat on its background, so edges come from the drawing's own anti-aliasing (smoother silhouettes; whiskers and tail tips no longer cut off; a soft margin around every frame). Recolouring blends across colour borders instead of switching per pixel, which removes orange fringes on other coats.
 
 **Swipe to throw out (16 Dec).** On Home, a gone-off item can be swiped left to throw it out (bin shows underneath; past a third of the width or a flick). A toast offers Undo for a few seconds. "Throw out all N gone-off" appears when there's more than one. The release of a swipe never opens the item.
+
+**Sharing, as built — 24 Dec 2026 (replaces the email sign-in decided on 15 Dec).** Still Supabase's free plan and still "newest change per field wins", but with no sign-in. Why: the free plan's own mail only goes to members of the project's team and only twice an hour, so the second person's sign-in link would never arrive without a separate mail service. Instead the first phone makes a 128-bit secret and an invite link carries it to the second.
+- *Merging happens on the phones.* Every field of a row has a clock (time, phone), kept by database triggers so no screen can forget. The later change of each field wins; a change made after seeing another always counts as later, even on a phone whose clock is wrong. Merging is commutative, associative and idempotent (`src/domain/merge.ts`), so order, repeats and lost answers don't matter.
+- *The database is a pigeonhole.* `docs/sharing.sql`: one closed table where each phone keeps its latest copy of each row, and three functions that check the household's secret. One project serves one household. Rows are encrypted on the phone (AES-256-GCM); the database sees row ids, sizes and times, never food, names or dates.
+- *The invite is the key.* Whoever holds it can read and change the list. The link keeps it after `#`, which browsers don't send to servers. The public repository holds no key or address.
+- *After a week unused* the free project sleeps (Supabase, Dec 2026: restorable for a year). Both phones keep working and catch up once it is woken.
+- A backup file is the same rows with the same clocks, so bringing one back is a merge too: it never deletes.
+
+**Dates by default — 24 Dec.** Typed food had no date and so never went off. The app now fills in its own rough guess (`src/domain/life.ts`), marks it as one, and says "check it" when the day comes, never "expired". Staples get none. The same goes for how long food keeps once opened when the pack's own date is unknown: only a date from the pack, or the days since a dish was cooked, may call food gone off.

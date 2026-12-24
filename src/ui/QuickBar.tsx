@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Animated, Pressable, View } from 'react-native';
+import { SvgXml } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CatFab, TabBarIcon } from './animatedIcons';
@@ -11,7 +12,7 @@ import { usePageSlide } from './usePageSlide';
 
 const TABS = [
   { name: 'home', label: 'Home', href: '/' },
-  { name: 'search', label: 'Search', href: '/search' },
+  { name: 'search', label: 'Shopping', href: '/search' },
   { name: 'places', label: 'Places', href: '/places' },
   { name: 'cats', label: 'Cats', href: '/cats' },
 ] as const;
@@ -63,7 +64,7 @@ function QuickBar() {
           style={{ flex: 1, alignItems: 'center', paddingVertical: 5 }}
         >
           <TabBarIcon name={t.name} active={chosen === t.href} />
-          <T size={12} weight="medium" color={chosen === t.href ? C.ink : C.inkSoft}>
+          <T size={12} weight="medium" numberOfLines={1} color={chosen === t.href ? C.ink : C.inkSoft}>
             {t.label}
           </T>
         </Pressable>,
@@ -80,17 +81,20 @@ export function BackButton() {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Back"
-      hitSlop={12}
+      hitSlop={8}
       onPress={() => {
         fx.tap();
         if (router.canGoBack()) router.back();
         else router.replace('/');
       }}
-      style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+      style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
     >
-      <T size={26} weight="bold" color={C.ink}>
-        ←
-      </T>
+      {/* drawn, not a "←": the font has none, so each phone put in its own */}
+      <SvgXml
+        width={26}
+        height={26}
+        xml={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 12H4.5M11 5l-7 7 7 7" fill="none" stroke="${C.ink}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
+      />
     </Pressable>
   );
 }

@@ -3,11 +3,14 @@ import { Animated, Platform, Pressable, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import type { Mood } from '@/cats/catSvg';
-import { act, actAll, type StockView } from '@/db/repo';
+import { act, actAll, editStock, type Action, type StockView } from '@/db/repo';
+import { finishStock, undoFinish } from '@/db/shopping';
+import { amountLabel, levelFromPct } from '@/domain/categories';
+import { addDays, diffDays, today } from '@/domain/expiry';
 import { C, R, sticker, TAB_BAR } from './theme';
 import { useTheme } from './settings';
 import { fx } from './feedback';
-import { Button, CatFace, FreshBadge, Icon, ItemIcon, shieldTaps, T } from './components';
+import { Button, CatFace, FreshBadge, Icon, ItemIcon, LeftButtons, shieldTaps, T } from './components';
 import type { IconName } from './icons';
 import { useMe } from './useMe';
 import { Gallop } from './Gallop';
@@ -67,32 +70,71 @@ export const openedText = (item: StockView) => {
   return n < 0 ? 'Marked as opened.' : n === 0 ? 'Opened! Eat it today.' : `Opened! Eat within ${n} day${n === 1 ? '' : 's'}.`;
 };
 
+type Used = Extract<Action, { type: 'used' }>;
+/** Some was used: `pct` or `count` is what's left, if they said; `locationId` where it was put back. */
+export const usedSome = (item: StockView, left: { pct?: number | null; count?: number | null }, locationId?: string): Used => {
+  const { count = null } = left;
+  // things that are counted: the bar follows the count
+  const pct = count != null && item.level !== 'na' && item.count ? Math.min(100, Math.max(5, Math.round((((item.pct ?? 100) * count) / item.count) / 5) * 5)) : left.pct;
+  return { type: 'used', count, locationId, ...(pct != null ? { pct, level: levelFromPct(pct) } : {}) };
+};
+/** `where`: "back in Fridge" */
+export const usedText = (a: Used, where: string | null) =>
+  `Noted${a.count != null ? `: ${a.count} left` : a.level && a.pct != null ? `: ${amountLabel(a.level, a.pct).toLowerCase()}` : ''}${where ? `, ${where}` : ''}.`;
+
+/** Our guess has come and it's still good: ask again in two days. */
+export async function stillGood(db: SQLiteDatabase, item: StockView, who: string | null) {
+  const until = addDays(today(), 2);
+  // opened, it must not run out again before then
+  const open_life_days = item.opened_on && item.open_life_days != null ? Math.max(item.open_life_days, diffDays(item.opened_on, until)) : item.open_life_days;
+  await editStock(db, item.id, { ...item, expires_on: until, expires_guess: 1, open_life_days }, item, who);
+  fx.saved();
+  toast('Still good! I’ll ask again in 2 days.', { mood: 'happy' });
+}
+
 const UNDO_MS = 4500;
-/** What can still be undone. Something else gone meanwhile joins in: one message, one Undo for all. */
-let recent: { ids: string[]; undo: (() => void)[]; until: number; tossed: boolean } = { ids: [], undo: [], until: 0, tossed: true };
+/**
+ * What can still be undone. Something else gone meanwhile joins in: one message, one Undo for all.
+ * `lists`: what finishing it put on the shopping list, by the item it came with.
+ */
+let recent: { ids: string[]; lists: Record<string, string[]>; undo: (() => void)[]; until: number; tossed: boolean } = { ids: [], lists: {}, undo: [], until: 0, tossed: true };
+/** What finishing this item put on the shopping list, while we still know. */
+export const listedFor = (id: string): string[] => recent.lists[id] ?? [];
 /** Put back some other way: the Undo on screen no longer counts it. */
 export const notGone = (id: string) => {
   recent.ids = recent.ids.filter((i) => i !== id);
+  delete recent.lists[id];
 };
 
-/** Something was finished or tossed ('sad'): say so, with a way back for a while. */
-export function goneToast(db: SQLiteDatabase, gone: string[], who: string | null, text: string, mood: Mood = 'happy', onUndo?: () => void) {
+/** Finished: it goes on the shopping list when it was the last of it, and Undo takes both back. */
+export async function finish(db: SQLiteDatabase, item: StockView, who: string | null) {
+  const listed = await finishStock(db, [item], who);
+  fx.finished();
+  celebrate();
+  goneToast(db, [item.id], who, listed.length ? 'All gone! It’s on the shopping list.' : 'All gone! Nicely done.', 'happy', undefined, listed);
+}
+
+/** Something was finished or thrown out ('sad'): say so, with a way back for a while. `listed`: list entries that go again with Undo. */
+export function goneToast(db: SQLiteDatabase, gone: string[], who: string | null, text: string, mood: Mood = 'happy', onUndo?: () => void, listed: string[] = []) {
   const toss = mood === 'sad';
   const joins = Date.now() < recent.until && recent.ids.some((id) => !gone.includes(id));
   const mine = (recent = {
     ids: joins ? [...new Set([...recent.ids, ...gone])] : gone,
+    lists: { ...(joins ? recent.lists : {}), ...(listed.length ? { [gone[0]]: listed } : {}) },
     undo: [...(joins ? recent.undo : []), ...(onUndo ? [onUndo] : [])],
     until: Date.now() + UNDO_MS,
     tossed: toss && (!joins || recent.tossed),
   });
-  toast(joins ? `${mine.ids.length} things are ${mine.tossed ? 'out' : 'gone'}.` : text, {
+  const onList = Object.values(mine.lists).flat().length;
+  toast(joins ? `${mine.ids.length} things are ${mine.tossed ? 'out' : 'gone'}.${onList ? ` ${onList} on the shopping list.` : ''}` : text, {
     mood,
     action: {
       label: 'Undo',
       onPress: async () => {
         mine.until = 0;
         mine.undo.forEach((u) => u());
-        await actAll(db, mine.ids, { type: 'restored' }, who).then(fx.saved, notSaved);
+        const lists = Object.values(mine.lists).flat();
+        await (lists.length ? undoFinish(db, mine.ids, lists, who) : actAll(db, mine.ids, { type: 'restored' }, who)).then(fx.saved, notSaved);
       },
     },
   });
@@ -117,7 +159,7 @@ export function OverlayHost() {
 function Toast() {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
-  const onTop = /^\/(item|place|add)/.test(usePathname()); // these have a back arrow, which must stay in reach
+  const onTop = /^\/(item|place|add|putaway|join|share)(\/|$)/.test(usePathname()); // these have a back arrow, which must stay in reach
   const [msg, setMsg] = useState<ToastMsg | null>(null);
   const [old, setOld] = useState<ToastMsg | null>(null); // the one fading out under it
   const [y] = useState(() => new Animated.Value(0)); // 0: away, 1: in place
@@ -280,7 +322,12 @@ function ItemSheet() {
     close();
     fn();
   };
-  const doIt = (fn: () => Promise<void>, after: () => void) => once(() => fn().then(after, notSaved));
+  const doIt = (fn: () => Promise<void>, after?: () => void) => once(() => fn().then(after, notSaved));
+  /** Used some, back in the same spot. */
+  const used = (left: Parameters<typeof usedSome>[1]) => {
+    const a = usedSome(item, left, item.location_id ?? undefined);
+    doIt(() => act(db, item.id, a, who), () => (fx.saved(), toast(usedText(a, item.location_path && `back in ${item.location_path}`))));
+  };
 
   return (
     <Sheet open={open} onClose={close}>
@@ -288,30 +335,32 @@ function ItemSheet() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 }}>
           <ItemIcon name={item.name} category={item.category} size={42} />
           <View style={{ flex: 1 }}>
-            <T weight="bold" size={18} numberOfLines={1}>
+            <T weight="bold" size={18} numberOfLines={2}>
               {item.name}
             </T>
             <T size={13} color={C.inkSoft} numberOfLines={1}>
-              {item.location_path ?? 'Somewhere…'}
+              {item.location_path ?? 'No place yet'}
             </T>
           </View>
           <FreshBadge item={item} />
         </View>
-        {item.location_id ? (
-          <SheetRow
-            icon="used"
-            label="Used some · back in the same spot"
-            onPress={() =>
-              doIt(
-                () => act(db, item.id, { type: 'used', locationId: item.location_id! }, who),
-                () => (fx.saved(), toast(`Noted! Back in ${item.location_path ?? 'its spot'}.`)),
-              )
-            }
-          />
-        ) : null}
+        {item.check ? <Button label="Still good" icon="done" color={C.butter} textColor={C.ink} sfx="none" onPress={() => doIt(() => stillGood(db, item, who))} /> : null}
+        {/* one tap: saved, and back in the same spot */}
+        {item.count != null ? (
+          item.count > 1 ? <SheetRow icon="used" label={`One fewer (${item.count - 1} left)`} onPress={() => used({ count: item.count! - 1 })} /> : null
+        ) : item.level === 'na' ? (
+          <SheetRow icon="used" label="Used some" onPress={() => used({})} />
+        ) : (
+          <View style={{ gap: 6, marginBottom: 4 }}>
+            <T size={14} weight="medium">
+              How much is left?
+            </T>
+            <LeftButtons onPick={(pct) => used({ pct })} />
+          </View>
+        )}
         <SheetRow
           icon="move"
-          label="Used some · put it somewhere else…"
+          label="Moved it elsewhere…"
           onPress={() =>
             once(() => {
               keepStock(item);
@@ -334,7 +383,7 @@ function ItemSheet() {
             textColor={C.ink}
             style={{ flex: 1, paddingHorizontal: 10 }}
             sfx="none"
-            onPress={() => doIt(() => act(db, item.id, { type: 'finished' }, who), () => (fx.finished(), celebrate(), goneToast(db, [item.id], who, 'All gone! Nicely done.')))}
+            onPress={() => doIt(() => finish(db, item, who))}
           />
           <Button
             label="Threw it out"
@@ -343,7 +392,7 @@ function ItemSheet() {
             textColor={C.ink}
             style={{ flex: 1, paddingHorizontal: 10 }}
             sfx="none"
-            onPress={() => doIt(() => act(db, item.id, { type: 'discarded' }, who), () => (fx.discarded(), goneToast(db, [item.id], who, `${shortName(item.name)} is out. Bye!`, 'sad')))}
+            onPress={() => doIt(() => act(db, item.id, { type: 'discarded' }, who), () => (fx.discarded(), goneToast(db, [item.id], who, `Thrown out: ${shortName(item.name)}. Bye!`, 'sad')))}
           />
         </View>
       </View>

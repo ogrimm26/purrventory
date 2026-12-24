@@ -219,3 +219,38 @@ test('food keywords are unique across icons', () => {
       seen.set(k, icon);
     }
 });
+
+import { describeAgo, formatDay, howSoon, isGuessed } from '../src/domain/expiry.ts';
+
+test('long ago is told in months, then years', () => {
+  assert.equal(describeDaysLeft(-59), 'expired 59 days ago');
+  assert.equal(describeDaysLeft(-60), 'expired 2 months ago');
+  assert.equal(describeDaysLeft(-400), 'expired 13 months ago');
+  assert.equal(describeDaysLeft(-800), 'expired 2 years ago');
+  assert.equal(describeDaysLeft(800), '~2 years left');
+  assert.equal(describeAgo('2026-10-25', '2026-12-24'), '2 months ago');
+  assert.equal(describeAgo('2024-12-20', '2026-12-24'), '2 years ago');
+});
+
+test('a day that is only our guess: about, then check it, never expired', () => {
+  assert.equal(describeDaysLeft(4, true), 'about 4 days');
+  assert.equal(describeDaysLeft(1, true), 'about 1 day');
+  for (const d of [0, -1, -400]) assert.equal(describeDaysLeft(d, true), 'check it');
+  assert.equal(describeDaysLeft(null, true), 'no date');
+const x = { kind: 'bought' as const, expires_guess: 1, expires_on: '2026-12-28', days_left: 4 };
+  assert.ok(isGuessed(x));
+  assert.ok(isGuessed({ ...x, days_left: 2 })); // opened: how long it keeps is a guess too
+  assert.ok(isGuessed({ ...x, expires_guess: 0, expires_on: null })); // no date from the pack at all
+  assert.ok(!isGuessed({ ...x, expires_guess: 0 }));
+  assert.ok(!isGuessed({ ...x, days_left: null }));
+  assert.equal(formatDay('2026-12-04'), '4 Dec');
+});
+
+test('how soon, for an idea to cook', () => {
+  assert.deepEqual([-1, 0, 1, 2, null].map(howSoon), ['check it first', 'today', 'tomorrow', null, null]);
+});
+
+test('reminders ask for a look at guessed food, on the day', () => {
+  const plan = planReminders([{ name: 'Milk', eatBy: '2026-12-16' }, { name: 'Tomatoes', eatBy: '2026-12-16', guess: true }], '2026-12-15');
+  assert.deepEqual(plan.map((p) => p.body), ['Eat by tomorrow: Milk.', 'Milk needs eating today. Have a look at: Tomatoes.']);
+});

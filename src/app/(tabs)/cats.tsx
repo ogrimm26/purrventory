@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { removeMember, setSetting, upsertMember, type Member } from '@/db/repo';
@@ -8,7 +8,10 @@ import { Mascot } from '@/ui/SpriteCat';
 import { CoatPicker } from '@/ui/CoatPicker';
 import { PawSlider, Segmented, Toggle } from '@/ui/controls';
 import { fx, sound } from '@/ui/feedback';
-import { toast } from '@/ui/overlay';
+import { notSaved, shortName, toast } from '@/ui/overlay';
+import { BackupCard } from '@/ui/BackupCard';
+import { InstallCard } from '@/ui/Install';
+import { SharingCard } from '@/ui/SharingCard';
 import { useSettings, type ThemePref } from '@/ui/settings';
 import { askReminderPermission, remindersSupported, sendTestReminder } from '@/ui/reminders';
 import { hourLabel } from '@/domain/reminders';
@@ -25,6 +28,24 @@ export default function Cats() {
   const { data: members } = useMembers();
   const [editing, setEditing] = useState<(Partial<Member> & { name: string; coat: string }) | null>(null);
 
+  const busy = useRef(false); // one write at a time: a double tap must not add a cat twice
+  /** Says it worked only once it has. */
+  const save = async (work: () => Promise<unknown>, done: string) => {
+    if (busy.current) return false;
+    busy.current = true;
+    try {
+      await work();
+      fx.saved();
+      toast(done);
+      return true;
+    } catch (e) {
+      notSaved(e);
+      return false;
+    } finally {
+      busy.current = false;
+    }
+  };
+
   const [sure, setSure] = useState(false); // removing a cat takes a second tap
   useEffect(() => {
     if (!sure) return;
@@ -40,7 +61,7 @@ export default function Cats() {
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Mascot coat={m.coat} mood={m.id === me?.id ? 'happy' : 'neutral'} height={64} />
             <Squish style={{ flex: 1, minHeight: 64, justifyContent: 'center' }} accessibilityLabel={`Edit ${m.name}`} onPress={() => (setSure(false), setEditing({ ...m }))}>
-              <T weight="bold" size={18}>
+              <T weight="bold" size={18} numberOfLines={2}>
                 {m.name}
               </T>
               <T size={13} color={C.inkSoft}>
@@ -54,11 +75,7 @@ export default function Cats() {
                 label="This is me"
                 variant="ghost"
                 sfx="none"
-                onPress={() => {
-                  setSetting(db, 'me', m.id);
-                  fx.saved();
-                  toast(`Hi ${m.name}!`);
-                }}
+                onPress={() => save(() => setSetting(db, 'me', m.id), `Hi ${shortName(m.name)}!`)}
               />
             ) : null}
           </Card>
@@ -68,7 +85,7 @@ export default function Cats() {
       {editing ? (
         <Appear>
           <Card style={{ gap: 6 }}>
-            <Field label="Name" value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} />
+            <Field label="Name" maxLength={40} value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} />
             <CoatPicker value={editing.coat} onChange={(coat) => setEditing({ ...editing, coat })} />
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
               <Button
@@ -76,10 +93,7 @@ export default function Cats() {
                 disabled={!editing.name.trim()}
                 sfx="none"
                 onPress={async () => {
-                  await upsertMember(db, editing);
-                  fx.saved();
-                  toast(`${editing.name.trim()} is looking good!`);
-                  setEditing(null);
+                  if (await save(() => upsertMember(db, editing), `${shortName(editing.name.trim())} is looking good!`)) setEditing(null);
                 }}
               />
               <Button label="Cancel" variant="ghost" onPress={() => setEditing(null)} />
@@ -94,10 +108,7 @@ export default function Cats() {
                 style={{ marginTop: 6 }}
                 onPress={async () => {
                   if (!sure) return (fx.select(), setSure(true));
-                  await removeMember(db, editing.id!);
-                  fx.saved();
-                  toast(`${editing.name.trim() || 'The cat'} has left the house.`);
-                  setEditing(null);
+                  if (await save(() => removeMember(db, editing.id!), `${shortName(editing.name.trim()) || 'The cat'} has left the house.`)) setEditing(null);
                 }}
               />
             ) : null}
@@ -107,7 +118,10 @@ export default function Cats() {
         <Button label="Add a cat" icon="cats" variant="soft" onPress={() => setEditing({ name: '', coat: 'grey' })} />
       )}
 
+      <SharingCard />
+
       <SectionTitle icon="gear">Settings</SectionTitle>
+      <InstallCard />
       <Card style={{ gap: 14 }}>
         <View style={{ gap: 6 }}>
           <T weight="medium" size={14} color={C.inkSoft}>
@@ -149,63 +163,66 @@ export default function Cats() {
         </View>
       </Card>
 
-      <SectionTitle icon="bell">Reminders</SectionTitle>
-      <Card style={{ gap: 12 }}>
-        {remindersSupported ? (
-          <Toggle
-            label="Remind us when food needs eating"
-            value={settings.remind}
-            onChange={async (v) => {
-              if (!v) return update('remind', false);
-              const ok = await askReminderPermission();
-              if (!ok) {
-                fx.error();
-                return toast('Notifications are off for Purrventory. Turn them on in your phone settings.', { mood: 'sad' });
-              }
-              update('remind', true);
-              fx.saved();
-              toast('I’ll meow when something needs eating.');
-            }}
-          />
-        ) : (
-          <T size={14}>Reminders need the phone app. Here, Home shows what to eat first.</T>
-        )}
-        {remindersSupported && settings.remind ? (
-          <>
-            <PawSlider
-              stops={HOUR_STOPS}
-              value={settings.remindHour as (typeof HOUR_STOPS)[number]}
-              onChange={(h) => update('remindHour', h)}
-              label={(h) => `Every ${h < 17 ? 'day' : 'evening'} at ${hourLabel(h)}`}
-              ends={['7 am', '10 pm']}
-            />
-            <T size={12} color={C.inkSoft}>
-              Only on days when something is due today or tomorrow. Quiet otherwise.
-            </T>
-            <Button
-              small
-              icon="sparkle"
-              label="Send a test in 5 seconds"
-              variant="ghost"
-              sfx="none"
-              onPress={async () => {
-                const ok = await sendTestReminder();
-                if (ok) {
-                  fx.saved();
-                  toast('Test on its way!', { icon: 'bell' });
-                } else {
+      {remindersSupported ? (
+        <>
+          <SectionTitle icon="bell">Reminders</SectionTitle>
+          <Card style={{ gap: 12 }}>
+            <Toggle
+              label="Remind us when food needs eating"
+              value={settings.remind}
+              onChange={async (v) => {
+                if (!v) return update('remind', false);
+                const ok = await askReminderPermission();
+                if (!ok) {
                   fx.error();
-                  toast('Notifications are off for Purrventory.', { mood: 'sad' });
+                  return toast('Notifications are off for Purrventory. Turn them on in your phone settings.', { mood: 'sad' });
                 }
+                update('remind', true);
+                fx.saved();
+                toast('I’ll meow when something needs eating.');
               }}
             />
-          </>
-        ) : null}
-      </Card>
+            {settings.remind ? (
+              <>
+                <PawSlider
+                  stops={HOUR_STOPS}
+                  value={settings.remindHour as (typeof HOUR_STOPS)[number]}
+                  onChange={(h) => update('remindHour', h)}
+                  label={(h) => `Every ${h < 17 ? 'day' : 'evening'} at ${hourLabel(h)}`}
+                  ends={['7 am', '10 pm']}
+                />
+                <T size={12} color={C.inkSoft}>
+                  Only on days when something is due today or tomorrow. Quiet otherwise.
+                </T>
+                <Button
+                  small
+                  icon="sparkle"
+                  label="Send a test in 5 seconds"
+                  variant="ghost"
+                  sfx="none"
+                  onPress={async () => {
+                    const ok = await sendTestReminder();
+                    if (ok) {
+                      fx.saved();
+                      toast('Test on its way!', { icon: 'bell' });
+                    } else {
+                      fx.error();
+                      toast('Notifications are off for Purrventory.', { mood: 'sad' });
+                    }
+                  }}
+                />
+              </>
+            ) : null}
+          </Card>
+        </>
+      ) : null}
+
+      <BackupCard />
 
       <SectionTitle icon="info">About</SectionTitle>
       <Card style={{ gap: 6 }}>
-        <T size={14}>Purrventory: made with love for one kitchen and two cats.</T>
+        <T size={14}>Purrventory: made with love for one kitchen and its cats.</T>
+        <T size={14}>Your list stays on your phone. If you share it, a scrambled copy goes to your own free database.</T>
         <T size={13} color={C.inkSoft}>
           Cat art, a few food icons and the sounds are original to this app.
         </T>
@@ -220,13 +237,6 @@ export default function Cats() {
           </T>
           . Outline colours adapted.
         </T>
-      </Card>
-
-      <SectionTitle icon="sparkle">Coming soon</SectionTitle>
-      <Card style={{ gap: 6 }}>
-        <T>Sharing the list between phones (no cloud)</T>
-        <T>Barcode scanning</T>
-        <T>Backup & restore</T>
       </Card>
     </Screen>
   );

@@ -29,6 +29,9 @@ class DrawnInstead extends Component<{ fallback: ReactNode; children: ReactNode 
   }
 }
 
+/** On "data saver" the drawing stays: the living cat's engine is an 8 MB download. */
+const saving = () => !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+
 /** The page has slid in by now: only then is the living cat made, so that work can't stutter the slide. */
 const SETTLE = 340;
 
@@ -48,7 +51,7 @@ export function RigCat({ fallback = null, ...props }: RigCatProps & { fallback?:
     setPainted(false);
   }
   useEffect(() => {
-    if (!seen || lap > 3) return; // lost over and over: the drawing stays
+    if (!seen || lap > 3 || saving()) return; // lost over and over: the drawing stays
     const t = setTimeout(() => setLive(true), SETTLE);
     return () => clearTimeout(t);
   }, [seen, lap]);

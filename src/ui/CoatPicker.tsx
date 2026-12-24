@@ -9,7 +9,7 @@ import { C } from './theme';
 export function CoatPicker({ value, onChange }: { value: string; onChange: (coat: string) => void }) {
   useTheme();
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Cat" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {Object.entries(COATS).map(([id, c]) => {
         const sel = id === value;
         return (

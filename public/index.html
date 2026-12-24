@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>%WEB_TITLE%</title>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
@@ -24,8 +24,21 @@
       }
     </style>
     <!-- Until the app has loaded: its own background and paw instead of a blank page (src/ui/theme.ts keeps "purr-theme"). -->
-    <meta name="theme-color" content="#FFF8EE" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFF8EE" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1D1820" />
+    <!-- home screen: the addresses are the live site's; scripts/prepare_preview.py leaves this part out of the preview -->
+    <link rel="manifest" href="/purrventory/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/purrventory/icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Purrventory" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- /home screen -->
     <style>
+      /* like an app: no pull to refresh, no bounce, and a long press opens our menu instead of selecting words */
+      html, body { overscroll-behavior: none; }
+      body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+      input, textarea { -webkit-user-select: text; user-select: text; }
       html { background: #fff8ee; }
       html.night { background: #1d1820; }
       #first { margin: auto; width: 72px; opacity: 0.7; }
@@ -38,7 +51,10 @@
         try { t = localStorage.getItem('purr-theme'); } catch (e) {}
         if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.className = 'night';
-          document.querySelector('meta[name=theme-color]').content = '#1d1820';
+        }
+        // chosen in the app: it beats the phone's own setting (src/app/_layout.tsx keeps it right after that)
+        if (t === 'dark' || t === 'light') {
+          document.querySelectorAll('meta[name=theme-color]').forEach(function (m) { m.content = t === 'dark' ? '#1D1820' : '#FFF8EE'; });
         }
       })();
     </script>
