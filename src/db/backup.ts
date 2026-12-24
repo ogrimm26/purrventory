@@ -4,7 +4,7 @@ import { adopt, applyStates, readStates } from './states';
 import { SCHEMA_VERSION } from './schema';
 import { write } from './write';
 
-/** A copy of the whole list as text, and the way back. Settings of this phone (its look, who uses it, sharing) stay out. */
+/** A copy of the whole list as text, and the way back. What is about the phones (their looks, who uses them, sharing) stays out. */
 export interface Copy {
   app: 'purrventory';
   /** SCHEMA_VERSION of the app that made it */
@@ -14,7 +14,8 @@ export interface Copy {
 }
 
 export async function saveCopy(db: SQLiteDatabase): Promise<string> {
-  const rows = await write(db, () => readStates(db)); // in the write queue, so nothing changes half way through
+  // in the write queue, so nothing changes half way through
+  const rows = (await write(db, () => readStates(db))).filter((r) => r.t !== 'phones');
   return JSON.stringify({ app: 'purrventory', version: SCHEMA_VERSION, saved_at: new Date().toISOString(), rows } satisfies Copy);
 }
 

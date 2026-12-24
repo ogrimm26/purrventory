@@ -125,6 +125,10 @@ const MIGRATIONS: string[] = [
   INSERT INTO sync_meta VALUES ('applying', '0'), ('dev', lower(hex(randomblob(6))));
   ${firstClocksSql()}
   `,
+  /* v5: which cat each phone is, so two phones don't end up as one (phones.ts). */
+  `
+  CREATE TABLE phones (id TEXT PRIMARY KEY NOT NULL, member_id TEXT, updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
+  `,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

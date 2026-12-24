@@ -20,6 +20,7 @@ import { HeroScene } from '@/ui/HeroScene';
 import { BatPaw, useHouseholdCoats } from '@/ui/companions';
 import { useMe } from '@/ui/useMe';
 import { useTheme } from '@/ui/settings';
+import { SameCatCard } from '@/ui/WhoIsThis';
 import { C, freshStyle, sticker } from '@/ui/theme';
 
 const NATIVE = Platform.OS !== 'web';
@@ -332,6 +333,8 @@ export default function Home() {
           />
           <Stat n={loading ? null : all.filter((i) => i.opened_on).length} label="opened" color={C.mint} edge={C.edgeMint} />
         </View>
+
+        <SameCatCard />
 
         {storages.length > 1 ? (
           <ChipRow scroll bleed start={filter === 'all'}>

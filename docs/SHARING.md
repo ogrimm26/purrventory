@@ -11,9 +11,13 @@ A computer is easiest for steps 1 and 2.
 3. **Paste two things into the app.** Press **Connect** at the top of the project. On the phone that has your list, open Cats › **Set up sharing** and paste the project's address (`https://….supabase.co`) and its **publishable** key (`sb_publishable_…`). Never use the secret key: the app refuses it.
 4. Press **Start sharing**, then **Send the invite** to the other phone.
 
-On the other phone, open the invite, press **Join** and choose which cat you are. Whatever it already had joins the shared list, and places and cats with the same names become one.
+On the other phone, open the invite, press **Join** and type your name. The first phone's cat stays with the first phone. Whatever it already had joins the shared list, and places and cats with the same names become one.
 
 **iPhone:** add Purrventory to the Home Screen first and open it there. Then Cats › **I have an invite**, and paste. The Home Screen app keeps its own list, separate from Safari's.
+
+## Whose phone is it
+
+A cat's name and colour are shared: change them on one phone and they change on both. Which cat a phone is, is its own. If both phones are the same cat, Home and Cats say so: tap **I'm someone else** on one of them, or give the cat a new name there, and that phone gets a cat of its own. What was done on it goes along.
 
 ## The invite
 
@@ -23,7 +27,7 @@ Anyone who has it can see and change your list, so send it only to the other pho
 
 - Scrambled (AES-256-GCM, with a key made from the invite): food, places, names, the shopping list and the history. Supabase can't read any of it.
 - Not scrambled: how many rows there are, their random ids and kind (food, place, cat…), which phone sent them, and in what order.
-- Each phone's own settings, such as colours and sounds, are not sent.
+- Each phone's own settings, such as colours and sounds, are not sent. Which cat each phone is, is sent (scrambled), so that two phones don't end up as one.
 
 ## After a week unused
 
