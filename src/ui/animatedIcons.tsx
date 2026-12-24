@@ -8,7 +8,7 @@ import { tabIconLayers } from './icons';
 import { C } from './theme';
 import { useTheme } from './settings';
 import { Squish } from './components';
-import { useReducedMotion } from './motion';
+import { D, EASE, SPRING, useReducedMotion } from './motion';
 
 const NATIVE = Platform.OS !== 'web';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -120,6 +120,39 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
   );
 }
 
+/** A tab's icon in the bar; the chosen one sits on a peach pill. */
+export function TabBarIcon({ name, active }: { name: 'home' | 'search' | 'places' | 'cats'; active: boolean }) {
+  const dark = useTheme() === 'dark';
+  const reducedMotion = useReducedMotion();
+  const [v] = useState(() => new Animated.Value(active ? 1 : 0));
+  useEffect(() => {
+    if (reducedMotion) v.setValue(active ? 1 : 0);
+    else if (active) Animated.spring(v, { toValue: 1, ...SPRING.pop, useNativeDriver: NATIVE }).start();
+    else t(v, 0, D.micro).start();
+  }, [active, reducedMotion, v]);
+  return (
+    <View style={{ width: 56, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          borderRadius: 16,
+          backgroundColor: dark ? C.peach : C.butter, // the house icon is peach itself
+          opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
+          transform: [{ scaleX: v.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }],
+        }}
+      />
+      <TabIcon name={name} focused={active} size={28} />
+    </View>
+  );
+}
+
+/** The add button's entrance plays once per launch; the bar is redrawn on every item page. */
+let fabShown = false;
+
 /**
  * The add button: my cat's face in a round button with a plus; now and then it
  * blinks, winks or tilts its head. It sits in the middle of the tab bar, inside
@@ -130,16 +163,18 @@ export function CatFab({ onPress, size = 54 }: { onPress: () => void; size?: num
   const reducedMotion = useReducedMotion();
   const { data: me } = useMe();
   const [face, setFace] = useState<SpriteName>('face_neutral');
-  const [a] = useState(() => ({ pop: new Animated.Value(0), bob: new Animated.Value(0) }));
+  const [a] = useState(() => ({ pop: new Animated.Value(fabShown ? 1 : 0), bob: new Animated.Value(0) }));
 
   useEffect(() => {
+    const first = !fabShown;
+    fabShown = true;
     if (reducedMotion) {
       a.pop.setValue(1);
       a.bob.setValue(0);
       return;
     }
     let alive = true;
-    t(a.pop, 1, 420, Easing.out(Easing.cubic)).start();
+    if (first) t(a.pop, 1, D.enter, EASE.in).start();
     (async () => {
       await sleep(3000);
       while (alive) {
@@ -165,7 +200,7 @@ export function CatFab({ onPress, size = 54 }: { onPress: () => void; size?: num
   const plus = size * 0.3;
   return (
     <Animated.View style={{ alignItems: 'center', marginTop: -4, opacity: a.pop, transform: [{ scale: a.pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
-      <Squish onPress={onPress} sfx="open" accessibilityLabel="Add item" scaleTo={0.96}>
+      <Squish onPress={onPress} sfx="open" accessibilityLabel="Add item" scaleTo={0.92}>
         <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.card, borderWidth: 2.5, borderColor: C.catLine, overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' }}>
           <Animated.View style={{ transformOrigin: '50% 90%', transform: [{ rotate: a.bob.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-7deg'] }) }] }}>
             {me ? <CatHead coat={me.coat} size={size * 0.86} face={reducedMotion ? 'face_neutral' : face} /> : null}

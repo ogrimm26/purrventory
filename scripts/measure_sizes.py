@@ -36,9 +36,9 @@ def strip(name):
     return [flower_w(a[:, f * w:(f + 1) * w]) for f in range(F)]
 
 
-# strips from the second sheets are sized once, by height, in fix_sheet2.py; their flower is drawn bigger
+# strips from the second sheets are sized once, by height, in fix_sheet2.py (and `scale` in build_cats.py); their flower is drawn bigger
 # and turns with the head, so it is not a size reference for them
-SHEET2 = {'turn', 'sit_l', 'sit_up_l', 'curl', 'curl_sleep', 'wake', 'box', 'leap'}
+SHEET2 = {'turn', 'sit_l', 'sit_up_l', 'curl', 'curl_sleep', 'wake', 'box', 'leap', 'yarn'}
 ref = strip('idle')[0]
 out = {}
 for name in META:
@@ -70,8 +70,8 @@ for name in ('jump', 'leap'):
 rigs = {}
 RIGS = json.loads(re.search(r'export const RIGS[^=]*= (\{.*?\});\n', open(os.path.join(ROOT, 'src/cats/rigs.ts')).read(), re.S).group(1))
 for name, r in RIGS.items():
-    if name == 'sleep':
-        continue  # drawn from the second sheet's curl and fitted to it in build_rigs.py
+    if name != 'walk':
+        continue  # drawn on their strip's own canvas (build_rigs.py): already its size
     t = cv2.imread(os.path.join(ROOT, f'assets/cats/ginger/rig_{name}.png'), cv2.IMREAD_UNCHANGED)
     x = flower_w(t)
     if not x:

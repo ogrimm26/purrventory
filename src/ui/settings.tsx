@@ -16,7 +16,7 @@ export interface Settings {
   /** Local expiry reminders on/off, and the hour of the daily digest. */
   remind: boolean;
   remindHour: number;
-  /** Little cats napping on cards, peeking over fields and batting at things. */
+  /** Little cats peeking over fields and batting at things. */
   companions: boolean;
 }
 

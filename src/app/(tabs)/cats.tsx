@@ -26,7 +26,7 @@ export default function Cats() {
   const [editing, setEditing] = useState<(Partial<Member> & { name: string; coat: string }) | null>(null);
 
   return (
-    <Screen>
+    <Screen style={{ paddingTop: 4 }}>
       {members.map((m, k) => (
         <Appear key={m.id} index={k}>
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} onPress={() => setEditing({ ...m })}>
@@ -79,7 +79,7 @@ export default function Cats() {
           </Card>
         </Appear>
       ) : (
-        <Button label="Add a cat" icon="paw" variant="soft" onPress={() => setEditing({ name: '', coat: 'grey' })} />
+        <Button label="Add a cat" icon="cats" variant="soft" onPress={() => setEditing({ name: '', coat: 'grey' })} />
       )}
 
       <SectionTitle icon="gear">Settings</SectionTitle>
@@ -107,8 +107,8 @@ export default function Cats() {
             if (v) setTimeout(() => sound('mrrp'), 50);
           }}
         />
-        <Toggle label="Haptics (little buzzes)" icon="paw" value={settings.haptics} onChange={(v) => update('haptics', v)} />
-        <Toggle label="Cats around the app (napping, peeking, batting)" icon="cats" value={settings.companions} onChange={(v) => update('companions', v)} />
+        <Toggle label="Haptics (little buzzes)" icon="haptics" value={settings.haptics} onChange={(v) => update('haptics', v)} />
+        <Toggle label="Cats around the app (peeking, batting)" icon="cats" value={settings.companions} onChange={(v) => update('companions', v)} />
         <View style={{ gap: 4 }}>
           <T weight="medium" size={14} color={C.inkSoft}>
             Warn me before things go off
@@ -127,7 +127,6 @@ export default function Cats() {
       <Card style={{ gap: 12 }}>
         <Toggle
           label="Remind us when food needs eating"
-          icon="bell"
           value={settings.remind}
           onChange={async (v) => {
             if (!v) return update('remind', false);
@@ -178,7 +177,7 @@ export default function Cats() {
         ) : null}
       </Card>
 
-      <SectionTitle icon="paw">About</SectionTitle>
+      <SectionTitle icon="info">About</SectionTitle>
       <Card style={{ gap: 6 }}>
         <T size={14}>Purrventory: made with love for one kitchen and two cats.</T>
         <T size={13} color={C.inkSoft}>
@@ -186,11 +185,11 @@ export default function Cats() {
         </T>
         <T size={13} color={C.inkSoft}>
           Food and app icons by{' '}
-          <T size={13} color={C.peachDeep} weight="medium" onPress={() => Linking.openURL('https://openmoji.org')}>
+          <T size={13} color={C.link} weight="medium" onPress={() => Linking.openURL('https://openmoji.org')}>
             OpenMoji
           </T>
           , the open-source emoji and icon project. License:{' '}
-          <T size={13} color={C.peachDeep} weight="medium" onPress={() => Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/')}>
+          <T size={13} color={C.link} weight="medium" onPress={() => Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/')}>
             CC BY-SA 4.0
           </T>
           . Outline colours adapted.

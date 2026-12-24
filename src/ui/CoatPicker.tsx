@@ -19,14 +19,16 @@ export function CoatPicker({ value, onChange }: { value: string; onChange: (coat
             accessibilityRole="radio"
             accessibilityState={{ selected: sel }}
             sfx="select"
-            scaleTo={0.88}
+            scaleTo={0.94}
+            popOn={sel}
             onPress={() => {
               if (!sel) sound('mrrp');
               onChange(id);
             }}
             style={{
               alignItems: 'center',
-              width: 80,
+              flexBasis: '30%', // three to a row, filling it
+              flexGrow: 1,
               paddingVertical: 6,
               borderRadius: 14,
               borderWidth: 2,

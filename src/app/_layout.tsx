@@ -1,19 +1,28 @@
-import { Suspense } from 'react';
-import { Platform, View } from 'react-native';
+import { Suspense, useEffect, useState } from 'react';
+import { Animated, Easing, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { BackButton, QuickBar } from '@/ui/QuickBar';
-import { Stack } from 'expo-router';
+import { AppStack } from '@/ui/AppStack';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
 import { useFonts, Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold } from '@expo-google-fonts/fredoka';
 import { migrate } from '@/db/schema';
-import { C, F } from '@/ui/theme';
+import { C } from '@/ui/theme';
 import { SettingsProvider, useTheme } from '@/ui/settings';
 import { OverlayHost } from '@/ui/overlay';
 import { Icon } from '@/ui/components';
 import { useReminderSync } from '@/ui/reminders';
+import { useReducedMotion } from '@/ui/motion';
 
 function Loading() {
+  const reduced = useReducedMotion();
+  const [breath] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduced) return;
+    const step = (toValue: number) => Animated.timing(breath, { toValue, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== 'web' });
+    const loop = Animated.loop(Animated.sequence([step(1), step(0)]));
+    loop.start();
+    return () => loop.stop();
+  }, [breath, reduced]);
   return (
     <View
       style={{
@@ -24,7 +33,9 @@ function Loading() {
       }}
     >
       {/* a paw, not a cat: until the database opens we don't know whose cat to show */}
-      <Icon name="paw" size={72} muted />
+      <Animated.View style={{ transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }}>
+        <Icon name="paw" size={72} muted />
+      </Animated.View>
     </View>
   );
 }
@@ -35,31 +46,16 @@ function Shell() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: C.bg },
-          headerTintColor: C.ink,
-          headerTitleStyle: { fontFamily: F.bold, color: C.ink },
-          headerShadowVisible: false,
-          contentStyle: { backgroundColor: C.bg },
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="add" options={{ title: 'Add to the stash', presentation: 'modal' }} />
-        <Stack.Screen name="item/[id]" options={{ title: '', headerLeft: () => <BackButton /> }} />
-        <Stack.Screen name="place/[id]" options={{ title: '', headerLeft: () => <BackButton /> }} />
-        <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-      </Stack>
-      <QuickBar />
+      <AppStack />
       <OverlayHost />
     </View>
   );
 }
 
-// In the browser preview: our warm border is the focus ring, so drop the browser's own black-and-white ring.
+// In the browser: our warm border and soft ring are the focus ring, so drop the browser's own black-and-white one.
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
   const st = document.createElement('style');
-  st.textContent = 'input:focus, textarea:focus, input:focus-visible, textarea:focus-visible { outline: none !important; box-shadow: none !important; }';
+  st.textContent = 'input:focus, textarea:focus, input:focus-visible, textarea:focus-visible { outline: none !important; }';
   document.head.appendChild(st);
 }
 

@@ -1,4 +1,4 @@
-import { boneIndex, restPose, type Pose, type RigData } from './rig';
+import { boneIndex, restPose, type Pose, type RigData } from './rig.ts';
 
 /**
  * What a cat does from moment to moment, as bone poses over time. Everything
@@ -9,6 +9,25 @@ import { boneIndex, restPose, type Pose, type RigData } from './rig';
  * settle after every move. Worklets: runs on the UI thread.
  */
 export type Temper = 'calm' | 'content' | 'alert' | 'annoyed' | 'sleepy';
+
+/**
+ * Something the cat does on cue, on top of its idle motion:
+ * pet: leans into the hand, eyes closing slowly, tail swishing wide;
+ * perk: ears flick twice, the head tilts, then two nods;
+ * blink: the slow "I trust you" blink;
+ * duck: ears flat, head tucked (just before it drops out of sight).
+ */
+export type CatEventKind = 'pet' | 'perk' | 'blink' | 'duck';
+/** A new `id` plays the event once. */
+export interface CatEvent {
+  id: number;
+  kind: CatEventKind;
+}
+/** How long each event lasts, seconds. */
+export const EVENT_S: Record<CatEventKind, number> = { pet: 1.75, perk: 1.85, blink: 1.43, duck: 0.7 };
+/** Going to the drawn pose before a drawing takes over, and back to life after it, seconds. */
+export const HOLD_S = 0.055;
+const LIVE_S = 0.5;
 
 export interface CatState {
   t: number;
@@ -34,6 +53,18 @@ export interface CatState {
   lidBase: number;
   lidBaseTo: number;
   lidBaseAt: number;
+  // on cue: the last event's id, its start (−1 = none), and what it adds now (follows its curve closely, never steps)
+  evId: number;
+  evKind: CatEventKind;
+  evStart: number;
+  evHead: number;
+  evY: number;
+  evLid: number;
+  evEar: number;
+  evTail: number;
+  evBusy: number;
+  /** 0 = exactly the drawn pose, 1 = fully alive */
+  live: number;
   // springs: angle and velocity
   flower: number;
   flowerV: number;
@@ -115,6 +146,16 @@ export function createCat(rig: RigData, seed: number): CatState {
     lidBase: 0,
     lidBaseTo: 0,
     lidBaseAt: 0,
+    evId: 0,
+    evKind: 'blink',
+    evStart: -1,
+    evHead: 0,
+    evY: 0,
+    evLid: 0,
+    evEar: 0,
+    evTail: 0,
+    evBusy: 0,
+    live: 0,
     flower: 0,
     flowerV: 0,
     scarf: 0,
@@ -137,13 +178,96 @@ export function createCat(rig: RigData, seed: number): CatState {
   return s;
 }
 
-/** Advance the cat by dt seconds. */
-export function stepCat(s: CatState, dt: number, temper: Temper): void {
+/** 0 → 1 over `up` seconds, held for `hold`, back to 0 over `down`. */
+function swell(u: number, up: number, hold: number, down: number): number {
+  'worklet';
+  if (u <= 0) return 0;
+  if (u < up) return smooth(u / up);
+  if (u < up + hold) return 1;
+  return 1 - smooth((u - up - hold) / down);
+}
+
+/** One ear flick, `x` seconds in: back fast, then an underdamped return. */
+function flickAt(x: number): number {
+  'worklet';
+  if (x < 0) return 0;
+  if (x < 0.06) return easeOut(x / 0.06);
+  const r = x - 0.06;
+  return Math.exp(-r * 11) * Math.cos(r * 26);
+}
+
+/** Ease the whole pose towards the drawing itself (every bone at rest), so a drawn frame can take over unseen. */
+function settle(s: CatState, d: number, hold: boolean): void {
+  'worklet';
+  s.live = hold ? Math.max(0, s.live - d / HOLD_S) : Math.min(1, s.live + d / LIVE_S);
+  if (s.live === 0) s.evStart = -1; // whatever was playing is over, not paused until afterwards
+  const k = smooth(s.live);
+  if (k >= 1) return;
+  const p = s.pose;
+  for (let i = 0; i < p.rot.length; i++) {
+    p.rot[i] *= k;
+    p.tx[i] *= k;
+    p.ty[i] *= k;
+    p.sx[i] = 1 + (p.sx[i] - 1) * k;
+    p.sy[i] = 1 + (p.sy[i] - 1) * k;
+  }
+  s.lid *= k;
+}
+
+/** Advance the cat by dt seconds. `ev`: play this event if its id is new. `hold`: go to the drawn pose and stay there. */
+export function stepCat(s: CatState, dt: number, temper: Temper, ev: CatEvent | null = null, hold = false): void {
   'worklet';
   const d = Math.min(dt, 0.05);
   s.t += d;
   const t = s.t;
   const p = s.pose;
+
+  // what the running event adds: head turn and drop, eyelids, ears, tail (all start and end at nothing)
+  if (ev && ev.id !== s.evId) {
+    s.evId = ev.id;
+    s.evKind = ev.kind;
+    s.evStart = t;
+  }
+  let evHead = 0;
+  let evY = 0;
+  let evLid = 0;
+  let evEar = 0;
+  let evTail = 0;
+  let busy = 0; // the idle head drift gives way to the event
+  if (s.evStart >= 0) {
+    const u = t - s.evStart;
+    const slowBlink = swell(u, 0.38, 0.55, 0.5);
+    if (s.evKind === 'pet') {
+      busy = swell(u, 0.22, 0.85, 0.5);
+      evHead = 0.1 * busy;
+      evY = 3 * busy;
+      evLid = slowBlink;
+      evTail = 0.6 * swell(u, 0.25, 1, 0.5);
+    } else if (s.evKind === 'perk') {
+      busy = swell(u, 0.22, 1.2, 0.4);
+      const nods = u > 1.2 && u < 1.8 ? Math.sin((Math.PI * (u - 1.2)) / 0.3) ** 2 : 0;
+      evHead = -0.18 * swell(u, 0.22, 0.7, 0.3) + 0.06 * nods;
+      evY = 3 * nods;
+      evEar = flickAt(u) + 0.9 * flickAt(u - 0.3);
+    } else if (s.evKind === 'blink') {
+      evLid = slowBlink;
+    } else {
+      busy = swell(u, 0.1, 0.35, 0.25);
+      evY = 7 * busy;
+      evLid = 0.45 * busy;
+      evEar = 1.7 * busy; // folded flat
+    }
+    if (u > EVENT_S[s.evKind]) s.evStart = -1;
+  }
+  // a new event may cut an old one short: everything follows its curve a moment behind, so nothing jumps
+  const near = 1 - Math.exp(-d * 32);
+  s.evHead += (evHead - s.evHead) * near;
+  s.evY += (evY - s.evY) * near;
+  s.evBusy += (busy - s.evBusy) * near;
+  s.evLid += (evLid - s.evLid) * near;
+  s.evTail += (evTail - s.evTail) * near;
+  s.evEar += (evEar - s.evEar) * (1 - Math.exp(-d * 60)); // ears are quick
+
   const [iBody, iChest, iNeck, iHead, iEar, iFlower, iScarf] = s.idx;
   const iPaw = s.idx[13];
   const sleepy = temper === 'sleepy';
@@ -160,8 +284,8 @@ export function stepCat(s: CatState, dt: number, temper: Temper): void {
     if (u < 1) deep = 1 + 0.9 * Math.sin(Math.PI * u);
     else s.sighAt = t + between(s, sleepy ? 10 : 14, sleepy ? 20 : 30);
   }
-  p.sy[iChest] = 1 + (sleepy ? 0.024 : 0.011) * breath * deep;
-  p.sx[iChest] = 1 + (sleepy ? 0.012 : 0.007) * breath * deep;
+  p.sy[iChest] = 1 + (sleepy ? 0.03 : 0.011) * breath * deep;
+  p.sx[iChest] = 1 + (sleepy ? 0.015 : 0.007) * breath * deep;
   // slow weight shift
   p.rot[iBody] = 0.006 * Math.sin((2 * Math.PI * t) / 9.3) + 0.003 * Math.sin((2 * Math.PI * t) / 5.1 + 1.3);
 
@@ -187,33 +311,27 @@ export function stepCat(s: CatState, dt: number, temper: Temper): void {
       s.tiltAt = t + between(s, 4, 10);
     }
   }
+  head = head * (1 - 0.7 * s.evBusy) + (sleepy ? 0.4 : 1) * s.evHead;
   p.rot[iHead] = head;
-  p.ty[iHead] = (sleepy ? -1.4 : -0.8) * inhale * deep; // the head rides the breath a little
+  p.ty[iHead] = (sleepy ? -1.4 : -0.8) * inhale * deep + s.evY; // the head rides the breath a little
   if (iNeck >= 0) p.rot[iNeck] = 0.25 * head;
 
   // ear: flicks (back fast, spring forward), sometimes twice
   let ear = 0;
-  if (s.earStart < 0 && t >= s.earAt) {
+  if (s.earStart < 0 && t >= s.earAt && s.evStart < 0) {
     s.earStart = t;
     s.earDouble = rnd(s) < 0.3;
   }
   if (s.earStart >= 0) {
     const u = t - s.earStart;
-    const one = (x: number) => {
-      'worklet';
-      if (x < 0) return 0;
-      if (x < 0.06) return easeOut(x / 0.06);
-      // underdamped return
-      const r = x - 0.06;
-      return Math.exp(-r * 11) * Math.cos(r * 26);
-    };
-    // a flick turns the ear outwards and sideways (narrower), then it springs back
-    ear = one(u) + (s.earDouble ? 0.8 * one(u - 0.34) : 0);
+    // a flick turns the ear outwards, then it springs back
+    ear = flickAt(u) + (s.earDouble ? 0.8 * flickAt(u - 0.34) : 0);
     if (u > (s.earDouble ? 1.1 : 0.8)) {
       s.earStart = -1;
       s.earAt = t + between(s, alert ? 1.5 : 3, alert ? 4 : 9);
     }
   }
+  ear += s.evEar;
   if (iEar >= 0) {
     // a solid turn about the ear's base, no squashing (that read as warping)
     p.rot[iEar] = 0.11 * ear + 0.012 * Math.sin((2 * Math.PI * t) / 4.4);
@@ -250,7 +368,7 @@ export function stepCat(s: CatState, dt: number, temper: Temper): void {
 
   // tail: a travelling wave from base to tip; calm = slow and wide, annoyed = quick lashes
   const T = sleepy ? 7 : temper === 'annoyed' ? 1.1 : alert ? 2.4 : 4.4;
-  const amp = sleepy ? 0.35 : temper === 'annoyed' ? 1.6 : 1;
+  const amp = (sleepy ? 0.35 : temper === 'annoyed' ? 1.6 : 1) * (1 + s.evTail);
   const A = [0.02, 0.035, 0.05, 0.07, 0.1, 0.13];
   // a slow second wave keeps it from looking mechanical
   const w2 = Math.sin((2 * Math.PI * t) / 11.3);
@@ -296,7 +414,8 @@ export function stepCat(s: CatState, dt: number, temper: Temper): void {
       s.blinkAt = t + (rnd(s) < 0.15 ? 0.25 : between(s, alert ? 2 : 2.5, alert ? 5 : 6.5)); // sometimes a double blink
     }
   }
-  s.lid = Math.max(s.lidBase, blink);
+  s.lid = Math.max(s.lidBase, blink, s.evLid);
+  settle(s, d, hold);
 }
 
 /** Walk gait: strides a second, leg swing (radians each way), stance share of the cycle, leg length (px). */

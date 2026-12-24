@@ -1,12 +1,11 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { boxH, boxW, CatHead, Mascot, Sprite } from './SpriteCat';
+import { memo, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { BoxCat, CatHead, Mascot } from './SpriteCat';
 import { useSwipeGuard } from './SwipeAway';
 import { LottieCat } from './LottieCat';
 import type { Scene } from './lottieScenes';
 import { formatSize } from '@/domain/amounts';
 import {
   Animated,
-  Easing,
   Platform,
   Pressable,
   ScrollView,
@@ -23,17 +22,18 @@ import {
 import { SvgXml } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import type { Mood } from '@/cats/catSvg';
-import { amountLabel, categoryById } from '@/domain/categories';
+import { amountLabel, categoryById, type Storage } from '@/domain/categories';
 import { describeDaysLeft } from '@/domain/expiry';
 import type { StockView } from '@/db/repo';
-import { C, F, R, freshStyle } from './theme';
+import { C, EDGE, F, R, freshStyle, sticker } from './theme';
 import { useTheme } from './settings';
 import { fx } from './feedback';
 import { iconSvg, type IconName } from './icons';
 import { matchFoodIcon } from '@/domain/foodMatch';
 import { FOOD_ICON_BODIES, FOOD_ICON_SIZE } from './foodIcons.generated';
-import { useReducedMotion } from './motion';
+import { D, EASE, SPRING, useReducedMotion } from './motion';
 import { companionInteraction } from './companionState';
+import { keepStock } from './stockCache';
 
 const NATIVE = Platform.OS !== 'web';
 
@@ -44,10 +44,10 @@ export const CatFace = memo(function CatFace({ coat, mood = 'neutral', size = 48
   return <CatHead coat={coat} mood={mood} size={size} />;
 });
 
-export const Icon = memo(function Icon({ name, size = 28, muted }: { name: IconName; size?: number; muted?: boolean }) {
+/** `line`: the outline colour, for an icon on a colour that is light in both themes (an orange button). */
+export const Icon = memo(function Icon({ name, size = 28, muted, line }: { name: IconName; size?: number; muted?: boolean; line?: string }) {
   const scheme = useTheme();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const xml = useMemo(() => iconSvg(name, C.catLine, muted), [name, muted, scheme]);
+  const xml = useMemo(() => iconSvg(name, line ?? C.catLine, muted, scheme === 'dark' && !line), [name, muted, line, scheme]);
   return <SvgXml xml={xml} width={size} height={size} />;
 });
 
@@ -89,6 +89,18 @@ export function T({ children, style, size = 16, weight = 'regular', color, numbe
 
 export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: ViewStyle }) {
   useTheme();
+  const who = useId() + ':scroll';
+  const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // held from the finger going down until the page stops: through the fling, released once
+  const hold = () => {
+    clearTimeout(later.current);
+    companionInteraction(true, who);
+  };
+  const release = () => {
+    clearTimeout(later.current);
+    companionInteraction(false, who);
+  };
+  useEffect(() => release, []); // eslint-disable-line react-hooks/exhaustive-deps
   const pad: ViewStyle = { padding: 16, gap: 12 };
   if (!scroll) return <View style={[{ flex: 1, backgroundColor: C.bg }, pad, style]}>{children}</View>;
   return (
@@ -96,9 +108,14 @@ export function Screen({ children, scroll = true, style }: { children: ReactNode
       style={{ flex: 1, backgroundColor: C.bg }}
       contentContainerStyle={[pad, { paddingBottom: 130 }, style]}
       keyboardShouldPersistTaps="handled"
-      onScrollBeginDrag={() => companionInteraction(true)}
-      onScrollEndDrag={() => companionInteraction(false)}
-      onMomentumScrollEnd={() => companionInteraction(false)}
+      onScrollBeginDrag={hold}
+      onMomentumScrollBegin={hold}
+      onScrollEndDrag={() => {
+        // a fling's momentum starts just after the drag ends; without one, the page has stopped
+        clearTimeout(later.current);
+        later.current = setTimeout(release, 150);
+      }}
+      onMomentumScrollEnd={release}
     >
       {children}
     </ScrollView>
@@ -111,59 +128,94 @@ const cardStyle = (): ViewStyle => ({
   padding: 14,
   borderWidth: 2,
   borderColor: C.line,
+  marginBottom: EDGE, // room for the hard edge below
 });
+/** The card's look with a hard sticker edge underneath, in the colour of its outline. */
+const stickerCard = (style?: StyleProp<ViewStyle>): ViewStyle => {
+  const flat = StyleSheet.flatten([cardStyle(), style]) as ViewStyle;
+  return { ...flat, boxShadow: sticker(String(flat.borderColor)) };
+};
+
+/** An area's icon on a disc in its own tint, like the food icons on the rows. */
+export function PlaceDisc({ name, storage, size = 46 }: { name: string; storage: Storage; size?: number }) {
+  useTheme();
+  const store = /store/i.test(name);
+  const tint = store ? C.butter : { fridge: C.mint, freezer: C.lavender, shelf: C.butter, counter: C.peach }[storage];
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={store ? 'storeroom' : storage} size={size * 0.7} />
+    </View>
+  );
+}
 
 // ------------------------------------------------------------------ pressables
 
 type FxName = 'tap' | 'select' | 'tick' | 'open' | 'none';
 
-/**
- * Every pressable thing: springs down on touch, back up with a little overshoot,
- * and fires a haptic + sound (switchable in settings).
- */
 let tapsBlockedUntil = 0;
 /** Ignore taps for a moment (after a save that navigates, a sheet that closes, or a destructive action). */
 export function shieldTaps(ms = 450) {
   tapsBlockedUntil = Date.now() + ms;
 }
 
-export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 'tap', scaleTo = 0.94, accessibilityLabel, accessibilityRole = 'button', accessibilityState }: {
+/**
+ * Every pressable thing: sinks on touch, springs back up with a little overshoot,
+ * and fires a haptic + sound (switchable in settings). Big things sink a little
+ * (cards 0.98), small ones more (chips 0.94). With an `edge`, the face drops onto
+ * its hard sticker edge instead.
+ */
+export function Squish({ children, onPress, onLongPress, disabled, dims = true, style, sfx = 'tap', scaleTo = 0.96, edge, popOn, accessibilityLabel, accessibilityRole = 'button', accessibilityState }: {
   children: ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
   disabled?: boolean;
+  /** false: `disabled` doesn't fade it (it has its own disabled look) */
+  dims?: boolean;
   style?: StyleProp<ViewStyle>;
   sfx?: FxName;
   scaleTo?: number;
+  /** colour of a hard edge under the face; pressing pushes the face down onto it */
+  edge?: string;
+  /** swells once when this turns true (a chip being chosen) */
+  popOn?: boolean;
   accessibilityLabel?: string;
   accessibilityRole?: 'button' | 'checkbox' | 'radio' | 'switch' | 'tab' | 'adjustable';
   accessibilityState?: AccessibilityState;
 }) {
   const reducedMotion = useReducedMotion();
-  const [scale] = useState(() => new Animated.Value(1));
+  const [press] = useState(() => new Animated.Value(0)); // 1: held down
+  const [swell] = useState(() => new Animated.Value(1));
+  const wasOn = useRef(popOn);
+  useEffect(() => {
+    if (popOn && !wasOn.current && !reducedMotion)
+      Animated.sequence([
+        Animated.timing(swell, { toValue: 1.06, duration: D.pressIn, easing: EASE.in, useNativeDriver: NATIVE }),
+        Animated.spring(swell, { toValue: 1, ...SPRING.pop, useNativeDriver: NATIVE }),
+      ]).start();
+    wasOn.current = popOn;
+  }, [popOn, reducedMotion, swell]);
   // Layout props that position the pressable among its siblings must live on the
   // outer Pressable, or `flex: 1` / margins silently stop working.
   const flat = StyleSheet.flatten(style) ?? {};
   const { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, position, top, left, right, bottom, ...inner } = flat;
   const outer: ViewStyle = { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, position, top, left, right, bottom };
   const grows = flex != null || flexGrow != null;
-  // a soft press: sink a little, ease back (no wobble)
-  const to = (v: number, release = false) => {
-    if (reducedMotion) {
-      scale.setValue(1);
-      return;
-    }
-    Animated.timing(scale, { toValue: v === 1 ? 1 : Math.max(v, 0.96), duration: release ? 200 : 90, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start();
+  const down = () => {
+    if (!reducedMotion) Animated.timing(press, { toValue: 1, duration: D.pressIn, easing: EASE.in, useNativeDriver: NATIVE }).start();
+  };
+  const up = () => {
+    if (reducedMotion) press.setValue(0);
+    else Animated.spring(press, { toValue: 0, ...SPRING.pop, useNativeDriver: NATIVE }).start();
   };
   return (
     <Pressable
-      style={outer}
+      style={[outer, edge ? { paddingBottom: EDGE } : null, { opacity: disabled && dims ? 0.6 : 1 }]}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={accessibilityState}
       disabled={disabled}
-      onPressIn={() => to(scaleTo)}
-      onPressOut={() => to(1, true)}
+      onPressIn={down}
+      onPressOut={up}
       onPress={() => {
         if (Date.now() < tapsBlockedUntil) return;
         if (sfx !== 'none') fx[sfx]();
@@ -179,7 +231,23 @@ export function Squish({ children, onPress, onLongPress, disabled, style, sfx = 
       }
       delayLongPress={380}
     >
-      <Animated.View style={[inner, grows && { flexGrow: 1 }, { transform: [{ scale }], opacity: disabled ? 0.6 : 1 }]}>{children}</Animated.View>
+      {edge ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: EDGE, bottom: 0, borderRadius: flat.borderRadius, backgroundColor: edge }} /> : null}
+      <Animated.View
+        style={[
+          inner,
+          grows && { flexGrow: 1 },
+          {
+            transform: [
+              edge
+                ? { translateY: press.interpolate({ inputRange: [0, 1], outputRange: [0, EDGE] }) }
+                : { scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, scaleTo] }) },
+              { scale: swell },
+            ],
+          },
+        ]}
+      >
+        {children}
+      </Animated.View>
     </Pressable>
   );
 }
@@ -188,11 +256,11 @@ export function Card({ children, style, onPress, onLongPress }: { children: Reac
   useTheme();
   if (onPress || onLongPress)
     return (
-      <Squish onPress={onPress} onLongPress={onLongPress} scaleTo={0.97} style={[cardStyle(), style]}>
+      <Squish onPress={onPress} onLongPress={onLongPress} scaleTo={0.98} style={stickerCard(style)}>
         {children}
       </Squish>
     );
-  return <View style={[cardStyle(), style]}>{children}</View>;
+  return <View style={stickerCard(style)}>{children}</View>;
 }
 
 export function Button({ label, onPress, color, textColor, small, disabled, style, icon, variant = 'primary', sfx = 'tap' }: {
@@ -208,13 +276,17 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
   sfx?: FxName;
 }) {
   useTheme();
-  const bg = color ?? (variant === 'primary' ? C.peachDeep : variant === 'soft' ? C.lavender : C.card);
-  const fg = textColor ?? (variant === 'primary' ? C.onAccent : C.ink);
+  const primary = variant === 'primary';
+  const bg = disabled ? C.track : color ?? (primary ? C.peachDeep : variant === 'soft' ? C.lavender : C.card);
+  const fg = disabled ? C.inkSoft : textColor ?? (primary ? C.onAccent : C.ink);
   return (
     <Squish
       disabled={disabled}
+      dims={false}
       onPress={onPress}
       sfx={sfx}
+      // a disabled one is flat, but keeps the edge's room so nothing shifts when it wakes up
+      edge={primary ? (disabled ? 'transparent' : C.buttonEdge) : undefined}
       style={[
         {
           borderRadius: R.pill,
@@ -225,19 +297,13 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
           flexDirection: 'row',
           gap: 6,
           borderWidth: 2,
-          borderColor: variant === 'primary' ? C.ink : C.line,
+          borderColor: disabled ? C.track : primary ? C.buttonEdge : C.line,
           backgroundColor: bg,
-          // a chunky sticker shadow
-          shadowColor: C.shadow,
-          shadowOpacity: variant === 'primary' ? 0.18 : 0,
-          shadowOffset: { width: 0, height: 3 },
-          shadowRadius: 0,
-          elevation: variant === 'primary' ? 2 : 0,
         },
         style,
       ]}
     >
-      {icon ? <Icon name={icon} size={small ? 18 : 22} /> : null}
+      {icon ? <Icon name={icon} size={small ? 20 : 26} muted={disabled} line={primary && !color && !disabled ? C.onAccent : undefined} /> : null}
       <T weight="bold" size={small ? 14 : 17} color={fg}>
         {label}
       </T>
@@ -245,7 +311,7 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
   );
 }
 
-export function Chip({ label, selected, onPress, color, icon }: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName }) {
+export function Chip({ label, selected, onPress, color, icon, food }: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName; food?: { name: string; category: string } }) {
   useTheme();
   return (
     <Squish
@@ -253,12 +319,14 @@ export function Chip({ label, selected, onPress, color, icon }: { label: string;
       sfx="select"
       accessibilityRole="radio"
       accessibilityState={{ selected: !!selected }}
-      scaleTo={0.9}
+      popOn={!!selected}
+      scaleTo={0.94}
       style={{
         borderRadius: R.pill,
-        paddingLeft: icon ? 6 : 12,
+        paddingLeft: icon || food ? 6 : 12,
         paddingRight: 12,
-        paddingVertical: icon ? 4 : 7,
+        paddingVertical: icon || food ? 4 : 7,
+        minHeight: 44, // a comfortable thumb target (round 5 review: chips were 34–38 pt)
         borderWidth: 2,
         flexDirection: 'row',
         alignItems: 'center',
@@ -267,7 +335,7 @@ export function Chip({ label, selected, onPress, color, icon }: { label: string;
         borderColor: selected ? C.ink : C.line,
       }}
     >
-      {icon ? <Icon name={icon} size={24} /> : null}
+      {food ? <ItemIcon name={food.name} category={food.category} size={26} /> : icon ? <Icon name={icon} size={24} /> : null}
       <T size={14} weight={selected ? 'bold' : 'regular'}>
         {label}
       </T>
@@ -275,10 +343,21 @@ export function Chip({ label, selected, onPress, color, icon }: { label: string;
   );
 }
 
-export function ChipRow({ children, scroll }: { children: ReactNode; scroll?: boolean }) {
+/** `start`: when it turns true, the row scrolls back to its first chip (it has just been chosen for you). */
+export function ChipRow({ children, scroll, start }: { children: ReactNode; scroll?: boolean; start?: boolean }) {
+  const row = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (start) row.current?.scrollTo({ x: 0, animated: true });
+  }, [start]);
   if (scroll)
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 16 }}>
+      <ScrollView
+        ref={row}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ margin: -4 }} // room for a chosen chip to swell without being clipped
+        contentContainerStyle={{ gap: 8, padding: 4, paddingRight: 16 }}
+      >
         {children}
       </ScrollView>
     );
@@ -289,11 +368,12 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
   useTheme();
   const [focus, setFocus] = useState(false);
   const quiet = useRef(false);
+  const who = useId() + ':field';
   useEffect(
     () => () => {
-      if (quiet.current) companionInteraction(false);
+      if (quiet.current) companionInteraction(false, who);
     },
-    [],
+    [who],
   );
   return (
     <View style={{ marginBottom: 12 }}>
@@ -302,41 +382,44 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
           {label}
         </T>
       ) : null}
-      <TextInput
-        placeholderTextColor={C.placeholder}
-        {...props}
-        onFocus={(e) => {
-          setFocus(true);
-          if (!quiet.current) {
-            quiet.current = true;
-            companionInteraction(true);
-          }
-          props.onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocus(false);
-          if (quiet.current) {
-            quiet.current = false;
-            companionInteraction(false);
-          }
-          props.onBlur?.(e);
-        }}
-        style={[
-          {
-            backgroundColor: C.card,
-            borderRadius: R.sm,
-            borderWidth: 2,
-            borderColor: focus ? C.focus : C.line,
-            outlineWidth: 0, // the warm border is the focus ring (no browser ring on top)
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            fontFamily: F.regular,
-            fontSize: 16,
-            color: C.ink,
-          },
-          props.style,
-        ]}
-      />
+      {/* the soft ring round the box while typing: still, and on a plain view so it draws the same on every platform */}
+      <View style={{ borderRadius: R.sm, boxShadow: focus ? `0 0 0 3px ${C.peach}` : undefined }}>
+        <TextInput
+          placeholderTextColor={C.placeholder}
+          {...props}
+          onFocus={(e) => {
+            setFocus(true);
+            if (!quiet.current) {
+              quiet.current = true;
+              companionInteraction(true, who);
+            }
+            props.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocus(false);
+            if (quiet.current) {
+              quiet.current = false;
+              companionInteraction(false, who);
+            }
+            props.onBlur?.(e);
+          }}
+          style={[
+            {
+              backgroundColor: C.card,
+              borderRadius: R.sm,
+              borderWidth: 2,
+              borderColor: focus ? C.focus : C.line,
+              outlineWidth: 0, // the warm border is the focus ring (no browser ring on top)
+              paddingHorizontal: 12,
+              paddingVertical: 10,
+              fontFamily: F.regular,
+              fontSize: 16,
+              color: C.ink,
+            },
+            props.style,
+          ]}
+        />
+      </View>
       {hint ? (
         <T size={12} color={C.inkSoft} style={{ marginTop: 4 }}>
           {hint}
@@ -351,7 +434,7 @@ export function SectionTitle({ children, right, icon, coat, mood }: { children: 
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         {coat ? <CatFace coat={coat} mood={mood} size={30} /> : icon ? <Icon name={icon} size={26} /> : null}
-        <T weight="bold" size={19}>
+        <T weight="bold" size={20}>
           {children}
         </T>
       </View>
@@ -360,76 +443,105 @@ export function SectionTitle({ children, right, icon, coat, mood }: { children: 
   );
 }
 
-export function FreshBadge({ item }: { item: StockView }) {
+/** `hero`: bigger, on a plain face with an outline, for the item page's scene. */
+export function FreshBadge({ item, hero }: { item: StockView; hero?: boolean }) {
   useTheme();
   const st = freshStyle(item.freshness);
   return (
-    <View style={{ borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: st.bg }}>
-      <T size={12} weight="bold" color={st.fg}>
+    <View
+      style={[
+        { borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: st.bg },
+        hero && { paddingHorizontal: 12, paddingVertical: 4, backgroundColor: C.card, borderWidth: 2, borderColor: st.fg },
+      ]}
+    >
+      <T size={hero ? 16 : 12} weight="bold" color={st.fg}>
         {describeDaysLeft(item.days_left)}
       </T>
     </View>
   );
 }
 
-/** Slides and fades in on first mount, staggered by index. */
-export function Appear({ children, index = 0, style }: { children: ReactNode; index?: number; style?: StyleProp<ViewStyle> }) {
+/** Slides and fades in once, when it mounts, a little after the one before it (`index`). `on={false}`: just there. */
+export function Appear({ children, index = 0, on = true, style }: { children: ReactNode; index?: number; on?: boolean; style?: StyleProp<ViewStyle> }) {
+  const reducedMotion = useReducedMotion();
+  // as they were when it mounted: a row that moves up the list later must not come in again
+  const [first] = useState(() => ({ v: new Animated.Value(on && !reducedMotion ? 0 : 1), on: on && !reducedMotion, index }));
+  useEffect(() => {
+    if (first.on) Animated.timing(first.v, { toValue: 1, duration: D.enter, delay: Math.min(first.index, 4) * D.stagger, easing: EASE.in, useNativeDriver: NATIVE }).start();
+  }, [first]);
+  return <Animated.View style={[style, { opacity: first.v, transform: [{ translateY: first.v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>{children}</Animated.View>;
+}
+
+/** A wash of butter over a card that has just arrived. Each new `id` plays it once. */
+function Flash({ id }: { id: number }) {
   const reducedMotion = useReducedMotion();
   const [v] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    if (reducedMotion) {
-      v.setValue(1);
-      return;
-    }
-    Animated.timing(v, { toValue: 1, duration: 380, delay: Math.min(index, 8) * 40, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
-  }, [v, index, reducedMotion]);
-  return (
-    <Animated.View
-      style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}
-    >
-      {children}
-    </Animated.View>
-  );
+    if (!id || reducedMotion) return;
+    v.setValue(1);
+    const a = Animated.timing(v, { toValue: 0, duration: 600, easing: EASE.out, useNativeDriver: NATIVE });
+    a.start();
+    return () => {
+      a.stop();
+      v.setValue(0);
+    };
+  }, [id, reducedMotion, v]);
+  return <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: R.md - 2, backgroundColor: C.butter, opacity: v }} />;
 }
 
-export function StockRowCard({ item, index = 0, onLongPress }: { item: StockView; index?: number; onLongPress?: (item: StockView) => void }) {
+/** Memoised: a page redraws often (a pet line, a filter) and most of its rows are the same. */
+export const StockRowCard = memo(function StockRowCard({ item, index = 0, enter = true, flash = 0, onLongPress }: {
+  item: StockView;
+  index?: number;
+  /** false: already part of the screen, don't slide in */
+  enter?: boolean;
+  /** a new number washes the row in butter once */
+  flash?: number;
+  onLongPress?: (item: StockView) => void;
+}) {
   useTheme();
   const router = useRouter();
   const level = item.level === 'na' || (item.level === 'full' && (item.pct ?? 100) >= 100) ? null : amountLabel(item.level, item.pct).toLowerCase();
   const size = formatSize(item.size_qty, item.size_unit);
   const swiped = useSwipeGuard();
   return (
-    <Appear index={index}>
+    <Appear index={index} on={enter}>
       <Card
-        onPress={() => !swiped() && router.push(`/item/${item.id}`)}
+        onPress={() => {
+          if (swiped()) return;
+          keepStock(item);
+          shieldTaps(350); // a double tap's second tap must not press something on the item's page
+          router.push(`/item/${item.id}`);
+        }}
         onLongPress={onLongPress ? () => !swiped() && onLongPress(item) : undefined}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}
       >
-        <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <Flash id={flash} />
+        <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: freshStyle(item.freshness).bg, alignItems: 'center', justifyContent: 'center' }}>
           <ItemIcon name={item.name} category={item.category} size={38} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <T weight="bold" size={16} numberOfLines={1}>
-            {item.name}
-          </T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <T weight="bold" size={17} numberOfLines={1} style={{ flex: 1 }}>
+              {item.name}
+            </T>
+            <FreshBadge item={item} />
+          </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
             <Icon name="pin" size={13} />
-            <T size={13} color={C.inkSoft} numberOfLines={1} style={{ flexShrink: 1 }}>
+            <T size={13} color={C.inkSoft} numberOfLines={1} style={{ flex: 1 }}>
               {item.location_path ?? 'Somewhere…'}
               {item.kind === 'prepped' ? ' · made' : item.opened_on ? ' · opened' : ''}
               {size ? ` · ${size}` : ''}
               {level ? ` · ${level}` : ''}
             </T>
+            {item.last_used_coat ? <CatFace coat={item.last_used_coat} size={22} /> : null}
           </View>
-        </View>
-        <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <FreshBadge item={item} />
-          {item.last_used_coat ? <CatFace coat={item.last_used_coat} size={22} /> : null}
         </View>
       </Card>
     </Appear>
   );
-}
+});
 
 export function Empty({
   title,
@@ -448,10 +560,10 @@ export function Empty({
   box?: boolean;
 }) {
   return (
-    <View style={{ alignItems: 'center', paddingVertical: box ? 40 : 24, gap: 6 }}>
+    <Appear style={{ alignItems: 'center', paddingVertical: box ? 40 : 24, gap: 6 }}>
       {box ? (
         <View style={{ marginBottom: 10 }}>
-          <Sprite name="box" coat={coat} height={(240 * boxH('box')) / boxW('box')} playing={false} />
+          <BoxCat coat={coat} width={240} />
         </View>
       ) : scene ? (
         <LottieCat scene={scene} width={230} />
@@ -467,6 +579,6 @@ export function Empty({
         </T>
       ) : null}
       {children}
-    </View>
+    </Appear>
   );
 }

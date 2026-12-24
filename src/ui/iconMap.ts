@@ -37,8 +37,17 @@ export const OPENMOJI_FOR = {
   sun: 'sun',
   speaker: 'speaker-high-volume',
   storeroom: 'package',
-  history: 'scroll',
+  history: 'spiral-notepad',
   archive: 'file-cabinet',
+  // the paw stays the brand's own mark (slider thumb, toggle knob, paw-print trail, loading, "Let's go", Quick paws);
+  // these used to borrow it too (round 7 visual review: one meaning per icon)
+  amount: 'battery', // how much is left
+  haptics: 'vibration-mode',
+  info: 'information', // About
+  used: 'spoon', // I used some
+  more: 'plus', // more details
+  done: 'check-mark', // Add it / Save changes
+  everywhere: 'house', // the all-places filter
 } as const;
 
 const S = 'fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';

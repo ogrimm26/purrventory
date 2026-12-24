@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, Modal, Platform, Pressable, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
+import { Animated, Platform, Pressable, View } from 'react-native';
+import { usePathname, useRouter } from 'expo-router';
+import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import type { Mood } from '@/cats/catSvg';
 import { act, type StockView } from '@/db/repo';
-import { C, R } from './theme';
+import { C, R, sticker, TAB_BAR } from './theme';
 import { useTheme } from './settings';
 import { fx } from './feedback';
-import { Button, CatFace, FreshBadge, Icon, ItemIcon, T } from './components';
+import { Button, CatFace, FreshBadge, Icon, ItemIcon, shieldTaps, T } from './components';
 import type { IconName } from './icons';
 import { useMe } from './useMe';
-import { sheetOpen } from './companions';
+import { Gallop } from './Gallop';
+import { Sheet } from './Sheet';
+import { keepStock } from './stockCache';
+import { D, EASE, SPRING, useReducedMotion } from './motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const NATIVE = Platform.OS !== 'web';
@@ -22,6 +25,8 @@ interface ToastMsg {
   text: string;
   mood?: Mood;
   icon?: IconName;
+  /** the food it is about, shown instead of the cat */
+  food?: { name: string; category: string };
   action?: { label: string; onPress: () => void };
 }
 type Listener = {
@@ -33,10 +38,10 @@ const L: Listener = {};
 let seq = 0;
 
 /** A little cat pops up from the bottom with a message. */
-export function toast(text: string, opts: { mood?: Mood; icon?: IconName; action?: { label: string; onPress: () => void } } = {}) {
+export function toast(text: string, opts: Omit<ToastMsg, 'id' | 'text'> = {}) {
   L.toast?.({ id: ++seq, text, ...opts });
 }
-/** Paw-print confetti. */
+/** "All gone": my cat gallops across, just above the tab bar. */
 export function celebrate() {
   L.celebrate?.();
 }
@@ -45,142 +50,190 @@ export function openItemSheet(item: StockView) {
   L.sheet?.(item);
 }
 
+/** A name for a sentence: long ones are cut, so the rest of the sentence still fits. */
+export const shortName = (name: string) => (name.length > 24 ? `${name.slice(0, 23).trimEnd()}…` : name);
+
+const UNDO_MS = 4500;
+/** What can still be undone. Something else gone meanwhile joins in: one message, one Undo for all. */
+let recent: { ids: string[]; undo: (() => void)[]; until: number; tossed: boolean } = { ids: [], undo: [], until: 0, tossed: true };
+/** Put back some other way: the Undo on screen no longer counts it. */
+export const notGone = (id: string) => {
+  recent.ids = recent.ids.filter((i) => i !== id);
+};
+
+/** Something was finished or tossed ('sad'): say so, with a way back for a while. */
+export function goneToast(db: SQLiteDatabase, gone: string[], who: string | null, text: string, mood: Mood = 'happy', onUndo?: () => void) {
+  const toss = mood === 'sad';
+  const joins = Date.now() < recent.until && recent.ids.some((id) => !gone.includes(id));
+  const mine = (recent = {
+    ids: joins ? [...new Set([...recent.ids, ...gone])] : gone,
+    undo: [...(joins ? recent.undo : []), ...(onUndo ? [onUndo] : [])],
+    until: Date.now() + UNDO_MS,
+    tossed: toss && (!joins || recent.tossed),
+  });
+  toast(joins ? `${mine.ids.length} things are ${mine.tossed ? 'out' : 'gone'}.` : text, {
+    mood,
+    action: {
+      label: 'Undo',
+      onPress: async () => {
+        mine.until = 0;
+        mine.undo.forEach((u) => u());
+        for (const id of mine.ids) await act(db, id, { type: 'restored' }, who);
+        fx.saved();
+      },
+    },
+  });
+}
+
 // ------------------------------------------------------------------ host
 
 export function OverlayHost() {
   return (
     <>
-      <Confetti />
+      <Runner />
       <Toast />
       <ItemSheet />
     </>
   );
 }
 
+/**
+ * Drops in from the top with a little bounce. A new message while one is up (or on
+ * its way out) keeps the pill where it is and cross-fades to the new words.
+ */
 function Toast() {
   const insets = useSafeAreaInsets();
-  useTheme();
-  const { data: me } = useMe();
+  const reduced = useReducedMotion();
+  const onTop = /^\/(item|place|add)/.test(usePathname()); // these have a back arrow, which must stay in reach
   const [msg, setMsg] = useState<ToastMsg | null>(null);
-  const [y] = useState(() => new Animated.Value(0));
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [old, setOld] = useState<ToastMsg | null>(null); // the one fading out under it
+  const [y] = useState(() => new Animated.Value(0)); // 0: away, 1: in place
+  const [mix] = useState(() => new Animated.Value(1)); // 1: only the new one shows
+  const current = useRef<ToastMsg | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const [leave] = useState(() => () => {
+    clearTimeout(timer.current);
+    Animated.timing(y, { toValue: 0, duration: D.exit, easing: EASE.out, useNativeDriver: NATIVE }).start(({ finished }) => {
+      if (!finished) return; // another message took its place on the way out
+      current.current = null;
+      setMsg(null);
+      setOld(null);
+    });
+  });
 
   useEffect(() => {
     L.toast = (t) => {
+      const before = current.current;
+      current.current = t;
       setMsg(t);
-      y.setValue(0);
-      Animated.timing(y, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        Animated.timing(y, { toValue: 0, duration: 220, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }).start(() => setMsg(null));
-      }, t.action ? 4500 : 2300);
+      setOld(before);
+      mix.setValue(before ? 0 : 1);
+      if (before) Animated.timing(mix, { toValue: 1, duration: D.micro, useNativeDriver: NATIVE }).start(({ finished }) => finished && setOld(null));
+      if (reduced) Animated.timing(y, { toValue: 1, duration: 120, useNativeDriver: NATIVE }).start();
+      else Animated.spring(y, { toValue: 1, ...SPRING.pop, useNativeDriver: NATIVE }).start();
+      clearTimeout(timer.current);
+      timer.current = setTimeout(leave, t.action ? UNDO_MS : 2300);
     };
     return () => {
       L.toast = undefined;
-      if (timer.current) clearTimeout(timer.current);
     };
-  }, [y]);
+  }, [y, mix, leave, reduced]);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   if (!msg) return null;
   return (
     <Animated.View
-      pointerEvents={msg.action ? 'box-none' : 'none'}
+      pointerEvents="box-none"
       style={{
         position: 'absolute',
-        left: 16,
+        left: onTop ? 56 : 16,
         right: 16,
-        top: insets.top + 6, // over the screen's title bar: never over the content, the bottom actions or the list rows
-        alignItems: 'center',
-        opacity: y,
-        transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [-40, 0] }) }, { scale: y.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }],
+        top: insets.top + 6, // over the screen's title, all of it: never over the content, the bottom actions or the list rows
+        opacity: y.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
+        transform: [{ translateY: reduced ? 0 : y.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }],
       }}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 8,
-          backgroundColor: C.card,
-          borderWidth: 2,
-          borderColor: C.ink,
-          borderRadius: R.pill,
-          paddingVertical: 6,
-          paddingLeft: 6,
-          paddingRight: 16,
-          maxWidth: 420,
-          shadowColor: C.shadow,
-          shadowOpacity: 0.2,
-          shadowOffset: { width: 0, height: 4 },
-          shadowRadius: 0,
-          elevation: 4,
-        }}
-      >
-        {msg.icon ? <Icon name={msg.icon} size={34} /> : <CatFace coat={me?.coat ?? 'ginger'} mood={msg.mood ?? 'happy'} size={36} />}
-        <T weight="medium" numberOfLines={2} style={{ flexShrink: 1 }}>
-          {msg.text}
-        </T>
-        {msg.action ? (
-          <Pressable
-            onPress={() => {
-              const a = msg.action!;
-              fx.tap();
-              setMsg(null);
-              a.onPress();
-            }}
-            accessibilityRole="button"
-            hitSlop={10}
-            style={{ marginLeft: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: R.pill, backgroundColor: C.butter, borderWidth: 1.5, borderColor: C.ink }}
-          >
-            <T weight="bold" size={14}>
-              {msg.action.label}
-            </T>
-          </Pressable>
-        ) : null}
-      </View>
+      {old ? (
+        <Animated.View key={old.id} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: mix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
+          <Pill msg={old} />
+        </Animated.View>
+      ) : null}
+      <Animated.View key={msg.id} pointerEvents="box-none" style={{ opacity: mix }}>
+        <Pill
+          msg={msg}
+          onAction={(a) => {
+            fx.tap();
+            leave();
+            a.onPress();
+          }}
+        />
+      </Animated.View>
     </Animated.View>
   );
 }
 
-/** "All gone": a line of paw prints walks across the screen and fades, as if a cat strolled past. */
-const N_PAWS = 9;
-function Confetti() {
-  const [walk, setWalk] = useState(0);
-  const [vals] = useState(() => Array.from({ length: N_PAWS }, () => new Animated.Value(0)));
+function Pill({ msg, onAction }: { msg: ToastMsg; onAction?: (a: NonNullable<ToastMsg['action']>) => void }) {
+  useTheme();
+  const { data: me } = useMe();
+  const used = useRef(false); // the pill stays while it leaves: one tap, one undo
+  const action = msg.action;
+  return (
+    <View
+      pointerEvents={action ? 'box-none' : 'none'}
+      accessibilityLiveRegion="polite"
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        backgroundColor: C.card,
+        borderWidth: 2,
+        borderColor: C.ink,
+        borderRadius: R.pill,
+        paddingVertical: 6,
+        paddingLeft: 6,
+        paddingRight: 16,
+        boxShadow: sticker(C.ink),
+      }}
+    >
+      {msg.food ? <ItemIcon {...msg.food} size={36} /> : msg.icon ? <Icon name={msg.icon} size={34} /> : <CatFace coat={me?.coat ?? 'ginger'} mood={msg.mood ?? 'happy'} size={36} />}
+      <T weight="medium" numberOfLines={2} style={{ flex: 1 }}>
+        {msg.text}
+      </T>
+      {action ? (
+        <Pressable
+          onPress={() => {
+            if (used.current) return;
+            used.current = true;
+            onAction?.(action);
+          }}
+          accessibilityRole="button"
+          hitSlop={10}
+          style={{ marginLeft: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: R.pill, backgroundColor: C.butter, borderWidth: 1.5, borderColor: C.ink }}
+        >
+          <T weight="bold" size={14}>
+            {action.label}
+          </T>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
 
+/** The cat that gallops past when something is all gone. */
+function Runner() {
+  const insets = useSafeAreaInsets();
+  const { data: me } = useMe();
+  const [run, setRun] = useState({ id: 0, on: false });
   useEffect(() => {
-    L.celebrate = () => {
-      setWalk((b) => b + 1);
-      vals.forEach((v) => v.setValue(0));
-      Animated.stagger(
-        130,
-        vals.map((v) => Animated.timing(v, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE })),
-      ).start(() => setWalk(0));
-    };
+    L.celebrate = () => setRun((r) => ({ id: r.id + 1, on: true })); // again while running: a new id, so it starts over
     return () => {
       L.celebrate = undefined;
     };
-  }, [vals]);
-
-  if (!walk) return null;
-  const { width: w, height: h } = Dimensions.get('window');
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: h * 0.7, height: 60 }}>
-      {vals.map((v, i) => (
-        <Animated.View
-          key={`${walk}-${i}`}
-          style={{
-            position: 'absolute',
-            left: 16 + (i * (w - 64)) / (N_PAWS - 1),
-            top: i % 2 ? 4 : 26,
-            opacity: v.interpolate({ inputRange: [0, 0.12, 0.6, 1], outputRange: [0, 0.85, 0.85, 0] }),
-            transform: [{ rotate: '90deg' }, { scale: v.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0.85, 1, 1] }) }],
-          }}
-        >
-          <Icon name="paw" size={24} />
-        </Animated.View>
-      ))}
-    </View>
-  );
+  }, []);
+  if (!run.on) return null;
+  // only this run's own end takes it away, never the end of one it replaced
+  return <Gallop key={run.id} run={run.id} coat={me?.coat ?? 'ginger'} bottom={TAB_BAR + insets.bottom} onDone={() => setRun((r) => (r.id === run.id ? { ...r, on: false } : r))} />;
 }
 
 function ItemSheet() {
@@ -188,62 +241,37 @@ function ItemSheet() {
   const db = useSQLiteContext();
   const router = useRouter();
   const { data: me } = useMe();
-  const [item, setItem] = useState<StockView | null>(null);
-  const [y] = useState(() => new Animated.Value(0));
-  const shown = !!item;
-  useEffect(() => {
-    if (!shown) return;
-    sheetOpen(true); // the companion cats step aside while the sheet is up
-    return () => sheetOpen(false);
-  }, [shown]);
+  const [item, setItem] = useState<StockView | null>(null); // stays after closing, for the way down
+  const [open, setOpen] = useState(false);
+  const acted = useRef(false);
 
   useEffect(() => {
     L.sheet = (it) => {
+      acted.current = false;
       setItem(it);
-      y.setValue(0);
-      Animated.timing(y, { toValue: 1, duration: 340, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
+      setOpen(true);
     };
     return () => {
       L.sheet = undefined;
     };
-  }, [y]);
-
-  const close = (then?: () => void) =>
-    Animated.timing(y, { toValue: 0, duration: 180, useNativeDriver: NATIVE }).start(() => {
-      setItem(null);
-      then?.();
-    });
+  }, []);
 
   if (!item) return null;
   const who = me?.id ?? null;
-  const doIt = (fn: () => Promise<void>, after: () => void) => close(() => fn().then(after));
-  const row = (icon: IconName, label: string, on: () => void, tint?: string) => (
-    <Button key={label} label={label} icon={icon} onPress={on} variant="ghost" color={tint} style={{ justifyContent: 'flex-start' }} sfx="none" />
-  );
+  const close = () => setOpen(false);
+  /** One action per opening: the sheet starts to leave at once, whatever the tap does. */
+  const once = (fn: () => void) => {
+    if (acted.current) return;
+    acted.current = true;
+    shieldTaps(300); // a double tap's second half must not land on the list behind
+    close();
+    fn();
+  };
+  const doIt = (fn: () => Promise<void>, after: () => void) => once(() => fn().then(after));
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={() => close()}>
-      <Pressable style={{ flex: 1 }} onPress={() => close()}>
-        <Animated.View style={{ flex: 1, backgroundColor: '#000', opacity: y.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }) }} />
-      </Pressable>
-      <Animated.View
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: C.bg,
-          borderTopLeftRadius: R.lg,
-          borderTopRightRadius: R.lg,
-          borderWidth: 2,
-          borderColor: C.ink,
-          padding: 16,
-          paddingBottom: 34,
-          gap: 8,
-          transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [420, 0] }) }],
-        }}
-      >
-        <View style={{ alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: C.line, marginBottom: 4 }} />
+    <Sheet open={open} onClose={close}>
+      <View style={{ gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 }}>
           <ItemIcon name={item.name} category={item.category} size={42} />
           <View style={{ flex: 1 }}>
@@ -256,18 +284,35 @@ function ItemSheet() {
           </View>
           <FreshBadge item={item} />
         </View>
-        {item.location_id
-          ? row('paw', 'Used some · back in the same spot', () =>
+        {item.location_id ? (
+          <SheetRow
+            icon="used"
+            label="Used some · back in the same spot"
+            onPress={() =>
               doIt(
                 () => act(db, item.id, { type: 'used', locationId: item.location_id! }, who),
                 () => (fx.saved(), toast(`Noted! Back in ${item.location_path ?? 'its spot'}.`)),
-              ),
-            )
-          : null}
-        {row('move', 'Used some · put it somewhere else…', () => close(() => router.push(`/item/${item.id}`)))}
-        {item.kind === 'bought' && !item.opened_on
-          ? row('open', 'Opened it today', () => doIt(() => act(db, item.id, { type: 'opened' }, who), () => (fx.saved(), toast('Opened. The countdown begins!', { icon: 'clock' }))))
-          : null}
+              )
+            }
+          />
+        ) : null}
+        <SheetRow
+          icon="move"
+          label="Used some · put it somewhere else…"
+          onPress={() =>
+            once(() => {
+              keepStock(item);
+              router.push(`/item/${item.id}`);
+            })
+          }
+        />
+        {item.kind === 'bought' && !item.opened_on ? (
+          <SheetRow
+            icon="open"
+            label="Opened it today"
+            onPress={() => doIt(() => act(db, item.id, { type: 'opened' }, who), () => (fx.saved(), toast('Opened. The countdown begins!', { icon: 'clock' })))}
+          />
+        ) : null}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
           <Button
             label="All gone"
@@ -276,7 +321,7 @@ function ItemSheet() {
             textColor={C.ink}
             style={{ flex: 1 }}
             sfx="none"
-            onPress={() => doIt(() => act(db, item.id, { type: 'finished' }, who), () => (fx.finished(), celebrate(), toast('All gone! Add more when you buy it.')))}
+            onPress={() => doIt(() => act(db, item.id, { type: 'finished' }, who), () => (fx.finished(), celebrate(), goneToast(db, [item.id], who, 'All gone! Nicely done.')))}
           />
           <Button
             label="Threw it out"
@@ -285,10 +330,14 @@ function ItemSheet() {
             textColor={C.ink}
             style={{ flex: 1 }}
             sfx="none"
-            onPress={() => doIt(() => act(db, item.id, { type: 'discarded' }, who), () => (fx.discarded(), toast('Oh no. Next time!', { mood: 'sad' })))}
+            onPress={() => doIt(() => act(db, item.id, { type: 'discarded' }, who), () => (fx.discarded(), goneToast(db, [item.id], who, `${shortName(item.name)} is out. Bye!`, 'sad')))}
           />
         </View>
-      </Animated.View>
-    </Modal>
+      </View>
+    </Sheet>
   );
+}
+
+function SheetRow({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  return <Button label={label} icon={icon} onPress={onPress} variant="ghost" style={{ justifyContent: 'flex-start' }} sfx="none" />;
 }

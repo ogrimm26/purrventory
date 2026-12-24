@@ -25,8 +25,9 @@ import { describeLife, LIFE_STOPS, nearestStop, PRESETS, type Preset } from '@/d
 import { Appear, Button, Card, CatFace, Chip, ChipRow, Field, ItemIcon, Screen, shieldTaps, Squish, T } from '@/ui/components';
 import { PawSlider, Segmented, Stepper, Toggle } from '@/ui/controls';
 import { fx } from '@/ui/feedback';
-import { toast } from '@/ui/overlay';
+import { shortName, toast } from '@/ui/overlay';
 import { useTheme } from '@/ui/settings';
+import { keepStock, markAdded } from '@/ui/stockCache';
 import { useMe } from '@/ui/useMe';
 import type { IconName } from '@/ui/icons';
 import { C } from '@/ui/theme';
@@ -206,7 +207,10 @@ export default function AddScreen() {
     } else {
       const id = await addStock(db, input, me?.id ?? null);
       fx.added();
-      toast(`${f.name.trim()} is in the stash!`, { icon: categoryById(f.category).id as IconName });
+      markAdded(id);
+      const saved = await getStock(db, id).catch(() => null);
+      if (saved) keepStock(saved); // its page opens with it, not blank
+      toast(`${shortName(f.name.trim())} is in the stash!`, { food: { name: f.name, category: f.category } });
       router.replace(`/item/${id}`);
     }
   };
@@ -239,7 +243,7 @@ export default function AddScreen() {
                   key={p.name}
                   onPress={() => applyPreset(p)}
                   sfx="select"
-                  scaleTo={0.88}
+                  scaleTo={0.94}
                   style={{ width: 74, alignItems: 'center', paddingVertical: 6, borderRadius: 14, backgroundColor: C.bg, borderWidth: 2, borderColor: C.line }}
                 >
                   <ItemIcon name={p.name} category={p.category} size={38} />
@@ -256,7 +260,7 @@ export default function AddScreen() {
                 </T>
                 <ChipRow scroll>
                   {recent.map((r) => (
-                    <Chip key={r.name} label={r.name} icon={r.category as IconName} onPress={() => applySuggestion(r)} />
+                    <Chip key={r.name} label={r.name} food={r} onPress={() => applySuggestion(r)} />
                   ))}
                 </ChipRow>
               </>
@@ -289,7 +293,7 @@ export default function AddScreen() {
       {showSuggestions ? (
         <Card style={{ marginTop: -8, paddingVertical: 4 }}>
           {suggestions.map((s) => (
-            <Squish key={s.name} onPress={() => applySuggestion(s)} sfx="select" scaleTo={0.97}>
+            <Squish key={s.name} onPress={() => applySuggestion(s)} sfx="select" scaleTo={0.98}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
                 <ItemIcon name={s.name} category={s.category} size={28} />
                 <T>{s.name}</T>
@@ -306,7 +310,7 @@ export default function AddScreen() {
             <View style={{ flex: 1, gap: 2 }}>
               <T weight="bold">Psst, you already have {dupes.length === 1 ? 'one' : dupes.length}:</T>
               {dupes.map((d) => (
-                <T key={d.id} size={14} onPress={() => router.push(`/item/${d.id}`)}>
+                <T key={d.id} size={14} onPress={() => (keepStock(d), router.push(`/item/${d.id}`))}>
                   {d.location_path ?? 'somewhere'} · {amountLabel(d.level, d.pct).toLowerCase()} · {describeDaysLeft(d.days_left)}
                 </T>
               ))}
@@ -422,7 +426,7 @@ export default function AddScreen() {
       <Field label="Note (optional)" placeholder="e.g. for Sunday's biryani" value={f.note} onChangeText={(note) => set({ note })} />
         </>
       ) : (
-        <Chip label="More details: amount, pack size, count, how long it keeps, note" icon="paw" onPress={() => setShowMore(true)} />
+        <Chip label="More details: amount, pack size, count, how long it keeps, note" icon="more" onPress={() => setShowMore(true)} />
       )}
 
       <Card style={{ backgroundColor: C.peach, borderColor: C.ink, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -441,7 +445,7 @@ export default function AddScreen() {
           {error}
         </T>
       ) : null}
-      <Button label={editingId ? 'Save changes' : 'Add it'} icon="paw" onPress={save} sfx="none" />
+      <Button label={editingId ? 'Save changes' : 'Add it'} icon="done" onPress={save} sfx="none" />
     </Screen>
   );
 }

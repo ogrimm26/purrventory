@@ -5,12 +5,11 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { addLocation, countByLocation, listLocations, type Location } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { STORAGE_INFO, type Storage } from '@/domain/categories';
-import { Appear, Button, Card, Chip, ChipRow, Field, Icon, Screen, SectionTitle, Squish, T } from '@/ui/components';
+import { Appear, Button, Card, Chip, ChipRow, Field, PlaceDisc, Screen, SectionTitle, shieldTaps, Squish, T } from '@/ui/components';
 import { Segmented } from '@/ui/controls';
 import { fx } from '@/ui/feedback';
 import { toast } from '@/ui/overlay';
 import { useTheme } from '@/ui/settings';
-import { Napper, useHouseholdCoats } from '@/ui/companions';
 import { C } from '@/ui/theme';
 
 export default function Places() {
@@ -26,18 +25,20 @@ export default function Places() {
   const total = (l: Location) =>
     (counts[l.id] ?? 0) + locs.filter((c) => c.parent_id === l.id).reduce((s, c) => s + (counts[c.id] ?? 0), 0);
   const parents = locs.filter((l) => !l.parent_id);
-  const coats = useHouseholdCoats();
+
+  const open = (id: string, loose?: boolean) => {
+    shieldTaps(350); // a double tap's second tap must not press something on the page it opens
+    router.push({ pathname: '/place/[id]', params: loose ? { id, loose: '1' } : { id } });
+  };
 
   return (
-    <Screen>
+    <Screen style={{ paddingTop: 4 }}>
       {parents.map((p, k) => (
         <Appear key={p.id} index={k}>
-          {/* a cat asleep on top of the fridge, naturally */}
-          <Napper coat={coats[0]} on={p.storage === 'fridge' && k === 0} style={k === 0 ? { marginTop: 44 } : undefined}>
           <Card style={{ gap: 4 }}>
-            <Squish onPress={() => router.push(`/place/${p.id}`)} scaleTo={0.97}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Icon name={/store/i.test(p.name) ? 'storeroom' : p.storage} size={40} />
+            <Squish onPress={() => open(p.id)} scaleTo={0.98}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <PlaceDisc name={p.name} storage={p.storage} />
                 <View style={{ flex: 1 }}>
                   <T weight="bold" size={18}>
                     {p.name}
@@ -51,8 +52,8 @@ export default function Places() {
             </Squish>
             {/* things kept in the area itself, not on one of its shelves */}
             {(counts[p.id] ?? 0) > 0 && locs.some((c) => c.parent_id === p.id) ? (
-              <Squish onPress={() => router.push({ pathname: '/place/[id]', params: { id: p.id, loose: '1' } })} scaleTo={0.97}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 50, paddingVertical: 6 }}>
+              <Squish onPress={() => open(p.id, true)} scaleTo={0.98}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 58, paddingVertical: 6 }}>
                   <T>{p.storage === 'counter' || p.storage === 'shelf' ? 'Loose on the' : 'Loose in the'} {p.name.toLowerCase()}</T>
                   <Count n={counts[p.id] ?? 0} small />
                 </View>
@@ -61,15 +62,14 @@ export default function Places() {
             {locs
               .filter((c) => c.parent_id === p.id)
               .map((c) => (
-                <Squish key={c.id} onPress={() => router.push(`/place/${c.id}`)} scaleTo={0.97}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 50, paddingVertical: 6 }}>
+                <Squish key={c.id} onPress={() => open(c.id)} scaleTo={0.98}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 58, paddingVertical: 6 }}>
                     <T>{c.name}</T>
                     <Count n={counts[c.id] ?? 0} small />
                   </View>
                 </Squish>
               ))}
           </Card>
-          </Napper>
         </Appear>
       ))}
 
@@ -124,10 +124,12 @@ export default function Places() {
   );
 }
 
+/** How many things are there; the fuller the spot, the warmer the pill. */
 function Count({ n, small }: { n: number; small?: boolean }) {
+  const bg = n === 0 ? C.track : n < 4 ? C.butter : C.peach;
   return (
-    <View style={{ backgroundColor: n ? C.peach : C.line, borderRadius: 999, minWidth: small ? 28 : 34, alignItems: 'center', paddingHorizontal: small ? 8 : 12, paddingVertical: small ? 2 : 6 }}>
-      <T weight="bold" size={small ? 13 : 15}>
+    <View style={{ backgroundColor: bg, borderRadius: 999, minWidth: small ? 28 : 34, alignItems: 'center', paddingHorizontal: small ? 8 : 12, paddingVertical: small ? 2 : 6 }}>
+      <T weight="bold" size={small ? 13 : 15} color={n === 0 ? C.inkSoft : C.ink}>
         {n}
       </T>
     </View>

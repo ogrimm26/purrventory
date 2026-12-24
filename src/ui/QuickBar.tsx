@@ -1,11 +1,13 @@
-import { Pressable, View } from 'react-native';
-import { usePathname, useRouter } from 'expo-router';
+import { useState, type ReactNode } from 'react';
+import { Animated, Pressable, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CatFab, TabIcon } from './animatedIcons';
+import { CatFab, TabBarIcon } from './animatedIcons';
 import { T } from './components';
 import { fx } from './feedback';
 import { useTheme } from './settings';
-import { C } from './theme';
+import { C, TAB_BAR } from './theme';
+import { usePageSlide } from './usePageSlide';
 
 const TABS = [
   { name: 'home', label: 'Home', href: '/' },
@@ -14,23 +16,33 @@ const TABS = [
   { name: 'cats', label: 'Cats', href: '/cats' },
 ] as const;
 
-/** Screens outside the tabs (an item, a place) that keep the tab bar at the bottom. */
-export const wantsQuickBar = (path: string) => path.startsWith('/item/') || path.startsWith('/place/');
+/** The tab last open: pages on top of the tabs show it as chosen, because that's where Back goes. */
+export const lastTab: { path: string } = { path: '/' };
 
 /**
- * The tab bar, kept at the bottom of item and place screens too, so you can
- * jump anywhere without going back to Home first. Same look as the real one.
+ * A screen outside the tabs (an item, a place) with the tab bar kept at the bottom, so you can jump anywhere
+ * without going back to Home first. It belongs to the screen, so it comes and goes with it and nothing resizes.
  */
-export function QuickBar() {
+export function WithTabBar({ children }: { children: ReactNode }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>{children}</View>
+      <QuickBar />
+    </View>
+  );
+}
+
+/** Same look as the real tab bar, and in the same place while the page slides. */
+function QuickBar() {
   useTheme();
   const router = useRouter();
-  const path = usePathname();
   const insets = useSafeAreaInsets();
-  if (!wantsQuickBar(path)) return null;
+  const still = usePageSlide();
+  const [chosen, setChosen] = useState(lastTab.path);
   return (
-    <View
+    <Animated.View
       accessibilityRole="tablist"
-      style={{ flexDirection: 'row', backgroundColor: C.tabBar, borderTopColor: C.line, borderTopWidth: 2, height: 68 + insets.bottom, paddingTop: 6, paddingBottom: insets.bottom }}
+      style={{ transform: still ? [{ translateX: still }] : undefined, flexDirection: 'row', backgroundColor: C.tabBar, borderTopColor: C.line, borderTopWidth: 2, height: TAB_BAR + insets.bottom, paddingTop: 6, paddingBottom: insets.bottom }}
     >
       {TABS.map((t, i) => [
         i === 2 ? (
@@ -44,18 +56,19 @@ export function QuickBar() {
           accessibilityLabel={t.label}
           onPress={() => {
             fx.select();
+            setChosen(t.href); // at once, not when the page has gone
             if (router.canDismiss()) router.dismissAll();
             router.navigate(t.href);
           }}
-          style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 }}
+          style={{ flex: 1, alignItems: 'center', padding: 5 }}
         >
-          <TabIcon name={t.name} focused={false} />
-          <T size={12} weight="medium" color={C.inkSoft}>
+          <TabBarIcon name={t.name} active={chosen === t.href} />
+          <T size={12} weight="medium" color={chosen === t.href ? C.ink : C.inkSoft}>
             {t.label}
           </T>
         </Pressable>,
       ])}
-    </View>
+    </Animated.View>
   );
 }
 

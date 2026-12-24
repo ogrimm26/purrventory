@@ -1,22 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Mascot } from '@/ui/SpriteCat';
-import { Animated, Easing, Platform, View } from 'react-native';
+import { Animated, Platform, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { act, listActive, type StockView } from '@/db/repo';
+import { act, byUrgency, getSetting, listActive, setSetting, type StockView } from '@/db/repo';
+import { addSampleFood, DEMO } from '@/db/demo';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SwipeAway } from '@/ui/SwipeAway';
-import { fx } from '@/ui/feedback';
 import { useDbQuery } from '@/db/bus';
-import { moodFor, worst } from '@/domain/expiry';
+import { moodFor, today, worst } from '@/domain/expiry';
 import { isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
-import { Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, StockRowCard, T } from '@/ui/components';
-import { openItemSheet, toast } from '@/ui/overlay';
+import { Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, shieldTaps, StockRowCard, T } from '@/ui/components';
+import { goneToast, openItemSheet, shortName, toast } from '@/ui/overlay';
+import { Cell, LayoutAnimationConfig } from '@/ui/Reflow';
+import { D, EASE, SPRING, useReducedMotion } from '@/ui/motion';
 import type { IconName } from '@/ui/icons';
-import { BatPaw, Napper, useHouseholdCoats } from '@/ui/companions';
+import { HeroScene } from '@/ui/HeroScene';
+import { BatPaw, useHouseholdCoats } from '@/ui/companions';
 import { useMe } from '@/ui/useMe';
 import { useTheme } from '@/ui/settings';
-import { C } from '@/ui/theme';
+import { C, freshStyle, sticker } from '@/ui/theme';
 
 const NATIVE = Platform.OS !== 'web';
 
@@ -34,19 +37,24 @@ const LINES: Record<Mood, string> = {
 const EXPIRED_CALM = 'Gone-off things are at the top. Swipe one left to toss it.';
 /** Once this app opening has shown 'something has expired', the cat stops fussing about it. */
 let expiredNoticeSeen = false;
+/** The cat stretches awake on the day's first look at a stash with food in it. */
+let greetingChecked = false;
 
+/** Short enough for one line beside the cat. */
 const PET_LINES = [
   'Prrrrrr…',
   'More chin scratches, please.',
-  'I would also accept paneer as payment.',
-  'Mrrp! I guard the fridge with my life.',
+  'I also accept paneer as payment.',
+  'I guard the fridge with my life.',
   'You may pet me three more times.',
-  'I checked the fridge. Twice. For science.',
-  'Is it dinner time? It feels like dinner time.',
-  'I knocked nothing off the shelf today. You are welcome.',
+  'I checked the fridge. Twice.',
+  'Is it dinner time? Feels like it.',
+  'Knocked nothing over today. Yet.',
 ];
 
 type Filter = 'all' | Storage;
+/** A row swiped away: kept on the list while it slides off, however fast the save is. `lap`: which copy of the row. */
+type Slide = { item: StockView; lap: number; gone: boolean };
 
 export default function Home() {
   useTheme();
@@ -54,9 +62,74 @@ export default function Home() {
   const db = useSQLiteContext();
   const { data: all, loading } = useDbQuery(listActive, [], [] as StockView[]);
   const [petLine, setPetLine] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>('all');
+  const petTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(petTimer.current), []);
+  const [picked, setFilter] = useState<Filter>('all');
+  const storages = (Object.keys(STORAGE_INFO) as Storage[]).filter((s) => all.some((i) => i.storage === s));
+  const filter = picked !== 'all' && storages.includes(picked) ? picked : 'all';
+  if (!loading && picked !== filter) setFilter('all'); // its last item gone: back to everything, and it stays there
+  const here = (list: StockView[]) => (filter === 'all' ? list : list.filter((i) => i.storage === filter));
 
-  const items = filter === 'all' ? all : all.filter((i) => i.storage === filter);
+  const [slides, setSlides] = useState<Slide[]>([]);
+  const [laps, setLaps] = useState<Record<string, number>>({}); // an undone row comes back as a new copy, in its place
+  const have = new Set(all.map((i) => i.id));
+  if (slides.some((s) => s.gone && !have.has(s.item.id))) setSlides(slides.filter((s) => !s.gone || have.has(s.item.id)));
+  const slidOff = new Set(slides.filter((s) => s.gone).map((s) => s.item.id));
+  const sliding = slides.filter((s) => !s.gone && !have.has(s.item.id)).map((s) => s.item);
+  const rows = sliding.length || slidOff.size ? [...all.filter((i) => !slidOff.has(i.id)), ...sliding].sort(byUrgency) : all;
+
+  const [settled, setSettled] = useState(false); // rows only make an entrance on the first load
+  useEffect(() => {
+    if (loading) return;
+    const t = setTimeout(() => setSettled(true), 400);
+    return () => clearTimeout(t);
+  }, [loading]);
+
+  const [cue, setCue] = useState<{ id: number; kind: 'perk' | 'wake' }>({ id: 0, kind: 'perk' });
+  const [arrived, setArrived] = useState<{ id: number; ids: string[] }>({ id: 0, ids: [] });
+  const seen = useRef<Set<string> | null>(null);
+  // what's new since you last looked at this screen: the cat perks up and the new row flashes
+  useFocusEffect(
+    useCallback(() => {
+      if (loading) return;
+      const before = seen.current;
+      seen.current = new Set(all.map((i) => i.id));
+      const fresh = before ? all.filter((i) => !before.has(i.id)).map((i) => i.id) : [];
+      if (!fresh.length) return;
+      setCue((c) => ({ id: c.id + 1, kind: 'perk' }));
+      if (fresh.length <= 3) setArrived((a) => ({ id: a.id + 1, ids: fresh }));
+    }, [all, loading]),
+  );
+  // the flash is for now, not for whenever a filter brings the row back
+  useEffect(() => {
+    if (!arrived.ids.length) return;
+    const t = setTimeout(() => setArrived((a) => ({ ...a, ids: [] })), 700);
+    return () => clearTimeout(t);
+  }, [arrived]);
+  // On the web a cell remembers where it was at its last render, to fade out from there; a render while this screen was
+  // hidden left it with nothing, so render once more when the screen is back and still.
+  const [, setVisit] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'web') return;
+      const t = setTimeout(() => setVisit((v) => v + 1), D.screen + 80);
+      return () => clearTimeout(t);
+    }, []),
+  );
+  useEffect(() => {
+    if (loading || greetingChecked) return;
+    greetingChecked = true;
+    if (!all.length) return;
+    getSetting(db, 'greeted')
+      .then((day) => {
+        if (day === today()) return;
+        setCue((c) => ({ id: c.id + 1, kind: 'wake' }));
+        return setSetting(db, 'greeted', today());
+      })
+      .catch(() => {});
+  }, [db, loading, all.length]);
+
+  const items = here(rows);
   const urgent = items.filter((i) => i.freshness === 'expired' || i.freshness === 'today' || i.freshness === 'soon');
   const shown = new Set(urgent.map((i) => i.id));
   const opened = items.filter((i) => i.opened_on && !shown.has(i.id));
@@ -108,49 +181,91 @@ export default function Home() {
   const coats = useHouseholdCoats();
   const firstId = (urgent[0] ?? opened[0] ?? low[0] ?? rest[0])?.id;
 
-  const storages = (Object.keys(STORAGE_INFO) as Storage[]).filter((s) => all.some((i) => i.storage === s));
   /** Throw out (with undo). */
   const throwOut = async (list: StockView[]) => {
-    for (const i of list) await act(db, i.id, { type: 'discarded' }, me?.id ?? null);
-    toast(list.length === 1 ? `${list[0].name} is out. Bye!` : `${list.length} gone-off things are out.`, {
-      mood: 'sad',
-      action: {
-        label: 'Undo',
-        onPress: async () => {
-          for (const i of list) await act(db, i.id, { type: 'restored' }, me?.id ?? null);
-          fx.saved();
-        },
-      },
-    });
+    const ids = list.map((i) => i.id);
+    try {
+      for (const id of ids) await act(db, id, { type: 'discarded' }, me?.id ?? null);
+    } catch (e) {
+      putBack(ids);
+      throw e;
+    }
+    goneToast(db, ids, me?.id ?? null, list.length === 1 ? `${shortName(list[0].name)} is out. Bye!` : `${list.length} gone-off things are out.`, 'sad', () => putBack(ids));
+  };
+  /** Forget that rows were swiped away, so they show again (as new copies: the old ones are off to the side). */
+  const putBack = (ids: string[]) => {
+    setSlides((list) => list.filter((s) => !ids.includes(s.item.id)));
+    setLaps((l) => ({ ...l, ...Object.fromEntries(ids.map((id) => [id, (l[id] ?? 0) + 1])) }));
   };
   const spoilt = all.filter((i) => i.freshness === 'expired').length; // the tile counts the whole stash, like its neighbours
-  const goneOff = items.filter((i) => i.freshness === 'expired');
+  const [twoLines, setTwoLines] = useState(false); // once a tile has needed a second line, it keeps its room: the list mustn't jump
+  if (spoilt > 0 && !twoLines) setTwoLines(true);
+  const soon = all.filter((i) => ['soon', 'today'].includes(i.freshness)).length;
+  const goneOff = here(all).filter((i) => i.freshness === 'expired');
+  const dueToday = all.some((i) => i.freshness === 'today');
 
+  // One flat list of cells, headings and rows alike, each with a key that stays the same: a row that moves to another
+  // section glides there instead of being rebuilt.
+  const cells: ReactNode[] = [];
   let n = 0; // stagger index across sections
-  const section = (title: string, list: StockView[], icon: IconName | null, catMood?: Mood) =>
-    list.length ? (
-      <View style={{ gap: 10 }}>
+  const section = (id: string, title: string, list: StockView[], icon: IconName | null, catMood?: Mood) => {
+    if (!list.length) return;
+    cells.push(
+      <Cell key={`section:${id}`} fades>
         <SectionTitle icon={icon ?? undefined} coat={icon ? undefined : coat} mood={catMood}>
           {title}
         </SectionTitle>
-        {list.map((i) => {
-          const row = <StockRowCard item={i} index={n++} onLongPress={openItemSheet} />;
-          const body = i.id === firstId ? <BatPaw coat={coats[1]}>{row}</BatPaw> : row;
-          // gone-off things can be swiped away
-          return i.freshness === 'expired' ? (
-            <SwipeAway key={i.id} label={`Toss ${i.name.length > 14 ? i.name.slice(0, 13) + '…' : i.name}`} onSwipe={() => throwOut([i])}>
-              {body}
-            </SwipeAway>
-          ) : (
-            <View key={i.id}>{body}</View>
-          );
-        })}
-      </View>
-    ) : null;
+      </Cell>,
+    );
+    for (const i of list) {
+      const lap = laps[i.id] ?? 0;
+      const card = <StockRowCard item={i} index={n++} enter={!settled} flash={arrived.ids.includes(i.id) ? arrived.id : 0} onLongPress={openItemSheet} />;
+      // gone-off things can be swiped away
+      const row =
+        i.freshness === 'expired' ? (
+          <SwipeAway
+            key={lap}
+            label={`Toss ${i.name.length > 14 ? i.name.slice(0, 13) + '…' : i.name}`}
+            onSwipe={() => {
+              setSlides((list) => [...list, { item: i, lap, gone: false }]);
+              throwOut([i]);
+            }}
+            onGone={() => setSlides((list) => list.map((s) => (s.item.id === i.id && s.lap === lap ? { ...s, gone: true } : s)))}
+          >
+            {card}
+          </SwipeAway>
+        ) : (
+          card
+        );
+      cells.push(
+        <Cell key={i.id} fades>
+          {/* every row has the wrapper: one that becomes the first must not be rebuilt under the finger */}
+          <BatPaw coat={i.id === firstId ? coats[1] : undefined}>{row}</BatPaw>
+        </Cell>,
+      );
+    }
+  };
+  section('urgent', 'Eat me first', urgent, null, 'shocked');
+  if (goneOff.length > 1)
+    cells.push(
+      <Cell key="throw-all" fades>
+        <View style={{ alignItems: 'center' }}>
+          <Button label={`Throw out all ${goneOff.length} gone-off`} icon="trash" onPress={() => (shieldTaps(), throwOut(goneOff))} small />
+        </View>
+      </Cell>,
+    );
+  section('opened', 'Opened', opened, 'open');
+  section('low', 'Running low', low, 'cart');
+  section('rest', urgent.length + opened.length + low.length ? 'Everything else' : 'In the stash', rest, 'shelf');
+  if (rows.length)
+    cells.push(
+      // not a Cell: gliding, it would cross the rows
+      <Tip key="tip" rows={items.length} />,
+    );
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Screen>
+      <Screen style={{ paddingTop: 4 }}>
         <Card
           style={{
             flexDirection: 'row',
@@ -160,105 +275,151 @@ export default function Home() {
             borderColor: C.heroLine,
           }}
         >
+          <HeroScene />
           <Mascot
             leaps
             mood={mood}
             height={88}
+            cue={cue}
             onPet={() => {
               setPetLine(PET_LINES[Math.floor(Math.random() * PET_LINES.length)]);
-              setTimeout(() => setPetLine(null), 2400);
+              clearTimeout(petTimer.current);
+              petTimer.current = setTimeout(() => setPetLine(null), 2400);
             }}
           />
           <View style={{ flex: 1, gap: 4 }}>
-            <T weight="bold" size={20}>
+            <T weight="bold" size={26}>
               {me ? `Hi ${me.name}!` : 'Hello!'}
             </T>
-            <T size={15} color={C.inkSoft}>
+            <T size={15}>
               {line}
             </T>
             {/* a pet gets a reply under the status line, never instead of it */}
-            <T size={13} color={C.inkSoft} numberOfLines={1} style={{ opacity: petLine ? 1 : 0 }}>
+            <T size={13} numberOfLines={1} style={{ opacity: petLine ? 1 : 0 }}>
               {petLine ?? ' '}
             </T>
           </View>
         </Card>
 
-        <Napper coat={coats[1]} on={all.length > 0} style={{ marginTop: 40 }}>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Stat n={all.length} label="in the stash" color={C.lavender} />
-            <Stat
-              n={all.filter((i) => ['soon', 'today'].includes(i.freshness)).length}
-              label={spoilt ? `eat soon\n${spoilt} gone off` : 'eat soon'}
-              color={C.butter}
-            />
-            <Stat n={all.filter((i) => i.opened_on).length} label="opened" color={C.mint} />
-          </View>
-        </Napper>
+        {/* no napping cat on the tiles: it didn't fit, and its drop behind the tile read as falling off (owner, 22 Dec) */}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Stat n={loading ? null : all.length} label="in the stash" color={C.lavender} edge={C.edgeLavender} />
+          <Stat
+            key={spoilt ? 'spoilt' : 'soon'} // they count different things: no rolling from one to the other
+            n={loading ? null : spoilt || soon}
+            label={spoilt ? `gone off\n${soon} eat soon` : twoLines ? 'eat soon\n ' : 'eat soon'}
+            color={spoilt ? freshStyle('expired').bg : dueToday ? freshStyle('today').bg : C.butter}
+            edge={spoilt ? C.edgeRose : dueToday ? C.edgeToday : C.edgeButter}
+            ink={spoilt ? freshStyle('expired').fg : dueToday ? freshStyle('today').fg : undefined}
+          />
+          <Stat n={loading ? null : all.filter((i) => i.opened_on).length} label="opened" color={C.mint} edge={C.edgeMint} />
+        </View>
 
         {storages.length > 1 ? (
-          <ChipRow scroll>
-            <Chip label="Everywhere" icon="paw" selected={filter === 'all'} onPress={() => setFilter('all')} />
+          <ChipRow scroll start={filter === 'all'}>
+            <Chip label="Everywhere" icon="everywhere" selected={filter === 'all'} onPress={() => setFilter('all')} />
             {storages.map((s) => (
               <Chip key={s} label={STORAGE_INFO[s].label} icon={s} selected={filter === s} onPress={() => setFilter(s)} color={C.lavender} />
             ))}
           </ChipRow>
         ) : null}
 
-        {!loading && all.length === 0 ? (
+        {!loading && rows.length === 0 ? (
           <Empty box title="Nothing here yet" subtitle="Purr-fectly organised… because there's nothing to organise. Start with what's in the fridge." coat={coat} />
         ) : null}
-
-        {section('Eat me first', urgent, null, 'shocked')}
-        {goneOff.length ? (
-          <View style={{ alignItems: 'center', gap: 6, marginTop: -4 }}>
-            {goneOff.length > 1 ? <Button label={`Throw out all ${goneOff.length} gone-off`} icon="trash" onPress={() => throwOut(goneOff)} small /> : null}
+        {DEMO && !loading && all.length === 0 ? (
+          <View style={{ alignItems: 'center' }}>
+            <Button
+              label="Fill with sample food (demo)"
+              icon="more"
+              variant="soft"
+              onPress={async () => {
+                const n = await addSampleFood(db, me?.id ?? null);
+                toast(`Added ${n} sample items. Some have gone off on purpose.`, { mood: 'happy' });
+              }}
+            />
           </View>
         ) : null}
-        {section('Opened', opened, 'open')}
-        {section('Running low', low, 'cart')}
-        {section(urgent.length + opened.length + low.length ? 'Everything else' : 'In the stash', rest, 'shelf')}
 
-        {all.length > 0 ? (
-          <T size={13} color={C.inkSoft} style={{ textAlign: 'center', marginTop: 6 }}>
-            Tip: press and hold an item for quick paws.
-          </T>
-        ) : null}
+        {loading ? null : (
+          <LayoutAnimationConfig skipEntering>
+            <View>{cells}</View>
+          </LayoutAnimationConfig>
+        )}
       </Screen>
     </View>
   );
 }
 
-function Stat({ n, label, color }: { n: number; label: string; color: string }) {
+/** Steps out while the rows above it rearrange, and is back once they are still. */
+function Tip({ rows }: { rows: number }) {
   const [v] = useState(() => new Animated.Value(1));
-  useEffect(() => {
-    v.setValue(0.4);
-    Animated.timing(v, {
-      toValue: 1,
-      duration: 450,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: NATIVE,
-    }).start();
-  }, [n, v]);
+  const last = useRef(rows);
+  useLayoutEffect(() => {
+    if (last.current === rows) return;
+    last.current = rows;
+    v.setValue(0);
+    Animated.timing(v, { toValue: 1, duration: D.exit, delay: D.enter + 40, useNativeDriver: NATIVE }).start();
+  }, [rows, v]);
   return (
-    <View
+    <Animated.View style={{ opacity: v }}>
+      <T size={13} color={C.inkSoft} style={{ textAlign: 'center', marginTop: 6 }}>
+        Tip: press and hold an item for quick paws.
+      </T>
+    </Animated.View>
+  );
+}
+
+/** `n` null while the stash is still being read: the first real number is simply there, only changes move. */
+function Stat({ n, label, color, edge, ink }: { n: number | null; label: string; color: string; edge: string; ink?: string }) {
+  const reducedMotion = useReducedMotion();
+  const [num, setNum] = useState<{ now: number | null; was: number | null }>({ now: n, was: null });
+  if (n !== num.now) setNum({ now: n, was: num.now });
+  const [roll] = useState(() => new Animated.Value(1)); // 0: the old number, 1: the new one
+  const [pop] = useState(() => new Animated.Value(1));
+  // before the browser paints, or the new number shows for a frame before it rolls in
+  useLayoutEffect(() => {
+    if (num.was === null || reducedMotion) return;
+    roll.setValue(0);
+    pop.setValue(1.04);
+    Animated.parallel([
+      Animated.timing(roll, { toValue: 1, duration: D.pressOut, easing: EASE.in, useNativeDriver: NATIVE }),
+      Animated.spring(pop, { toValue: 1, ...SPRING.pop, useNativeDriver: NATIVE }),
+    ]).start();
+  }, [num, roll, pop, reducedMotion]);
+  const digits = (v: number | null) => (
+    <T weight="bold" size={30} color={ink} style={{ lineHeight: 36 }}>
+      {v ?? ' '}
+    </T>
+  );
+  return (
+    <Animated.View
       style={{
         flex: 1,
         borderRadius: 16,
-        paddingVertical: 10,
+        paddingVertical: 8,
         alignItems: 'center',
         borderWidth: 2,
-        borderColor: C.line,
+        borderColor: edge,
+        boxShadow: sticker(edge),
         backgroundColor: color,
+        transform: [{ scale: pop }],
       }}
     >
-      <Animated.View style={{ opacity: v }}>
-        <T weight="bold" size={22}>
-          {n}
-        </T>
-      </Animated.View>
-      <T size={13} color={C.inkSoft} style={{ textAlign: 'center', paddingHorizontal: 6 }}>
+      <View>
+        {num.was === null ? null : (
+          <Animated.View
+            aria-hidden
+            style={{ position: 'absolute', left: -20, right: -20, top: 0, alignItems: 'center', opacity: roll.interpolate({ inputRange: [0, 0.45, 1], outputRange: [1, 0, 0] }), transform: [{ translateY: roll.interpolate({ inputRange: [0, 1], outputRange: [0, -20] }) }] }}
+          >
+            {digits(num.was)}
+          </Animated.View>
+        )}
+        <Animated.View style={{ opacity: roll.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1] }), transform: [{ translateY: roll.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }] }}>{digits(num.now)}</Animated.View>
+      </View>
+      <T size={13} color={ink ?? C.inkSoft} style={{ textAlign: 'center', paddingHorizontal: 6 }}>
         {label}
       </T>
-    </View>
+    </Animated.View>
   );
 }

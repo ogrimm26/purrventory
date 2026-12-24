@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { act, type Location, type StockView } from '@/db/repo';
 import { amountLabel, levelFromPct, STORAGE_INFO, type Storage } from '@/domain/categories';
 import { Button, Chip, ChipRow, Icon, shieldTaps, T } from './components';
 import { fx } from './feedback';
 import { toast } from './overlay';
-import { sheetOpen } from './companions';
+import { Sheet, Swap } from './Sheet';
 import { useTheme } from './settings';
-import { C, R } from './theme';
+import { C } from './theme';
 
 /** What's left after using some: one tap each. */
 const LEFT: [string, number][] = [
@@ -28,16 +27,10 @@ const LEFT: [string, number][] = [
 export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Location[]; who: string | null; /** a secondary button (when something else leads) */ quiet?: boolean }) {
   useTheme();
   const db = useSQLiteContext();
-  const insets = useSafeAreaInsets();
-  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
   const [pct, setPct] = useState<number | null>(null);
   const busy = useRef(false);
-  const open = step !== 0;
-  useEffect(() => {
-    if (!open) return;
-    sheetOpen(true);
-    return () => sheetOpen(false);
-  }, [open]);
   const tracked = item.level !== 'na';
 
   const current = locs.find((l) => l.id === item.location_id);
@@ -50,6 +43,8 @@ export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Loc
     }
     if (busy.current) return;
     busy.current = true;
+    shieldTaps(400); // the sheet closes: the second tap of a double tap must not land on the page behind
+    setOpen(false); // while it saves, not after
     try {
       const level = p == null ? item.level : levelFromPct(p);
       // only moved (no amount picked): log a move, not a use
@@ -58,48 +53,28 @@ export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Loc
       const where = locs.find((x) => x.id === to)?.path ?? 'its spot';
       fx.saved();
       const moved = locationId && locationId !== item.location_id;
-      shieldTaps(800); // the sheet closes: the second tap of a double tap must not land on the page behind
       toast(`Noted${p != null ? `: ${amountLabel(level, p).toLowerCase()}` : ''}, ${moved ? 'now in' : 'back in'} ${where}.`, { mood: 'happy' });
-      setStep(0);
     } finally {
       busy.current = false;
     }
   };
 
-  const sheet = (body: React.ReactNode) => (
-    <Modal transparent visible animationType="slide" onRequestClose={() => setStep(0)}>
-      <Pressable accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' }} onPress={() => setStep(0)} />
-      <View
-        style={{
-          backgroundColor: C.bg,
-          borderTopLeftRadius: R.lg,
-          borderTopRightRadius: R.lg,
-          borderWidth: 2,
-          borderColor: C.ink,
-          padding: 16,
-          paddingBottom: 16 + insets.bottom,
-          gap: 12,
-        }}
-      >
-        {body}
-      </View>
-    </Modal>
-  );
-
   return (
     <>
       <Button
         label="I used some"
-        icon="paw"
+        icon="used"
         variant={quiet ? 'soft' : undefined}
         sfx="open"
         onPress={() => {
           setPct(null);
           setStep(1);
+          setOpen(true);
         }}
       />
-      {step === 1
-        ? sheet(
+      <Sheet open={open} onClose={() => setOpen(false)}>
+        <Swap id={step}>
+          {step === 1 ? (
             <>
               <T weight="bold" size={18}>
                 {tracked ? `How much is left? (${item.name})` : `Used some ${item.name}`}
@@ -119,13 +94,10 @@ export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Loc
               )}
               <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'space-between' }}>
                 <Button small label="Moved it?" icon="move" variant="ghost" sfx="select" onPress={() => setStep(2)} />
-                <Button small label="Cancel" variant="ghost" onPress={() => setStep(0)} />
+                <Button small label="Cancel" variant="ghost" onPress={() => setOpen(false)} />
               </View>
-            </>,
-          )
-        : null}
-      {step === 2
-        ? sheet(
+            </>
+          ) : (
             <>
               <T weight="bold" size={18}>
                 Where is it now?
@@ -159,9 +131,10 @@ export function UseFlow({ item, locs, who, quiet }: { item: StockView; locs: Loc
               <View style={{ flexDirection: 'row' }}>
                 <Button small label="Back" variant="ghost" onPress={() => setStep(1)} />
               </View>
-            </>,
-          )
-        : null}
+            </>
+          )}
+        </Swap>
+      </Sheet>
     </>
   );
 }
