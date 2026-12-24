@@ -13,6 +13,8 @@ import { addDays, diffDays, type IsoDate } from './expiry.ts';
 export interface ReminderItem {
   name: string;
   eatBy: IsoDate | null; // effective expiry
+  /** the day is only our guess: ask for a look on the day, don't say it must be eaten */
+  guess?: boolean;
 }
 
 export interface PlannedReminder {
@@ -35,12 +37,14 @@ export function planReminders(items: ReminderItem[], from: IsoDate, horizon = 7)
   const out: PlannedReminder[] = [];
   for (let k = 0; k < horizon; k++) {
     const day = addDays(from, k);
-    const today = items.filter((i) => i.eatBy === day).map((i) => i.name);
-    const tomorrow = items.filter((i) => i.eatBy === addDays(day, 1)).map((i) => i.name);
-    if (!today.length && !tomorrow.length) continue;
+    const today = items.filter((i) => i.eatBy === day && !i.guess).map((i) => i.name);
+    const tomorrow = items.filter((i) => i.eatBy === addDays(day, 1) && !i.guess).map((i) => i.name);
+    const check = items.filter((i) => i.eatBy === day && i.guess).map((i) => i.name);
+    if (!today.length && !tomorrow.length && !check.length) continue;
     const parts: string[] = [];
     if (today.length) parts.push(`${list(today)} ${today.length === 1 ? 'needs' : 'need'} eating today.`);
     if (tomorrow.length) parts.push(`${today.length ? 'Tomorrow: ' : 'Eat by tomorrow: '}${list(tomorrow)}.`);
+    if (check.length) parts.push(`Have a look at: ${list(check)}.`);
     out.push({ day, title: TITLES[diffDays(from, day) % TITLES.length], body: parts.join(' ') });
   }
   return out;

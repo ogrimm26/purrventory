@@ -3,23 +3,15 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { act, type Location, type StockView } from '@/db/repo';
-import { amountLabel, levelFromPct, STORAGE_INFO, type Storage } from '@/domain/categories';
-import { Button, Chip, ChipRow, Icon, shieldTaps, T } from './components';
+import { STORAGE_INFO, type Storage } from '@/domain/categories';
+import { Button, Chip, ChipRow, Icon, LEFT, LeftButtons, shieldTaps, T } from './components';
 import { fx } from './feedback';
 import { Stepper } from './controls';
 import { D } from './motion';
-import { notSaved, toast } from './overlay';
+import { notSaved, toast, usedSome, usedText } from './overlay';
 import { Sheet, Swap } from './Sheet';
 import { useTheme } from './settings';
 import { C } from './theme';
-
-/** What's left after using some: one tap each. */
-const LEFT: [string, number][] = [
-  ['¾ left', 75],
-  ['½ left', 50],
-  ['¼ left', 25],
-  ['Nearly out', 10],
-];
 
 /**
  * "I used some" opens a small sheet at the bottom of the screen (always in
@@ -68,16 +60,13 @@ export function UseFlow({ item, locs, who, quiet, moving }: {
     shieldTaps(400); // the sheet closes: the second tap of a double tap must not land on the page behind
     setOpen(false); // while it saves, not after
     try {
-      // things that are counted: the bar follows the count
-      if (left != null && item.level !== 'na' && item.count) p = Math.min(100, Math.max(5, Math.round((((item.pct ?? 100) * left) / item.count) / 5) * 5));
-      const level = p == null ? item.level : levelFromPct(p);
+      const use = usedSome(item, { pct: p, count: left }, to);
       // only moved (no amount picked): log a move, not a use
       if (p == null && left == null && locationId && (tracked || counted)) await act(db, item.id, { type: 'moved', locationId: to }, who);
-      else await act(db, item.id, { type: 'used', level, pct: p ?? item.pct, count: left, locationId: to }, who);
+      else await act(db, item.id, use, who);
       const where = locs.find((x) => x.id === to)?.path ?? 'its spot';
       fx.saved();
-      const moved = locationId && locationId !== item.location_id;
-      toast(`Noted${left != null ? `: ${left} left` : p != null ? `: ${amountLabel(level, p).toLowerCase()}` : ''}, ${moved ? 'now in' : 'back in'} ${where}.`, { mood: 'happy' });
+      toast(usedText(use, `${locationId && locationId !== item.location_id ? 'now in' : 'back in'} ${where}`), { mood: 'happy' });
     } catch (e) {
       notSaved(e);
     } finally {
@@ -117,11 +106,7 @@ export function UseFlow({ item, locs, who, quiet, moving }: {
                   <Button label="Save" icon="done" sfx="none" onPress={() => commit(null, null, count)} />
                 </>
               ) : tracked ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {LEFT.map(([label, p]) => (
-                    <Button key={label} small label={label} sfx="none" color={C.mint} textColor={C.ink} onPress={() => commit(p, null)} style={{ flexGrow: 1 }} />
-                  ))}
-                </View>
+                <LeftButtons onPick={(p) => commit(p, null)} />
               ) : (
                 <Button label={current ? `Back in ${current.path}` : 'Put it back'} icon="pin" sfx="none" onPress={() => commit(null, null)} />
               )}
@@ -142,8 +127,8 @@ export function UseFlow({ item, locs, who, quiet, moving }: {
               ) : null}
               {tracked ? (
                 <ChipRow>
-                  {LEFT.map(([label, p]) => (
-                    <Chip key={label} label={label} selected={pct === p} onPress={() => setPct(pct === p ? null : p)} />
+                  {LEFT.map((l) => (
+                    <Chip key={l.pct} label={l.label} selected={pct === l.pct} onPress={() => setPct(pct === l.pct ? null : l.pct)} />
                   ))}
                 </ChipRow>
               ) : counted ? (

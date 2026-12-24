@@ -3,15 +3,16 @@ import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Platform, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { act, type Action, getStock, listEvents, listLocations, type EventView, type Location } from '@/db/repo';
+import { act, type Action, getStock, listEvents, listLocations, listMembers, type EventView, type Location, type Member } from '@/db/repo';
+import { addToList, undoFinish } from '@/db/shopping';
 import { useDbQuery } from '@/db/bus';
-import { amountFill, amountLabel, type Level } from '@/domain/categories';
+import { amountFill, amountLabel, isLow, type Level } from '@/domain/categories';
 import { formatSize } from '@/domain/amounts';
-import { addDays, describeAgo, describeDaysLeft, formatDate, moodFor, today } from '@/domain/expiry';
+import { addDays, describeAgo, describeDaysLeft, formatDate, formatDay, isGuessed, moodFor, today } from '@/domain/expiry';
 import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, shieldTaps, T } from '@/ui/components';
 import { UseFlow } from '@/ui/UseFlow';
 import { fx } from '@/ui/feedback';
-import { celebrate, goneToast, notGone, notSaved, openedText, shortName, toast } from '@/ui/overlay';
+import { finish, goneToast, listedFor, notGone, notSaved, openedText, shortName, stillGood, toast } from '@/ui/overlay';
 import { WithTabBar } from '@/ui/QuickBar';
 import { clearAdded, knownStock, wasJustAdded } from '@/ui/stockCache';
 import { EASE, SPRING, useReducedMotion } from '@/ui/motion';
@@ -29,6 +30,8 @@ const usedDetail = (d: string) => {
   const [l, p] = d.split(':');
   return amountLabel(l as Level, p ? Number(p) : null).toLowerCase();
 };
+
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 const ACTION_TEXT: Record<string, string> = {
   added: 'added it',
@@ -50,6 +53,7 @@ export default function ItemScreen() {
   const { data: item, loading } = useDbQuery((d) => getStock(d, id), [id], knownStock(id)); // opens with what the last screen knew
   const { data: events } = useDbQuery((d) => listEvents(d, id), [id], [] as EventView[]);
   const { data: locs } = useDbQuery(listLocations, [], [] as Location[]);
+  const { data: members, loading: asking } = useDbQuery(listMembers, [], [] as Member[]);
   const [moving, setMoving] = useState(false);
   const [isNew] = useState(() => wasJustAdded(id)); // straight from the Add form: a small welcome
   useEffect(() => clearAdded(), []);
@@ -68,6 +72,39 @@ export default function ItemScreen() {
   const fill = amountFill(item.level, item.pct);
   const longName = item.name.length > 15;
   const pathOf = (locId: string | null) => locs.find((l) => l.id === locId)?.path;
+  /** Someone who has left the household is "someone". */
+  const nameOf = (name: string | null) => (name && (asking || members.some((m) => m.name === name)) ? name : 'someone');
+  const homeless = !item.location_path; // its place was removed
+  const move = <Button key="move" small={!homeless} icon="move" label={homeless ? 'Move it somewhere' : 'Move'} variant={homeless ? 'primary' : 'ghost'} onPress={() => setMoving((m) => !m)} />;
+  const places = moving ? (
+    <Appear>
+      <ChipRow>
+        {locs.map((l) => (
+          <Chip
+            key={l.id}
+            label={l.parent_id ? l.path : l.name}
+            icon={l.parent_id ? undefined : /store/i.test(l.name) ? 'storeroom' : l.storage}
+            selected={l.id === item.location_id}
+            color={C.lavender}
+            onPress={() =>
+              save({ type: 'moved', locationId: l.id }, () => {
+                fx.saved();
+                toast(`Moved to ${l.path}.`, { icon: 'move' });
+                setMoving(false);
+              })
+            }
+          />
+        ))}
+      </ChipRow>
+    </Appear>
+  ) : null;
+  const putOnList = () => {
+    shieldTaps(); // a double tap says it once
+    addToList(db, [{ name: item.name, category: item.category, why: isLow(item.level) ? 'low' : 'typed', stock_id: id }], who).then((added) => {
+      fx.added();
+      toast(added.length ? `${shortName(item.name)} is on the shopping list.` : 'It’s already on the shopping list.', { icon: 'cart' });
+    }, notSaved);
+  };
   const save = (a: Action, done: () => void) => act(db, id, a, who).then(done, notSaved);
   const buyAgain = () => {
     shieldTaps(350); // a double tap's second tap must not press something on the form
@@ -102,15 +139,15 @@ export default function ItemScreen() {
         </Peeker>
 
         <Card style={{ gap: 10 }}>
-          <Row icon="pin" k="Where" v={item.location_path ?? 'Somewhere…'} />
+          <Row icon="pin" k="Where" v={item.location_path ?? 'No place yet'} />
           <Row icon={item.kind === 'prepped' ? 'prep' : 'cart'} k={item.kind === 'prepped' ? 'Made' : 'Bought'} v={`${formatDate(item.bought_on)} (${describeAgo(item.bought_on, t)})`} />
-          {item.expires_on ? <Row icon="calendar" k="Best before" v={formatDate(item.expires_on)} /> : null}
+          {item.expires_on ? <Row icon="calendar" k="Best before" v={item.expires_guess ? `${formatDay(item.expires_on)} (our guess)` : formatDate(item.expires_on)} /> : null}
           {item.kind === 'bought' ? <Row icon="open" k="Opened" v={item.opened_on ? `${formatDate(item.opened_on)} (${describeAgo(item.opened_on, t)})` : 'Still sealed'} /> : null}
           {/* gone: how long it keeps and when to eat it no longer matter */}
           {active && item.open_life_days != null ? (
             <Row icon="hourglass" k="Keeps for" v={`${item.open_life_days} day${item.open_life_days === 1 ? '' : 's'} ${item.kind === 'prepped' ? 'after making' : 'once opened'}`} />
           ) : null}
-          {active ? <Row icon="calendar" k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left)}`} bold /> : null}
+          {active ? <Row icon="calendar" k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left, isGuessed(item, t))}`} bold /> : null}
           <View style={{ gap: 4 }}>
             <Row
               icon="amount"
@@ -125,8 +162,8 @@ export default function ItemScreen() {
               <T color={C.inkSoft}>Last used</T>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {item.last_used_coat ? <CatFace coat={item.last_used_coat} size={26} /> : null}
-              <T weight="medium">{item.last_used_on ? `${item.last_used_name ?? 'someone'}, ${describeAgo(item.last_used_on, t)}` : 'Never'}</T>
+              {item.last_used_coat && nameOf(item.last_used_name) === item.last_used_name ? <CatFace coat={item.last_used_coat} size={26} /> : null}
+              <T weight="medium">{item.last_used_on ? `${cap(nameOf(item.last_used_name))}, ${describeAgo(item.last_used_on, t)}` : 'Never'}</T>
             </View>
           </View>
           {item.note ? <Row icon="edit" k="Note" v={item.note} /> : null}
@@ -134,12 +171,28 @@ export default function ItemScreen() {
 
         {active ? (
           <>
-            <SectionTitle icon="paw">Quick paws: what changed?</SectionTitle>
-            {/* gone off: tossing it is the likely job, so it leads */}
+            <SectionTitle icon="paw">What changed?</SectionTitle>
+            {homeless ? move : null}
+            {homeless ? places : null}
+            {item.check && item.expires_on ? (
+              <>
+                <T size={15}>Our guess was {formatDay(item.expires_on)}. Smell it, look at it, then decide.</T>
+                <Button
+                  icon="done"
+                  label="Still good"
+                  sfx="none"
+                  onPress={() => {
+                    shieldTaps(); // the buttons below move up under the finger
+                    stillGood(db, item, who).catch(notSaved);
+                  }}
+                />
+              </>
+            ) : null}
+            {/* gone off: throwing it is the likely job, so it leads */}
             {item.freshness === 'expired' ? (
               <Button
                 icon="trash"
-                label="It’s gone off: toss it"
+                label="It’s gone off: throw it out"
                 color={C.rose}
                 textColor={C.ink}
                 sfx="none"
@@ -152,7 +205,7 @@ export default function ItemScreen() {
                 }}
               />
             ) : null}
-            <UseFlow item={item} locs={locs} who={who} quiet={item.freshness === 'expired'} moving={use === 'move'} />
+            <UseFlow item={item} locs={locs} who={who} quiet={item.freshness === 'expired' || item.check || homeless} moving={use === 'move'} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {item.kind === 'bought' && !item.opened_on ? (
                 <Button
@@ -170,31 +223,10 @@ export default function ItemScreen() {
                   }}
                 />
               ) : null}
-              <Button small icon="move" label="Move" variant="ghost" onPress={() => setMoving((m) => !m)} />
+              {homeless ? null : move}
               <Button small icon="edit" label="Edit" variant="ghost" onPress={() => (shieldTaps(350), router.push({ pathname: '/add', params: { id } }))} />
             </View>
-            {moving ? (
-              <Appear>
-                <ChipRow>
-                  {locs.map((l) => (
-                    <Chip
-                      key={l.id}
-                      label={l.parent_id ? l.path : l.name}
-                      icon={l.parent_id ? undefined : /store/i.test(l.name) ? 'storeroom' : l.storage}
-                      selected={l.id === item.location_id}
-                      color={C.lavender}
-                      onPress={() =>
-                        save({ type: 'moved', locationId: l.id }, () => {
-                          fx.saved();
-                          toast(`Moved to ${l.path}.`, { icon: 'move' });
-                          setMoving(false);
-                        })
-                      }
-                    />
-                  ))}
-                </ChipRow>
-              </Appear>
-            ) : null}
+            {homeless ? null : places}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
               <Button
                 style={{ flex: 1, paddingHorizontal: 10 }}
@@ -205,11 +237,7 @@ export default function ItemScreen() {
                 sfx="none"
                 onPress={() => {
                   shieldTaps(); // a burst of taps logs it once
-                  save({ type: 'finished' }, () => {
-                    fx.finished();
-                    celebrate();
-                    goneToast(db, [id], who, 'All gone! Nicely done.');
-                  });
+                  finish(db, item, who).catch(notSaved);
                 }}
               />
               <Button
@@ -228,7 +256,10 @@ export default function ItemScreen() {
                 }}
               />
             </View>
-            <Button small icon="cart" label="Add another" variant="ghost" onPress={buyAgain} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Button small icon="cart" label="Put on the list" variant="ghost" sfx="none" style={{ flexGrow: 1 }} onPress={putOnList} />
+              <Button small icon="more" label="Add another" variant="ghost" style={{ flexGrow: 1 }} onPress={buyAgain} />
+            </View>
           </>
         ) : (
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -238,11 +269,11 @@ export default function ItemScreen() {
               style={{ flex: 1, paddingHorizontal: 10 }}
               sfx="none"
               onPress={() =>
-                save({ type: 'restored' }, () => {
+                undoFinish(db, [id], listedFor(id), who).then(() => {
                   notGone(id);
                   fx.saved();
                   toast('Back in the stash!');
-                })
+                }, notSaved)
               }
             />
             <Button label="Add it again" icon="cart" style={{ flex: 1, paddingHorizontal: 10 }} onPress={buyAgain} />
@@ -253,10 +284,10 @@ export default function ItemScreen() {
         {events.map((e, k) => (
           <Appear key={e.id} index={k}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              {e.member_coat ? <CatFace coat={e.member_coat} size={26} /> : <Icon name="paw" size={22} muted />}
+              {e.member_coat && nameOf(e.member_name) === e.member_name ? <CatFace coat={e.member_coat} size={26} /> : <Icon name="paw" size={22} muted />}
               <T size={14} style={{ flex: 1 }}>
                 <T size={14} weight="medium">
-                  {e.member_name ?? 'Someone'}
+                  {cap(nameOf(e.member_name))}
                 </T>{' '}
                 {e.action === 'put_back'
                   ? `put it back in ${pathOf(e.detail) ?? 'its spot'}`

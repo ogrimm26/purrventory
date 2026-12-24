@@ -1,4 +1,4 @@
-name: Deploy Purrventory web preview
+name: Deploy Purrventory
 
 on:
   push:
@@ -30,8 +30,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Export web app
-        run: npx expo export --platform web
+      - name: Export web app, with its offline copy
+        run: npm run build:web
 
       - name: Add SPA fallback for GitHub Pages
         run: cp dist/index.html dist/404.html

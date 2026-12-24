@@ -37,6 +37,9 @@ function player(name: Sfx): AudioPlayer | null {
     if (!audioReady) {
       audioReady = true;
       // UI sounds respect the iPhone's silent switch and mix with the user's music.
+      // Safari has its own word for the same thing, and expo-audio doesn't pass it on.
+      const session = Platform.OS === 'web' ? (navigator as Navigator & { audioSession?: { type: string } }).audioSession : undefined;
+      if (session) session.type = 'ambient';
       setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' }).catch(() => {});
     }
     let p = players[name];

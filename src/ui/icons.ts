@@ -224,10 +224,17 @@ export function tabIconLayers(name: 'home' | 'search' | 'places' | 'cats', line:
     case 'search':
       return {
         layers: {
-          base: svg48(k.st('M31 30l9 9', line, 4) + k.shape('M12 13l-1-8 6 4h8l6-4-1 8c2 2 3 5 3 8 0 7-6 12-13 12S7 28 7 21c0-3 2-6 5-8z', '#E4D7F0'), muted),
-          face: svg48(k.face(20, 21, 0.85).replace(/<circle[^>]*\/><circle[^>]*\/>/, blink ? `<path d="M14.9 21h3M21.1 21h3" stroke="${FACE_INK}" stroke-width="1.5" stroke-linecap="round"/>` : '$&'), muted),
+          // a shopping basket with a cat's ears and face: the handle, then the ears, then the basket over both
+          base: svg48(
+            k.st('M17 21C17 11 20 6 24 6s7 5 7 15', line, 3) +
+              k.shape('M7 23l1-15 12 12zM41 23l-1-15-12 12z', '#E4D7F0') +
+              k.shape('M10 23h28l-3 16c0 2-2 3-4 3H17c-2 0-4-1-4-3z', '#E4D7F0') +
+              k.shape('M8 19h32c1 0 2 1 2 2v2c0 1-1 2-2 2H8c-1 0-2-1-2-2v-2c0-1 1-2 2-2z', '#C9B5DE'),
+            muted,
+          ),
+          face: svg48(k.face(24, 32, 0.95), muted),
         },
-        pivots: { base: [42, 44] },
+        pivots: { base: [50, 12] },
       };
     case 'places':
       return {

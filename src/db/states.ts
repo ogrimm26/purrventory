@@ -140,5 +140,23 @@ export async function adopt(db: SQLiteDatabase, theirs: RowState[]): Promise<voi
       await db.runAsync(`DELETE FROM ${t} WHERE id IN (SELECT value FROM json_each(?))`, ids);
       for (const own of ['clock', 'outbox']) await db.runAsync(`DELETE FROM ${own} WHERE tbl = ? AND id IN (SELECT value FROM json_each(?))`, t, ids);
     }
+    await dropUnusedSeeds(db, theirs);
   });
+}
+
+/**
+ * A phone that never held any food has only the places the app starts with. Those their kitchen renamed or removed must
+ * not come back with it. They were all made in one go, so they share the oldest time; one that was changed has a later one.
+ */
+async function dropUnusedSeeds(db: SQLiteDatabase, theirs: RowState[]) {
+  if (await db.getFirstAsync('SELECT id FROM stock LIMIT 1') || !theirs.some((s) => s.t === 'locations')) return;
+  const known = JSON.stringify(theirs.map((s) => s.id));
+  const seeds = await db.getAllAsync<{ id: string }>(
+    `SELECT id FROM locations WHERE updated_at = (SELECT MIN(updated_at) FROM locations) AND id NOT IN (SELECT value FROM json_each(?))
+       AND id NOT IN (SELECT parent_id FROM locations WHERE parent_id IS NOT NULL AND updated_at > (SELECT MIN(updated_at) FROM locations))`,
+    known,
+  );
+  const ids = JSON.stringify(seeds.map((s) => s.id));
+  await db.runAsync('DELETE FROM locations WHERE id IN (SELECT value FROM json_each(?))', ids);
+  for (const own of ['clock', 'outbox']) await db.runAsync(`DELETE FROM ${own} WHERE tbl = 'locations' AND id IN (SELECT value FROM json_each(?))`, ids);
 }

@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { searchTerms } from '@/domain/foodMatch';
+import { foodMatcher, sameFood } from '@/domain/foodMatch';
 import { randomUUID } from 'expo-crypto';
 import { daysLeft, diffDays, freshnessOf, today, type Freshness, type IsoDate, type Kind } from '@/domain/expiry';
 import type { Level, Storage } from '@/domain/categories';
@@ -214,47 +214,28 @@ export async function getStock(db: SQLiteDatabase, id: string): Promise<StockVie
   return rows.length ? (await decorate(db, rows))[0] : null;
 }
 
-/** Escape LIKE wildcards in user input. */
-const likeArg = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-
-export async function searchStock(db: SQLiteDatabase, q: string, includeGone = false): Promise<StockView[]> {
-  const term = q.trim();
-  if (!term) return [];
-  const status = includeGone ? '' : `AND s.status = 'active'`;
-  // What you typed matches at the start of any word ("pan" → Paneer, "milk" → "Amul Taaza milk", but "tea" not
-  // "steak"); its other names (milk / doodh / दूध) must match a whole word (so "gur" isn't found in "yogurt").
-  const terms = searchTerms(term);
-  const clauses: string[] = [];
-  const args: string[] = [];
-  const esc = (t: string) => t.replace(/[\\%_]/g, (c) => `\\${c}`);
-  for (const col of ['s.name', 's.note']) {
-    clauses.push(`${col} LIKE ? ESCAPE '\\'`, `${col} LIKE ? ESCAPE '\\'`);
-    args.push(`${esc(term)}%`, `% ${esc(term)}%`);
-    for (const w of terms.slice(1)) {
-      for (const v of [w, `${w}s`, `${w}es`]) {
-        clauses.push(`${col} LIKE ? ESCAPE '\\'`, `${col} LIKE ? ESCAPE '\\'`, `${col} LIKE ? ESCAPE '\\'`, `${col} LIKE ? ESCAPE '\\'`);
-        args.push(esc(v), `${esc(v)} %`, `% ${esc(v)}`, `% ${esc(v)} %`);
-      }
-    }
-  }
-  clauses.push(`s.category LIKE ? ESCAPE '\\'`);
-  args.push(`${esc(term)}%`);
-  const rows = await db.getAllAsync<any>(
-    `${STOCK_SELECT} WHERE s.deleted = 0 ${status}
-       AND (${clauses.join(' OR ')})
-     ORDER BY s.status = 'active' DESC, s.updated_at DESC LIMIT 100`,
-    ...args,
-  );
+/** These rows in full, in this order. */
+async function stockByIds(db: SQLiteDatabase, ids: string[]): Promise<StockView[]> {
+  if (!ids.length) return [];
+  const rows = await db.getAllAsync<any>(`${STOCK_SELECT} JOIN json_each(?) j ON j.value = s.id ORDER BY j.key`, JSON.stringify(ids));
   return decorate(db, rows);
 }
 
-/** Active items with the same name (case-insensitive) — the "you already have this!" check. */
-export async function findSameName(db: SQLiteDatabase, name: string, excludeId?: string): Promise<StockView[]> {
-  const rows = await db.getAllAsync<any>(
-    `${STOCK_SELECT} WHERE s.status = 'active' AND s.deleted = 0 AND s.name = ? COLLATE NOCASE AND s.id != ?`,
-    name.trim(), excludeId ?? '',
+/** What you typed in any word order, singular or plural, in English, Hindi or Marathi (see foodMatch); what's at home first. */
+export async function searchStock(db: SQLiteDatabase, q: string, includeGone = false): Promise<StockView[]> {
+  if (!q.trim()) return [];
+  const rows = await db.getAllAsync<{ id: string; name: string; note: string | null; category: string }>(
+    `SELECT id, name, note, category FROM stock WHERE deleted = 0 ${includeGone ? '' : `AND status = 'active'`}
+     ORDER BY status = 'active' DESC, updated_at DESC`,
   );
-  return decorate(db, rows);
+  return stockByIds(db, rows.filter(foodMatcher(q)).slice(0, 100).map((r) => r.id));
+}
+
+/** The same food already at home, under whatever name: the "you already have this!" check. */
+export async function findSameName(db: SQLiteDatabase, name: string, excludeId?: string): Promise<StockView[]> {
+  if (!name.trim()) return [];
+  const rows = await db.getAllAsync<{ id: string; name: string }>(`SELECT id, name FROM stock WHERE status = 'active' AND deleted = 0 AND id != ?`, excludeId ?? '');
+  return (await stockByIds(db, rows.filter((r) => sameFood(r.name, name)).map((r) => r.id))).sort(byUrgency);
 }
 
 export interface NameSuggestion {
@@ -265,30 +246,31 @@ export interface NameSuggestion {
   kind: Kind;
   size_qty: number | null;
   size_unit: SizeUnit | null;
+  /** Of that pack, to work out how long it usually lasts. */
+  bought_on: IsoDate;
+  expires_on: IsoDate | null;
+  expires_guess: number;
 }
 
-/** Previously-entered names (any status) for autocomplete; most recent first. */
+/** One line per name (any status), most recently touched first, filled in from its newest pack: using up an old one must not bring back its size or place. */
+const namesSql = (where: string) => `
+  SELECT name, category, location_id, open_life_days, kind, size_qty, size_unit, bought_on, expires_on, expires_guess FROM (
+    SELECT s.*, ROW_NUMBER() OVER (PARTITION BY s.name COLLATE NOCASE ORDER BY s.created_at DESC, s.id DESC) AS nth,
+      MAX(s.updated_at) OVER (PARTITION BY s.name COLLATE NOCASE) AS touched
+    FROM stock s WHERE s.deleted = 0 ${where})
+  WHERE nth = 1 ORDER BY touched DESC LIMIT ?`;
+
+/** Previously-entered names for autocomplete. */
 export async function suggestNames(db: SQLiteDatabase, prefix: string): Promise<NameSuggestion[]> {
   const term = prefix.trim();
   if (term.length < 1) return [];
-  return db.getAllAsync<NameSuggestion>(
-    `SELECT name, category, location_id, open_life_days, kind, size_qty, size_unit FROM stock s
-     WHERE deleted = 0 AND name LIKE ? ESCAPE '\\'
-       AND updated_at = (SELECT MAX(updated_at) FROM stock t WHERE t.name = s.name COLLATE NOCASE AND t.deleted = 0)
-     GROUP BY name COLLATE NOCASE ORDER BY updated_at DESC LIMIT 6`,
-    likeArg(term),
-  );
+  const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`; // LIKE's own wildcards, typed
+  return db.getAllAsync<NameSuggestion>(namesSql(`AND s.name LIKE ? ESCAPE '\\'`), like, 6);
 }
 
-/** Most recently used names (any status), for "again?" quick picks. */
+/** Names for "again?" quick picks. */
 export async function recentNames(db: SQLiteDatabase, limit = 8): Promise<NameSuggestion[]> {
-  return db.getAllAsync<NameSuggestion>(
-    `SELECT name, category, location_id, open_life_days, kind, size_qty, size_unit FROM stock s
-     WHERE deleted = 0
-       AND updated_at = (SELECT MAX(updated_at) FROM stock t WHERE t.name = s.name COLLATE NOCASE AND t.deleted = 0)
-     GROUP BY name COLLATE NOCASE ORDER BY updated_at DESC LIMIT ?`,
-    limit,
-  );
+  return db.getAllAsync<NameSuggestion>(namesSql(''), limit);
 }
 
 async function logEvent(db: SQLiteDatabase, stockId: string, memberId: string | null, action: string, detail?: string) {

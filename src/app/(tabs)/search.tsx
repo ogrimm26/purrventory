@@ -2,22 +2,33 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Platform, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
 import { searchStock, type StockView } from '@/db/repo';
+import { addToList, listShopping, setShopping, splitNames, type Shopping, type ShoppingRow } from '@/db/shopping';
 import { useDbQuery } from '@/db/bus';
 import { describeAgo, formatDate, today } from '@/domain/expiry';
 import { isLow } from '@/domain/categories';
+import { matchesFood } from '@/domain/foodMatch';
 import { Appear, Button, Card, Chip, ChipRow, Field, ItemIcon, Screen, shieldTaps, StockRowCard, T } from '@/ui/components';
 import { Peeker, useHouseholdCoats } from '@/ui/companions';
-import { openItemSheet } from '@/ui/overlay';
+import { fx } from '@/ui/feedback';
+import { notSaved, openItemSheet, shortName, toast } from '@/ui/overlay';
+import { putOnList, ShoppingList } from '@/ui/ShoppingList';
 import { keepStock } from '@/ui/stockCache';
 import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
+import { useMe } from '@/ui/useMe';
 
 const NOTHING = { term: '', results: [] as StockView[] };
+const NO_LIST: Shopping = { need: [], got: [], low: [], usual: [] };
 
-export default function Search() {
+/** The shopping list, and above it the question to ask in the shop: do we have it? */
+export default function ShoppingScreen() {
   useTheme();
+  const db = useSQLiteContext();
   const router = useRouter();
+  const { data: me } = useMe();
+  const { data: list, loading } = useDbQuery(listShopping, [], NO_LIST);
   const [q, setQ] = useState('');
   const [showGone, setShowGone] = useState(false);
   // each answer keeps the word it was found for: the card below speaks only of that word, never of one still being looked up
@@ -31,6 +42,34 @@ export default function Search() {
   const allLow = usable.length > 0 && usable.every((r) => isLow(r.level));
   const term = q.trim() && data.term;
   const coats = useHouseholdCoats();
+  const listed = term ? [...list.need, ...list.got].find((r) => matchesFood(term, { name: r.name })) : undefined;
+  const wanted = async (typed: string) => {
+    const items = splitNames(typed).map((name) => ({ name }));
+    if (!(await putOnList(items, () => addToList(db, items, me?.id ?? null)))) return;
+    setQ(''); // back to the list, with it on
+    if (items.length === 1) toast(`On the list: ${shortName(items[0].name)}`, { food: { ...items[0], category: 'other' } });
+  };
+  const tick = async (r: ShoppingRow) => {
+    try {
+      await setShopping(db, r.ids, 'got');
+      fx.saved();
+      setQ('');
+      toast(`${shortName(r.name)} is in the basket.`, { food: r });
+    } catch (e) {
+      notSaved(e);
+    }
+  };
+  /** The way on from an answer: the list first, the Add form for what is in the bag already. */
+  const next = (name: string) => (
+    <View style={{ alignSelf: 'stretch', alignItems: 'center', gap: 8 }}>
+      {listed ? (
+        <T style={{ textAlign: 'center' }}>{listed.status === 'got' ? `${listed.name} is in the basket.` : `${listed.name} is on the shopping list.`}</T>
+      ) : (
+        <Button small icon="cart" label="Put on the list" sfx="none" onPress={() => wanted(name)} />
+      )}
+      {listed?.status === 'got' ? null : <Button small variant="ghost" label="Already bought it" onPress={() => (listed ? tick(listed) : buy(name))} />}
+    </View>
+  );
   const buy = (name: string) => {
     shieldTaps(350); // a double tap's second tap must not press something on the form
     router.push({ pathname: '/add', params: { name } });
@@ -41,27 +80,15 @@ export default function Search() {
       <View style={{ height: 14 }} />
       <Peeker coat={coats[1]} edge={26}>
         <Field
-          label="Standing in the shop? Check here first."
+          label="Do we have it? Check before you buy."
           placeholder="e.g. paneer, jeera, oat milk…"
           value={q}
           onChangeText={setQ}
-          autoFocus
           returnKeyType="search"
           clearButtonMode="while-editing"
         />
       </Peeker>
-      <ChipRow>
-        <Chip label="Include finished & thrown out" icon="archive" selected={showGone} onPress={() => setShowGone((v) => !v)} />
-      </ChipRow>
-
-      {!q.trim() ? (
-        <View style={{ alignItems: 'center', paddingTop: 20, gap: 6 }}>
-          <Mascot mood="neutral" height={88} />
-          <T color={C.inkSoft} style={{ textAlign: 'center', maxWidth: 280 }}>
-            Type anything. I’ll sniff out every shelf, drawer and fridge door.
-          </T>
-        </View>
-      ) : null}
+      {!q.trim() && !loading ? <ShoppingList list={list} /> : null}
 
       {term && active.length > 0 && usable.length === 0 ? (
         <Answer current={fresh}>
@@ -70,7 +97,7 @@ export default function Search() {
             <T weight="bold" size={17} style={{ textAlign: 'center' }}>
               {spoilt === 1 ? 'There’s one at home, but it’s gone off.' : `There are ${spoilt} at home, but they’ve all gone off.`} Buy fresh!
             </T>
-            <Button small icon="cart" label={`Add fresh “${term}”`} onPress={() => buy(term)} />
+            {next(term)}
           </Card>
         </Answer>
       ) : null}
@@ -82,7 +109,7 @@ export default function Search() {
             <T weight="bold" size={17} style={{ textAlign: 'center' }}>
               Can’t find “{term}” at home. Check the spelling, then buy away!
             </T>
-            <Button small icon="cart" label={`Add “${term}”`} onPress={() => buy(term)} />
+            {next(term)}
           </Card>
         </Answer>
       ) : null}
@@ -91,12 +118,19 @@ export default function Search() {
         <Answer current={fresh}>
           <Card style={{ backgroundColor: C.butter, borderColor: C.edgeButter, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Mascot mood="smug" height={64} noPet />
-            <T weight="bold" style={{ flex: 1 }}>
-              {allLow
-                ? `We have ${usable.length === 1 ? 'one' : usable.length}, but it’s running low. Buy more if you need it.`
-                : `We already have ${usable.length === 1 ? 'one' : usable.length}! Maybe don’t buy more.`}
-              {spoilt > 0 ? ` (${spoilt} more ${spoilt === 1 ? 'has' : 'have'} gone off.)` : ''}
-            </T>
+            <View style={{ flex: 1, gap: 8, alignItems: 'flex-start' }}>
+              <T weight="bold">
+                {allLow
+                  ? `We have ${usable.length === 1 ? 'one' : usable.length}, but it’s running low. Buy more if you need it.`
+                  : `We already have ${usable.length === 1 ? 'one' : usable.length}! Maybe don’t buy more.`}
+                {spoilt > 0 ? ` (${spoilt} more ${spoilt === 1 ? 'has' : 'have'} gone off.)` : ''}
+              </T>
+              {listed ? (
+                <T size={14}>{listed.status === 'got' ? 'It’s in the basket.' : 'It’s on the shopping list.'}</T>
+              ) : allLow && term ? (
+                <Button small icon="cart" label="Put on the list" sfx="none" onPress={() => wanted(usable[0].name)} />
+              ) : null}
+            </View>
           </Card>
         </Answer>
       ) : null}
@@ -123,6 +157,11 @@ export default function Search() {
             </Appear>
           ))}
         </View>
+      ) : null}
+      {q.trim() ? (
+        <ChipRow>
+          <Chip label="Include finished & thrown out" icon="archive" selected={showGone} onPress={() => setShowGone((v) => !v)} />
+        </ChipRow>
       ) : null}
     </Screen>
   );

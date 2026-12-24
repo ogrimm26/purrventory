@@ -1,14 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { addLocation, countByLocation, listLocations, type Location } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
 import { STORAGE_INFO, type Storage } from '@/domain/categories';
-import { Appear, Button, Card, Chip, ChipRow, Field, PlaceDisc, Screen, SectionTitle, shieldTaps, Squish, T } from '@/ui/components';
+import { Appear, Button, Card, Chip, ChipRow, Field, Icon, PlaceDisc, placeNickname, Screen, SectionTitle, shieldTaps, Squish, T } from '@/ui/components';
 import { Segmented } from '@/ui/controls';
 import { fx } from '@/ui/feedback';
-import { toast } from '@/ui/overlay';
+import { notSaved, shortName, toast } from '@/ui/overlay';
 import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
 
@@ -26,6 +26,22 @@ export default function Places() {
     (counts[l.id] ?? 0) + locs.filter((c) => c.parent_id === l.id).reduce((s, c) => s + (counts[c.id] ?? 0), 0);
   const parents = locs.filter((l) => !l.parent_id);
 
+  const saving = useRef(false); // a double tap must not add it twice
+  const add = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      await addLocation(db, name, storage, parent);
+      fx.added();
+      toast(`New place: ${shortName(name.trim())}!`, { icon: 'pin' });
+      setName('');
+    } catch (e) {
+      notSaved(e);
+    } finally {
+      saving.current = false;
+    }
+  };
+
   const open = (id: string, loose?: boolean) => {
     shieldTaps(350); // a double tap's second tap must not press something on the page it opens
     router.push({ pathname: '/place/[id]', params: loose ? { id, loose: '1' } : { id } });
@@ -33,6 +49,26 @@ export default function Places() {
 
   return (
     <Screen style={{ paddingTop: 4 }}>
+      {counts[''] ? (
+        <Appear>
+          <Card style={{ backgroundColor: C.butter }} onPress={() => open('none')}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ width: 46, alignItems: 'center' }}>
+                <Icon name="pin" size={34} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T weight="bold" size={18}>
+                  No place yet
+                </T>
+                <T size={13} color={C.inkSoft}>
+                  Their old place was removed. Give them a new one.
+                </T>
+              </View>
+              <Count n={counts['']} />
+            </View>
+          </Card>
+        </Appear>
+      ) : null}
       {parents.map((p, k) => (
         <Appear key={p.id} index={k}>
           <Card style={{ gap: 4 }}>
@@ -44,7 +80,7 @@ export default function Places() {
                     {p.name}
                   </T>
                   <T size={13} color={C.inkSoft}>
-                    {/store/i.test(p.name) ? 'The Big Hoard' : STORAGE_INFO[p.storage].nickname}
+                    {placeNickname(p)}
                   </T>
                 </View>
                 <Count n={total(p)} />
@@ -100,6 +136,7 @@ export default function Places() {
               Kind of storage
             </T>
             <Segmented
+              label="Kind of storage"
               value={storage}
               onChange={setStorage}
               options={(Object.keys(STORAGE_INFO) as Storage[]).map((s) => ({ value: s, label: STORAGE_INFO[s].label }))}
@@ -112,12 +149,7 @@ export default function Places() {
           style={{ marginTop: 6 }}
           disabled={!name.trim()}
           sfx="none"
-          onPress={async () => {
-            await addLocation(db, name, storage, parent);
-            fx.added();
-            toast(`New place: ${name.trim()}!`, { icon: 'pin' });
-            setName('');
-          }}
+          onPress={add}
         />
       </Card>
     </Screen>

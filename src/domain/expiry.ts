@@ -122,15 +122,37 @@ export function moodFor(f: Freshness): Mood {
   }
 }
 
-export function describeDaysLeft(days: number | null): string {
+/** Whole months, then years once that says enough. */
+const span = (days: number) => {
+  const months = Math.round(days / 30.4);
+  return months < 24 ? `${months} months` : `${Math.round(days / 365)} years`;
+};
+
+/**
+ * The words on a badge. A day that is only our guess is never "expired": it is "about 4 days", and once it has come,
+ * "check it".
+ */
+export function describeDaysLeft(days: number | null, guess = false): string {
   if (days == null) return 'no date';
+  if (guess && days <= 0) return 'check it';
+  if (guess && days < 60) return `about ${days} day${days === 1 ? '' : 's'}`;
+  if (days <= -60) return `expired ${span(-days)} ago`;
   if (days < -1) return `expired ${-days} days ago`;
   if (days === -1) return 'expired yesterday';
   if (days === 0) return 'expires today!';
   if (days === 1) return '1 day left';
   if (days < 60) return `${days} days left`;
-  const months = Math.round(days / 30.4);
-  return months < 24 ? `~${months} months left` : `~${Math.round(days / 365)} years left`;
+  return `~${span(days)} left`;
+}
+
+/** Whether the day it counts down to is our own guess, not the pack's date or the days since it was opened. */
+export const isGuessed = (x: { expires_guess: number; expires_on: IsoDate | null; days_left: number | null }, on: IsoDate): boolean =>
+  !!x.expires_guess && x.expires_on != null && x.days_left != null && diffDays(on, x.expires_on) === x.days_left;
+
+/** A word on how soon, for "Uses paneer (today)"; nothing when it isn't pressing. */
+export function howSoon(days: number | null): string | null {
+  if (days == null || days > 1) return null;
+  return days < 0 ? 'check it first' : days === 0 ? 'today' : 'tomorrow';
 }
 
 /** Human-friendly "x days ago" for last-used / bought dates. */
@@ -140,10 +162,13 @@ export function describeAgo(d: IsoDate | null | undefined, on: IsoDate): string 
   if (n <= 0) return 'today';
   if (n === 1) return 'yesterday';
   if (n < 60) return `${n} days ago`;
-  return `${Math.round(n / 30.4)} months ago`;
+  return `${span(n)} ago`;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** '2026-12-15' → '15 Dec', where the year goes without saying */
+export const formatDay = (d: IsoDate): string => formatDate(d).replace(/ \d{4}$/, '');
 
 /** '2026-12-15' → '15 Dec 2026' */
 export function formatDate(d: IsoDate | null | undefined): string {

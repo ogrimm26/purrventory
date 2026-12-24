@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Platform, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -8,13 +8,15 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SwipeAway } from '@/ui/SwipeAway';
 import { useDbQuery } from '@/db/bus';
 import { moodFor, today, worst } from '@/domain/expiry';
+import { ideas } from '@/domain/meals';
 import { isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
-import { Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, shieldTaps, StockRowCard, T } from '@/ui/components';
+import { Appear, Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, shieldTaps, StockRowCard, T } from '@/ui/components';
 import { goneToast, notSaved, openItemSheet, shortName, toast } from '@/ui/overlay';
 import { Cell, LayoutAnimationConfig } from '@/ui/Reflow';
 import { D, EASE, SPRING, useReducedMotion } from '@/ui/motion';
 import type { IconName } from '@/ui/icons';
+import { CookFirst } from '@/ui/CookFirst';
 import { HeroScene } from '@/ui/HeroScene';
 import { BatPaw, useHouseholdCoats } from '@/ui/companions';
 import { useMe } from '@/ui/useMe';
@@ -34,7 +36,7 @@ const LINES: Record<Mood, string> = {
 };
 
 /** After the expiry notice has been seen once (per app opening): calm, and a hint instead of a fuss. */
-const EXPIRED_CALM = 'Gone-off things are at the top. Swipe one left to toss it.';
+const EXPIRED_CALM = 'Gone-off things are at the top. Swipe one left to throw it out.';
 /** Once this app opening has shown 'something has expired', the cat stops fussing about it. */
 let expiredNoticeSeen = false;
 /** The cat stretches awake on the day's first look at a stash with food in it. */
@@ -130,13 +132,17 @@ export default function Home() {
   }, [db, loading, all.length]);
 
   const items = here(rows);
-  const urgent = items.filter((i) => i.freshness === 'expired' || i.freshness === 'today' || i.freshness === 'soon');
-  const shown = new Set(urgent.map((i) => i.id));
-  const opened = items.filter((i) => i.opened_on && !shown.has(i.id));
-  opened.forEach((i) => shown.add(i.id));
+  const spoiltRows = items.filter((i) => i.freshness === 'expired');
+  // what is only due by our guess comes after what surely is
+  const urgent = [...items.filter((i) => ['today', 'soon'].includes(i.freshness) && !i.check), ...items.filter((i) => i.check)];
+  const shown = new Set([...spoiltRows, ...urgent].map((i) => i.id));
+  // before the opened ones: food runs low because it is open, and low is the news (each row says both)
   const low = items.filter((i) => isLow(i.level) && !shown.has(i.id));
   low.forEach((i) => shown.add(i.id));
+  const opened = items.filter((i) => i.opened_on && !shown.has(i.id));
+  opened.forEach((i) => shown.add(i.id));
   const rest = items.filter((i) => !shown.has(i.id));
+  const meals = useMemo(() => ideas(all, 3), [all]);
 
   const dated = all.filter((i) => i.freshness !== 'unknown');
   const rawMood: Mood = all.length === 0 ? 'sleepy' : dated.length === 0 ? 'neutral' : moodFor(worst(dated.map((i) => i.freshness)));
@@ -145,24 +151,26 @@ export default function Home() {
   const expired = rawMood === 'sad';
   const mood: Mood = expired ? 'neutral' : rawMood;
   // name the food: "Paneer expires today", not "something"
+  const due = (f: string) => dated.filter((i) => (i.check ? 'check' : i.freshness) === f);
   const named = (f: string) => {
-    const l = dated.filter((i) => i.freshness === f).map((i) => i.name);
+    const l = due(f).map((i) => i.name);
     return l.length === 0 ? null : l.length === 1 ? l[0] : `${l[0]} and ${l.length - 1} more`;
   };
-  const plural = (f: string) => dated.filter((i) => i.freshness === f).length > 1;
+  const plural = (f: string) => due(f).length > 1;
   const todayLine = named('today') && `Meow-ttention! ${named('today')} ${plural('today') ? 'expire' : 'expires'} today!`;
   const soonLine = named('soon') && `${named('soon')} ${plural('soon') ? 'need' : 'needs'} eating soon. I am watching.`;
+  const checkLine = named('check') && `${named('check')} could do with a sniff. Still good?`;
   // once the gone-off notice has been read, the card goes on to the next most urgent thing
   const line = loading
     ? ' ' // not "The stash is empty" before anyone has looked
     : expired
     ? noticeSeen
-      ? todayLine || soonLine || EXPIRED_CALM
+      ? todayLine || soonLine || checkLine || EXPIRED_CALM
       : `Oh no, ${named('expired')} ${plural('expired') ? 'have' : 'has'} gone off!`
     : mood === 'shocked'
       ? todayLine || LINES.shocked
       : mood === 'smug'
-        ? soonLine || LINES.smug
+        ? soonLine || checkLine || LINES.smug
         : LINES[mood];
   useEffect(() => {
     if (!expired || noticeSeen) return;
@@ -181,7 +189,7 @@ export default function Home() {
   );
   const coat = me?.coat ?? 'ginger';
   const coats = useHouseholdCoats();
-  const firstId = (urgent[0] ?? opened[0] ?? low[0] ?? rest[0])?.id;
+  const firstId = (spoiltRows[0] ?? urgent[0] ?? opened[0] ?? low[0] ?? rest[0])?.id;
 
   /** Throw out (with undo). */
   const throwOut = async (list: StockView[]) => {
@@ -227,7 +235,7 @@ export default function Home() {
         i.freshness === 'expired' ? (
           <SwipeAway
             key={lap}
-            label={`Toss ${i.name.length > 14 ? i.name.slice(0, 13) + '…' : i.name}`}
+            label={`Throw out ${i.name.length > 14 ? i.name.slice(0, 13) + '…' : i.name}`}
             onSwipe={() => {
               setSlides((list) => [...list, { item: i, lap, gone: false }]);
               throwOut([i]);
@@ -247,18 +255,27 @@ export default function Home() {
       );
     }
   };
-  section('urgent', 'Eat me first', urgent, null, 'shocked');
+  section('gone-off', 'Gone off', spoiltRows, null, 'sad');
   if (goneOff.length > 1)
     cells.push(
       <Cell key="throw-all" fades>
         <View style={{ alignItems: 'center' }}>
-          <Button label={`Throw out all ${goneOff.length} gone-off`} icon="trash" onPress={() => (shieldTaps(), throwOut(goneOff))} small />
+          <Button label={`Throw out all ${goneOff.length}`} icon="trash" onPress={() => (shieldTaps(), throwOut(goneOff))} small />
         </View>
       </Cell>,
     );
+  if (filter === 'all' && rows.length && meals.length)
+    cells.push(
+      <Cell key="cook" fades>
+        <Appear index={n++} on={!settled} style={{ marginTop: 10 }}>
+          <CookFirst ideas={meals} who={me?.id ?? null} />
+        </Appear>
+      </Cell>,
+    );
+  section('urgent', 'Eat me first', urgent, null, 'shocked');
   section('opened', urgent.some((i) => i.opened_on) ? 'Also opened' : 'Opened', opened, 'open');
   section('low', 'Running low', low, 'cart');
-  section('rest', urgent.length + opened.length + low.length ? 'Everything else' : 'In the stash', rest, 'shelf');
+  section('rest', spoiltRows.length + urgent.length + opened.length + low.length ? 'Everything else' : 'In the stash', rest, 'shelf');
   if (rows.length)
     cells.push(
       // not a Cell: gliding, it would cross the rows
@@ -318,7 +335,7 @@ export default function Home() {
         </View>
 
         {storages.length > 1 ? (
-          <ChipRow scroll start={filter === 'all'}>
+          <ChipRow scroll bleed start={filter === 'all'}>
             <Chip label="Everywhere" icon="everywhere" selected={filter === 'all'} onPress={() => setFilter('all')} />
             {storages.map((s) => (
               <Chip key={s} label={STORAGE_INFO[s].label} icon={s} selected={filter === s} onPress={() => setFilter(s)} color={C.lavender} />
@@ -336,8 +353,8 @@ export default function Home() {
               icon="more"
               variant="soft"
               onPress={async () => {
-                const n = await addSampleFood(db, me?.id ?? null);
-                toast(`Added ${n} sample items. Some have gone off on purpose.`, { mood: 'happy' });
+                const n = await addSampleFood(db, me?.id ?? null).catch(notSaved);
+                if (n) toast(`Added ${n} sample items. Some have gone off on purpose.`, { mood: 'happy' });
               }}
             />
           </View>

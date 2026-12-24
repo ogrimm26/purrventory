@@ -54,7 +54,7 @@ export function AmountPicker({
         </T>
       ) : (
         <>
-          <PawSlider stops={PCTS} value={value} onChange={set} label={(v) => (v >= 100 ? 'Full' : `about ${v}%`)} color={C.ok} ends={['Nearly out', 'Full']} />
+          <PawSlider name="How much is left" stops={PCTS} value={value} onChange={set} label={(v) => (v >= 100 ? 'Full' : `about ${v}%`)} color={C.ok} ends={['Nearly out', 'Full']} />
           <ChipRow>
             {QUICK.map(([name, p]) => (
               <Chip

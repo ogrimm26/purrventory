@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { listActive } from '@/db/repo';
 import { useDbVersion } from '@/db/bus';
-import { addDays, today } from '@/domain/expiry';
+import { addDays, isGuessed, today } from '@/domain/expiry';
 import { nudge, planReminders } from '@/domain/reminders';
 import { useSettings } from './settings';
 
@@ -53,7 +53,7 @@ export async function rescheduleReminders(db: SQLiteDatabase, hour: number) {
   await configure();
   await Notifications.cancelAllScheduledNotificationsAsync();
   const t = today();
-  const items = (await listActive(db)).map((i) => ({ name: i.name, eatBy: i.days_left == null ? null : addDays(t, i.days_left) }));
+  const items = (await listActive(db)).map((i) => ({ name: i.name, eatBy: i.days_left == null ? null : addDays(t, i.days_left), guess: isGuessed(i, t) }));
   const now = Date.now();
   const plan = [...planReminders(items, t, 7), nudge(t, 7)];
   let n = 0;

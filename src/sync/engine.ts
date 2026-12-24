@@ -5,7 +5,7 @@ import { getSetting, setSetting } from '@/db/repo';
 import { onDbChange } from '@/db/bus';
 import { write } from '@/db/write';
 import { keysFrom, open, seal, newSecret } from './crypto';
-import { join, round, start, waiting, type Wire } from './round';
+import { join, PAGE, round, start, waiting, type Wire } from './round';
 import type { Pairing } from './pair';
 
 /**
@@ -21,12 +21,16 @@ export type SyncState =
       /** last time both were the same, ms */
       last: number | null;
       waiting: number;
+      /** tries in a row without an answer: after a few, the free project may be asleep rather than the signal gone */
+      misses: number;
       problem?: string;
+      /** what kind of 'broken' */
+      kind?: SyncError['kind'];
     };
 
 /** What went wrong, in words for the screen. */
 export class SyncError extends Error {
-  kind: 'offline' | 'asleep' | 'setup' | 'key' | 'household' | 'server';
+  kind: 'offline' | 'asleep' | 'setup' | 'key' | 'household' | 'empty' | 'server';
   constructor(kind: SyncError['kind'], message: string) {
     super(message);
     this.kind = kind;
@@ -36,16 +40,27 @@ export class SyncError extends Error {
 const EVERY = 20_000;
 const SLOWEST = 5 * 60_000;
 
-async function wire(p: Pairing): Promise<Wire> {
+/** `off`: once it is aborted this wire sends and writes nothing more, not even the end of a round that had begun. */
+async function wire(p: Pairing, off?: AbortSignal): Promise<Wire> {
   const keys = await keysFrom(p.secret);
   const legacy = p.key.startsWith('eyJ'); // the older kind of key is a token as well
+  const live = () => {
+    if (off?.aborted) throw new SyncError('offline', 'Sharing was stopped.');
+  };
   return {
     token: keys.token,
     seal: (slot, text) => seal(keys, slot, text),
     open: (slot, body) => open(keys, slot, body),
-    write,
+    write: (db, fn) =>
+      write(db, () => {
+        live(); // checked when its turn comes, not when it was queued
+        return fn();
+      }),
     rpc: async (fn, args) => {
+      live();
       const stop = new AbortController();
+      const cut = () => stop.abort();
+      off?.addEventListener('abort', cut);
       const t = setTimeout(() => stop.abort(), 20_000);
       let res: Response;
       try {
@@ -60,6 +75,7 @@ async function wire(p: Pairing): Promise<Wire> {
         throw new SyncError('offline', 'No answer from the shared list. It will catch up when there is signal.');
       } finally {
         clearTimeout(t);
+        off?.removeEventListener('abort', cut);
       }
       if (res.ok) return res.json();
       const text = await res.text().catch(() => '');
@@ -80,6 +96,7 @@ const show = (s: SyncState) => {
   now = s;
   listeners.forEach((l) => l());
 };
+export const syncState = () => now;
 export const useSync = () => useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => now, () => now);
 
 // ---------- pairing ----------
@@ -90,10 +107,43 @@ const saved = async (db: SQLiteDatabase): Promise<Pairing | null> => {
 };
 export const getPairing = saved;
 
+/** The same failure, in words that fit what was being tried. */
+async function told<T>(work: Promise<T>, words: Partial<Record<SyncError['kind'], string>>): Promise<T> {
+  try {
+    return await work;
+  } catch (e) {
+    if (e instanceof SyncError && words[e.kind]) throw new SyncError(e.kind, words[e.kind]!);
+    throw e;
+  }
+}
+
+const NO_ANSWER = 'No answer from the shared list. Check your signal and try again.';
+
+/** Does the project let this secret in? */
+const knows = (w: Wire) =>
+  w.rpc('purr_pull', { p_token: w.token, p_dev: '', p_after: 0, p_limit: 1 }).then(
+    () => true,
+    (e) => {
+      if (e instanceof SyncError && e.kind === 'household') return false;
+      throw e;
+    },
+  );
+
 /** First phone. Throws a SyncError with words for the screen. */
 export async function startSharing(db: SQLiteDatabase, url: string, key: string): Promise<Pairing> {
+  const words = {
+    offline: 'No answer from that address. Check your signal and the project address.',
+    household: 'That project already holds another list. Use its invite, or make a new project.',
+  };
+  // The project lets in only the secret it saw first. So the secret is kept before it is sent, and used again while the
+  // project knows it: the answer got lost on the way, or this phone stopped sharing and starts again. A project that was
+  // cleared gets a new one, so old invites stop working.
+  const kept = await getSetting(db, 'pairing_kept');
+  const before = kept ? (JSON.parse(kept) as Pairing) : null;
   const p = { url, key, secret: newSecret() };
-  await start(db, await wire(p));
+  if (before?.url === url && (await told(knows(await wire({ ...p, secret: before.secret })), words))) p.secret = before.secret;
+  await setSetting(db, 'pairing_kept', JSON.stringify(p));
+  await told(start(db, await wire(p)), words);
   await setSetting(db, 'pairing', JSON.stringify(p));
   begin(db);
   return p;
@@ -101,28 +151,52 @@ export async function startSharing(db: SQLiteDatabase, url: string, key: string)
 
 /** Second phone, or this one again after a reinstall. */
 export async function joinSharing(db: SQLiteDatabase, p: Pairing): Promise<void> {
-  await join(db, await wire(p));
+  const w = await wire(p);
+  // Joining matches up the two kitchens once, so it must wait until the other phone's places and cats are there.
+  let cats = false;
+  const rpc: Wire['rpc'] = async (fn, args) => {
+    const r = await w.rpc<{ rows: { rid: string }[] }>(fn, args);
+    cats ||= r.rows.some((x) => x.rid.startsWith('members:'));
+    if (!cats && r.rows.length < PAGE) throw new SyncError('empty', 'The other phone hasn’t sent its list yet. Open Purrventory there for a moment, then try again.');
+    return r as never;
+  };
+  await told(join(db, { ...w, rpc }), { offline: NO_ANSWER, household: 'This invite no longer works. Ask the other phone for a new one.' });
   await setSetting(db, 'pairing', JSON.stringify(p));
+  begin(db);
+}
+
+/** The shared copy was wiped: fill it again from this phone, with the same invite, so the other phone needs nothing. */
+export async function restartSharing(db: SQLiteDatabase): Promise<void> {
+  const p = await saved(db);
+  if (!p) return;
+  await told(start(db, await wire(p)), { offline: NO_ANSWER, household: 'The project now holds another list. Stop sharing here, then use its new invite.' });
   begin(db);
 }
 
 /** This phone keeps its list and goes its own way; the other phone is not touched. */
 export async function stopSharing(db: SQLiteDatabase) {
+  const p = await getSetting(db, 'pairing');
   end();
-  await setSetting(db, 'pairing', null);
+  try {
+    if (p) await setSetting(db, 'pairing_kept', p);
+    await setSetting(db, 'pairing', null);
+  } catch (e) {
+    begin(db); // still sharing
+    throw e;
+  }
   show({ on: false });
 }
 
 // ---------- the loop ----------
 
-let running: { stop: () => void; poke: () => void } | null = null;
+let running: { stop: () => void; poke: (asked?: boolean) => void } | null = null;
 const end = () => {
   running?.stop();
   running = null;
 };
 
-/** Try now, for a "Try again" button or a pull to refresh. */
-export const syncNow = () => running?.poke();
+/** Try now, for a "Try again" button. */
+export const syncNow = () => running?.poke(true);
 
 /** Start keeping the list in step, if this phone shares it. Safe to call again. */
 export function begin(db: SQLiteDatabase): () => void {
@@ -132,7 +206,9 @@ export function begin(db: SQLiteDatabase): () => void {
   let busy = false;
   let again = false;
   let fails = 0;
+  let misses = 0;
   let w: Wire | null = null;
+  const off = new AbortController();
   let last: number | null = null;
 
   const awake = () => (Platform.OS === 'web' ? document.visibilityState !== 'hidden' : AppState.currentState !== 'background');
@@ -148,16 +224,16 @@ export function begin(db: SQLiteDatabase): () => void {
     }
     if (!awake()) return; // coming back to the front pokes it
     busy = true;
-    if (now.on) show({ ...now, state: now.state === 'ok' ? 'ok' : 'busy' });
     try {
       await round(db, w);
-      fails = 0;
+      fails = misses = 0;
       last = Date.now();
-      if (alive) show({ on: true, state: 'ok', last, waiting: 0 });
+      if (alive) show({ on: true, state: 'ok', last, waiting: 0, misses });
     } catch (e) {
       fails++;
+      misses++;
       const kind = e instanceof SyncError ? e.kind : 'server';
-      if (!(e instanceof SyncError)) console.warn('[sync]', e);
+      if (!(e instanceof SyncError) && alive) console.warn('[sync]', e);
       const n = await waiting(db).catch(() => 0);
       if (alive)
         show({
@@ -165,6 +241,8 @@ export function begin(db: SQLiteDatabase): () => void {
           state: kind === 'offline' ? 'offline' : kind === 'asleep' ? 'asleep' : 'broken',
           last,
           waiting: n,
+          misses,
+          kind,
           problem: e instanceof SyncError ? e.message : 'Something went wrong while sharing. It will try again.',
         });
     }
@@ -172,10 +250,13 @@ export function begin(db: SQLiteDatabase): () => void {
     next(again ? 300 : fails ? Math.min(SLOWEST, EVERY * 2 ** (fails - 1)) : EVERY);
     again = false;
   };
-  const poke = () => {
+  const poke = (asked = false) => {
     fails = 0;
+    // only a try someone asked for is shown: the quiet ones would make the words on screen flicker
+    if (asked && now.on) show({ ...now, state: 'busy' });
     next(0);
   };
+  const back = () => poke();
   // our own changes: a moment later, so a burst of taps goes as one. The other phone's changes queue nothing.
   const offChange = onDbChange(() => {
     waiting(db)
@@ -183,13 +264,15 @@ export function begin(db: SQLiteDatabase): () => void {
       .catch(() => {});
   });
   const sub = AppState.addEventListener('change', (s) => s === 'active' && poke());
-  if (Platform.OS === 'web') window.addEventListener('online', poke);
+  if (Platform.OS === 'web') window.addEventListener('online', back);
 
   saved(db)
     .then(async (p) => {
       if (!p || !alive) return;
-      show({ on: true, state: 'busy', last: null, waiting: 0 });
-      w = await wire(p);
+      const [n, made] = [await waiting(db), await wire(p, off.signal)];
+      if (!alive) return;
+      show({ on: true, state: 'busy', last: null, waiting: n, misses: 0 });
+      w = made;
       next(0);
     })
     .catch((e) => console.warn('[sync]', e));
@@ -198,10 +281,11 @@ export function begin(db: SQLiteDatabase): () => void {
     poke,
     stop: () => {
       alive = false;
+      off.abort();
       clearTimeout(timer);
       offChange();
       sub.remove();
-      if (Platform.OS === 'web') window.removeEventListener('online', poke);
+      if (Platform.OS === 'web') window.removeEventListener('online', back);
     },
   };
   running = me;

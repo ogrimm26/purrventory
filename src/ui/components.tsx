@@ -20,9 +20,9 @@ import {
 import { SvgXml } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import type { Mood } from '@/cats/catSvg';
-import { amountLabel, categoryById, type Storage } from '@/domain/categories';
-import { describeDaysLeft } from '@/domain/expiry';
-import type { StockView } from '@/db/repo';
+import { amountLabel, categoryById, isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
+import { describeDaysLeft, isGuessed, today } from '@/domain/expiry';
+import type { Location, StockView } from '@/db/repo';
 import { C, EDGE, F, R, freshStyle, sticker } from './theme';
 import { useTheme } from './settings';
 import { fx } from './feedback';
@@ -146,6 +146,10 @@ export function PlaceDisc({ name, storage, size = 46 }: { name: string; storage:
   );
 }
 
+/** "The Cold Cave": every area has one, the shelves and drawers inside it don't. */
+export const placeNickname = (loc: Pick<Location, 'name' | 'storage' | 'parent_id'>): string | null =>
+  loc.parent_id ? null : /store/i.test(loc.name) ? 'The Big Hoard' : STORAGE_INFO[loc.storage].nickname;
+
 // ------------------------------------------------------------------ pressables
 
 type FxName = 'tap' | 'select' | 'tick' | 'open' | 'none';
@@ -195,8 +199,8 @@ export function Squish({ children, onPress, onLongPress, disabled, dims = true, 
   // Layout props that position the pressable among its siblings must live on the
   // outer Pressable, or `flex: 1` / margins silently stop working.
   const flat = StyleSheet.flatten(style) ?? {};
-  const { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, position, top, left, right, bottom, ...inner } = flat;
-  const outer: ViewStyle = { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, position, top, left, right, bottom };
+  const { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, maxWidth, position, top, left, right, bottom, ...inner } = flat;
+  const outer: ViewStyle = { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, maxWidth, position, top, left, right, bottom };
   const grows = flex != null || flexGrow != null;
   const down = () => {
     if (!reducedMotion) Animated.timing(press, { toValue: 1, duration: D.pressIn, easing: EASE.in, useNativeDriver: NATIVE }).start();
@@ -263,7 +267,7 @@ export function Card({ children, style, onPress, onLongPress }: { children: Reac
   return <View style={stickerCard(style)}>{children}</View>;
 }
 
-export function Button({ label, onPress, color, textColor, small, disabled, style, icon, variant = 'primary', sfx = 'tap' }: {
+export function Button({ label, onPress, color, textColor, small, disabled, style, icon, variant = 'primary', sfx = 'tap', size = small ? 14 : 17, accessibilityLabel }: {
   label: string;
   onPress: () => void;
   color?: string;
@@ -274,6 +278,10 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
   icon?: IconName;
   variant?: 'primary' | 'ghost' | 'soft';
   sfx?: FxName;
+  /** of the label */
+  size?: number;
+  /** said instead of a label that is only a sign ("½") */
+  accessibilityLabel?: string;
 }) {
   useTheme();
   const primary = variant === 'primary';
@@ -284,6 +292,7 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
       disabled={disabled}
       dims={false}
       onPress={onPress}
+      accessibilityLabel={accessibilityLabel}
       sfx={sfx}
       // a disabled one is flat, but keeps the edge's room so nothing shifts when it wakes up
       edge={primary ? (disabled ? 'transparent' : C.buttonEdge) : undefined}
@@ -291,7 +300,8 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
         {
           borderRadius: R.pill,
           paddingHorizontal: small ? 14 : 20,
-          paddingVertical: small ? 10 : 13,
+          paddingVertical: small ? 6 : 13,
+          minHeight: 44,
           alignItems: 'center',
           justifyContent: 'center',
           flexDirection: 'row',
@@ -304,10 +314,28 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
       ]}
     >
       {icon ? <Icon name={icon} size={small ? 20 : 26} muted={disabled} line={primary && !color && !disabled ? C.onAccent : undefined} /> : null}
-      <T weight="bold" size={small ? 14 : 17} color={fg}>
+      <T weight="bold" size={size} color={fg} style={{ flexShrink: 1, textAlign: 'center' }}>
         {label}
       </T>
     </Squish>
+  );
+}
+
+/** What's left after using some, as a percentage: one tap each. */
+export const LEFT = [
+  { sign: '¾', label: '¾ left', pct: 75, says: 'Three quarters left' },
+  { sign: '½', label: '½ left', pct: 50, says: 'Half left' },
+  { sign: '¼', label: '¼ left', pct: 25, says: 'A quarter left' },
+  { sign: 'Nearly out', label: 'Nearly out', pct: 10, says: 'Nearly out' },
+];
+/** "How much is left?" answered with one tap. */
+export function LeftButtons({ onPick }: { onPick: (pct: number) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {LEFT.map((l) => (
+        <Button key={l.pct} small label={l.sign} size={l.sign.length > 1 ? 14 : 22} accessibilityLabel={l.says} sfx="none" color={C.mint} textColor={C.ink} onPress={() => onPick(l.pct)} style={{ flexGrow: 1, minWidth: 56 }} />
+      ))}
+    </View>
   );
 }
 
@@ -326,6 +354,7 @@ export function Chip({ label, selected, onPress, color, icon, food }: { label: s
         paddingLeft: icon || food ? 6 : 12,
         paddingRight: 12,
         paddingVertical: icon || food ? 4 : 7,
+        maxWidth: '100%', // a long name is cut, never wider than the page
         minHeight: 44, // a comfortable thumb target (round 5 review: chips were 34–38 pt)
         borderWidth: 2,
         flexDirection: 'row',
@@ -336,15 +365,18 @@ export function Chip({ label, selected, onPress, color, icon, food }: { label: s
       }}
     >
       {food ? <ItemIcon name={food.name} category={food.category} size={26} /> : icon ? <Icon name={icon} size={24} /> : null}
-      <T size={14} weight={selected ? 'bold' : 'regular'}>
+      <T size={14} weight={selected ? 'bold' : 'regular'} numberOfLines={1} style={{ flexShrink: 1 }}>
         {label}
       </T>
     </Squish>
   );
 }
 
-/** `start`: when it turns true, the row scrolls back to its first chip (it has just been chosen for you). */
-export function ChipRow({ children, scroll, start }: { children: ReactNode; scroll?: boolean; start?: boolean }) {
+/**
+ * `start`: when it turns true, the row scrolls back to its first chip (it has just been chosen for you).
+ * `bleed`: a scrolling row straight on a page runs on to the screen's edges, so chips aren't cut off in mid-air.
+ */
+export function ChipRow({ children, scroll, start, bleed }: { children: ReactNode; scroll?: boolean; start?: boolean; bleed?: boolean }) {
   const row = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (start) row.current?.scrollTo({ x: 0, animated: true });
@@ -355,8 +387,8 @@ export function ChipRow({ children, scroll, start }: { children: ReactNode; scro
         ref={row}
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={{ margin: -4 }} // room for a chosen chip to swell without being clipped
-        contentContainerStyle={{ gap: 8, padding: 4, paddingRight: 16 }}
+        style={{ marginVertical: -4, marginHorizontal: bleed ? -16 : -4 }} // room for a chosen chip to swell without being clipped
+        contentContainerStyle={{ gap: 8, paddingVertical: 4, paddingLeft: bleed ? 16 : 4, paddingRight: 16 }}
       >
         {children}
       </ScrollView>
@@ -386,6 +418,7 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
       <View style={{ borderRadius: R.sm, boxShadow: focus ? `0 0 0 3px ${C.peach}` : undefined }}>
         <TextInput
           placeholderTextColor={C.placeholder}
+          accessibilityLabel={label || undefined}
           {...props}
           onFocus={(e) => {
             setFocus(true);
@@ -432,9 +465,9 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
 export function SectionTitle({ children, right, icon, coat, mood }: { children: ReactNode; right?: ReactNode; icon?: IconName; coat?: string; mood?: Mood }) {
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
         {coat ? <CatFace coat={coat} mood={mood} size={30} /> : icon ? <Icon name={icon} size={26} /> : null}
-        <T weight="bold" size={20}>
+        <T weight="bold" size={20} style={{ flexShrink: 1 }}>
           {children}
         </T>
       </View>
@@ -450,12 +483,12 @@ export function FreshBadge({ item, hero }: { item: StockView; hero?: boolean }) 
   return (
     <View
       style={[
-        { borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: st.bg },
-        hero && { paddingHorizontal: 12, paddingVertical: 4, backgroundColor: C.card, borderWidth: 2, borderColor: st.fg },
+        { borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: st.bg, maxWidth: '55%' }, // the name beside it needs room too
+        hero && { maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 4, backgroundColor: C.card, borderWidth: 2, borderColor: st.fg },
       ]}
     >
-      <T size={hero ? 16 : 12} weight="bold" color={st.fg}>
-        {describeDaysLeft(item.days_left)}
+      <T size={hero ? 16 : 12} weight="bold" color={st.fg} style={{ textAlign: 'center' }}>
+        {describeDaysLeft(item.days_left, isGuessed(item, today()))}
       </T>
     </View>
   );
@@ -501,7 +534,11 @@ export const StockRowCard = memo(function StockRowCard({ item, index = 0, enter 
 }) {
   useTheme();
   const router = useRouter();
-  const level = item.count != null ? `${item.count} left` : item.level === 'na' || (item.level === 'full' && (item.pct ?? 100) >= 100) ? null : amountLabel(item.level, item.pct).toLowerCase();
+  const low = isLow(item.level) ? (item.level === 'out' ? 'nearly out' : 'low') : null;
+  const level =
+    item.count != null
+      ? `${item.count} left${low ? `, ${low}` : ''}`
+      : (low ?? (item.level === 'na' || (item.level === 'full' && (item.pct ?? 100) >= 100) ? null : amountLabel(item.level, item.pct).toLowerCase()));
   const size = formatSize(item.size_qty, item.size_unit);
   const swiped = useSwipeGuard();
   return (
@@ -522,19 +559,25 @@ export const StockRowCard = memo(function StockRowCard({ item, index = 0, enter 
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <T weight="bold" size={17} numberOfLines={1} style={{ flex: 1 }}>
+            <T weight="bold" size={17} numberOfLines={2} style={{ flex: 1 }}>
               {item.name}
             </T>
             <FreshBadge item={item} />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
             <Icon name="pin" size={13} />
-            <T size={13} color={C.inkSoft} numberOfLines={1} style={{ flex: 1 }}>
-              {item.location_path ?? 'Somewhere…'}
+            <T size={13} color={C.inkSoft} numberOfLines={1} style={{ flexShrink: 1 }}>
+              {item.location_path ?? 'No place yet'}
               {item.kind === 'prepped' ? ' · made' : item.opened_on ? ' · opened' : ''}
               {size ? ` · ${size}` : ''}
-              {level ? ` · ${level}` : ''}
             </T>
+            {/* how much is left stays readable: a long place is cut before it is */}
+            {level ? (
+              <T size={13} color={C.inkSoft} numberOfLines={1} weight={low ? 'medium' : 'regular'} style={{ flexShrink: 0 }}>
+                {`· ${level}`}
+              </T>
+            ) : null}
+            <View style={{ flex: 1 }} />
             {item.last_used_coat ? <CatFace coat={item.last_used_coat} size={22} /> : null}
           </View>
         </View>

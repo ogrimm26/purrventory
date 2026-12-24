@@ -1,40 +1,61 @@
 # Getting Purrventory onto your phones
 
-There are three ways to run it. Each phone keeps its own data, in the app's storage on that phone.
+## 1. The website on the home screen (start here)
 
-## A. Try it today on both phones: Expo Go (free, needs the laptop)
+Free, two minutes, both phones. It opens like any other app and works without signal.
 
-1. Make a free account at expo.dev. Install **Expo Go** from the Play Store or App Store.
-2. On the laptop, in the repo: `npm install`, then `npx expo login`, then `npx expo start`.
-3. Put the phones on the **same Wi-Fi** as the laptop.
-   - Android: open Expo Go and scan the QR code.
-   - iPhone: scan the QR code with the Camera app. The iOS version of Expo Go also asks you to sign in to the same Expo account.
+**Android**
 
-Limits: the laptop has to be running `expo start` every time you use it, so this is for trying it out, not daily use. Also, the **store version of Expo Go only supports one SDK at a time**. Late in 2026 the App Store version was still on SDK 57 while this project is on SDK 58. If Expo Go says the project is incompatible, the project can be moved to the matching SDK.
+1. Open <https://ogrimm26.github.io/purrventory/> in Chrome.
+2. On the **Cats** tab, tap **Put it on my home screen**. No button? Chrome's menu (⋮) › **Add to Home screen** › **Install**.
 
-## B. Real app on Android (free, recommended)
+The app and Chrome share one list, so nothing is lost. Only one of them can be open at a time. The other says so and offers **Use it here**.
 
-A standalone app with its own icon. No laptop needed afterwards, and it works offline.
+**iPhone**
+
+1. Open <https://ogrimm26.github.io/purrventory/> in Safari.
+2. Tap **Share**, then **Add to Home Screen**. (No Share button? Look behind the three dots.)
+3. Open it from the home screen and set it up **there**. The home-screen app keeps its own list, separate from Safari's.
+
+Already added food in Safari? Tap Cats › **Save a copy** first, then in the new app Cats › **Bring back a copy**.
+
+**What the website can't do:** remind you when it is closed. The phone apps below can.
+
+**New versions** arrive by themselves. You get one the next time you open the app after it says so.
+
+## 2. A real Android app
+
+Free, with reminders. You need a computer once, and a free account at [expo.dev](https://expo.dev). In this project's folder:
 
 ```bash
+npm install
 npx eas-cli@latest login
 npx eas-cli@latest build -p android --profile preview
 ```
 
-The build runs in Expo's cloud (free tier) and finishes with a link and QR code. Open it on the Android phone, download the **.apk**, and allow "install unknown apps" for the browser when asked. If Play Protect warns about an unknown app, choose **Install anyway**. You built it, so it's safe.
+It is built on Expo's computers and ends with a link. Open the link on the phone, download the file and install it. Android asks you to allow apps from the browser, and may warn about an unknown app: it is the one you just built.
 
-Later versions install over the top and **keep your data**, because Expo reuses the same signing key.
+Build again for a new version and install it over the old one. Your list stays.
 
-## C. Real app on iPhone (the awkward one)
+The Android app starts with a list of its own. Bring yours over with **Save a copy** and **Bring back a copy**, or an invite if you share.
 
-Apple doesn't allow installing apps from a link without one of these:
+## 3. A real iPhone app
 
-| Route | Cost | Catch |
+Apple wants one of these:
+
+| Way | Cost | Catch |
 |---|---|---|
-| **Apple Developer Program** + `eas build -p ios --profile preview` (ad hoc) | US$99/year | Register the iPhone first (`npx eas-cli@latest device:create`) and turn on **Developer Mode** (Settings › Privacy & Security). Builds then install from a link like the Android one. |
-| **A Mac with Xcode** + a free Apple account: `npx expo run:ios --device` | Free | The app **expires after 7 days** and has to be reinstalled from the Mac. Data survives a reinstall over the top. |
-| **Expo Go** (option A) | Free | Needs the laptop running |
+| Apple Developer Program, then `npx eas-cli@latest device:create` and `npx eas-cli@latest build -p ios --profile preview` | US$99 a year | Turn on Developer Mode on the phone (Settings › Privacy & Security) |
+| A Mac with Xcode: `npx expo run:ios --device` | Free | Stops working after 7 days, until you install it again |
 
-## Your data
-- It lives inside the app on each phone. **Uninstalling the app deletes it.** Installing a newer version over the top keeps it.
-- A backup/export button is on the roadmap.
+For most people the website on the home screen is enough.
+
+## One list on both phones
+
+Each phone has its own list until you share: [SHARING.md](SHARING.md).
+
+## Keep it safe
+
+- Removing the app, or clearing the browser's data, removes the list on that phone.
+- Cats › **Save a copy** makes a file you can keep anywhere. Do it now and then, and before you change phones.
+- Private windows can't keep a list.

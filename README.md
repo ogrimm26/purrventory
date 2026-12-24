@@ -1,70 +1,63 @@
 # 🐾 Purrventory
 
-A cute, cat-themed food inventory for our home. It tracks what we have, where it is, when it expires (including after opening), and who used it last.
+A cat-themed list of the food at home: what there is, where it is, when it goes off (also once opened), and who had it last. Made for a home of two, one with an Android phone and one with an iPhone.
 
-Built with **Expo (SDK 58) + React Native + expo-router + expo-sqlite**, so it runs on both Android and iPhone from one codebase. All data stays on the phone.
+**Use it:** <https://ogrimm26.github.io/purrventory/>. Open it on your phone and put it on the home screen. [docs/INSTALL.md](docs/INSTALL.md) shows how, on both phones.
 
-## What it does (v0.1, milestone M1)
+Built with Expo (SDK 58), React Native, expo-router and expo-sqlite. One codebase makes the website, the Android app and the iPhone app.
 
-- **Home ("The Cat's Report")**: your cat's mood shows the worst freshness in the house (😺 fresh → 😼 use soon → 🙀 today → 😿 expired). Lists *Eat me first*, *Opened* and *Running low*.
-- **Add**: you bought it or made it (prep/leftovers), with category, location, amount, bought/made date, printed expiry, opened, and how many days it's good for once open. Names autocomplete from past items, and you get a warning if you **already have one**.
-- **Eat-by date** = earliest of the printed date and *(opened or made date + days good once open)*.
-- **Item page**: one-tap *used some / how much is left*, *opened today*, *move*, *all gone*, *threw it out*, *bought another*. Every action records **who** and **when** (shown with their cat).
-- **Search ("Do we have…?")**: the shop-aisle screen. No match → "safe to buy!"
-- **Places**: nested hiding spots (Fridge › Door, Kitchen shelves › Spice rack…). You can add, rename and remove them.
-- **Cats**: two household members, each with a cat coat, and a "this phone is me" setting. Cats are animated: they blink, twitch their ears, move according to their mood, and you can tap them to pet them.
-- **Put it back**: "I used some" asks how much is left, then where you put it back. The location and who/when are saved together.
+## What it does
 
-## Web preview
+- **Home:** your cat's mood says how the food is doing. What needs eating is at the top, with ideas for using it up. Swipe gone-off food away, or throw it all out in one go. Hold a finger on any food for quick actions.
+- **Add:** bought or made, where it went, how much, and the date on the pack. No date? Purrventory guesses one and asks you to check. It says so if you already have some.
+- **Eat by:** the date on the pack, or the days it keeps once opened, whichever comes first.
+- **Shopping:** the shopping list, and "do we have it?" for standing in the shop. It knows English, Hindi and Marathi names. What you bought is put away in one go.
+- **Places:** shelves, drawers and boxes, inside each other.
+- **Cats:** the two of you, looks, sounds, reminders (in the phone apps), sharing and backup.
 
-A web build runs as a private page on claude.ai (see `scripts/prepare_preview.py`, `npm run build:preview`). Data stays in that browser. It's for trying things out; the phone app is the real thing.
+## Where the list lives
 
-## Install on your phones
+On the phone. It works without signal.
 
-See **[docs/INSTALL.md](docs/INSTALL.md)**. Android can be a real installable app for free. iPhone needs Expo Go, a Mac, or the paid Apple Developer Program.
+- **One list on both phones:** each phone keeps the full list and passes its changes on through a free database of your own, scrambled so that only your two phones can read it. Set it up once: [docs/SHARING.md](docs/SHARING.md).
+- **Backup:** Cats › **Save a copy** makes a file with everything. **Bring back a copy** adds what is missing.
 
-## Run it (development)
+Clearing the browser's data, or removing the app, removes the list on that phone. Save a copy first.
+
+## Work on it
 
 ```bash
 npm install
-npx expo start          # scan the QR code with Expo Go (Android) or the Camera app (iPhone)
-npm run web             # or try it in a browser
+npm run web             # in a browser
+npx expo start          # on a phone, with Expo Go
 ```
 
-Checks:
+Before every change goes in:
 
 ```bash
-npm test                # date/expiry unit tests (node --test)
+npm test
 npm run typecheck
+npm run lint
 ```
 
-## Cat artwork
+A push to `main` publishes the website (`.github/workflows/deploy-web.yml`). `npm run build:web` makes the same build in `dist/`, and `npm run build:preview` one that runs from any folder.
 
-The cats are original and generated from code in `src/cats/catSvg.ts`: 9 coats × 7 faces, plus blink and ear-twitch frames. The app renders the SVGs directly. To regenerate the app icon, splash, favicon and `art/cats-preview.png`:
+**The website without signal:** `scripts/build-sw.mjs` writes `sw.js` after each build. It saves the whole app when a version arrives, and the next opening uses it. An open page is never reloaded for it.
 
-```bash
-pip install cairosvg pillow
-npm run art
-```
-
-To add a coat, add an entry to `COATS`.
-
-## Layout
+## Where things are
 
 ```
-src/app/          screens (expo-router): (tabs)/index, search, places, cats; add, item/[id], place/[id], onboarding
-src/db/           schema + migrations (sync-ready UUIDs, updated_at, soft deletes, event log), queries, change bus
-src/domain/       pure logic: dates, eat-by, freshness, categories (unit-tested)
-src/cats/         cat SVG generator
-src/ui/           theme + shared components
-scripts/          art export / rendering
-tests/            node --test unit tests
+src/app/       the screens (expo-router)
+src/ui/        theme and shared parts
+src/db/        tables, queries, the shopping list, backup; every write goes through write()
+src/domain/    plain logic: dates, freshness, food names, meal ideas, merging
+src/sync/      one list on both phones
+src/cats/      the cats: drawings, moves, moods
+scripts/       art, icons, sounds, and the web build's extras
+tests/         node --test
+docs/          installing, sharing, decisions
 ```
 
-## Roadmap
+## Art
 
-See `docs/DECISIONS.md` for decisions and next milestones. Next up: deciding how to share data between the phones without a cloud (see M2).
-
-## Credits
-
-Food, category and action icons by [OpenMoji](https://openmoji.org), the open-source emoji and icon project. License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [CREDITS.md](CREDITS.md).
+The cats are cut from the owner's own sprite sheet and recoloured for nine coats (`scripts/build_cats.py`, `scripts/build_rigs.py`). Food and action icons are from [OpenMoji](https://openmoji.org), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Everything else is in [CREDITS.md](CREDITS.md).
