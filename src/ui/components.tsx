@@ -256,11 +256,11 @@ export function Squish({ children, onPress, onLongPress, disabled, dims = true, 
   );
 }
 
-export function Card({ children, style, onPress, onLongPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; onLongPress?: () => void }) {
+export function Card({ children, style, sfx, onPress, onLongPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; sfx?: FxName; onPress?: () => void; onLongPress?: () => void }) {
   useTheme();
   if (onPress || onLongPress)
     return (
-      <Squish onPress={onPress} onLongPress={onLongPress} scaleTo={0.98} style={stickerCard(style)}>
+      <Squish onPress={onPress} onLongPress={onLongPress} sfx={sfx} scaleTo={0.98} style={stickerCard(style)}>
         {children}
       </Squish>
     );
@@ -339,12 +339,12 @@ export function LeftButtons({ onPick }: { onPick: (pct: number) => void }) {
   );
 }
 
-export function Chip({ label, selected, onPress, color, icon, food }: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName; food?: { name: string; category: string } }) {
+export function Chip({ label, selected, onPress, color, icon, food, sfx = 'select' }: { label: string; sfx?: FxName; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName; food?: { name: string; category: string } }) {
   useTheme();
   return (
     <Squish
       onPress={onPress}
-      sfx="select"
+      sfx={sfx}
       accessibilityRole="radio"
       accessibilityState={{ selected: !!selected }}
       popOn={!!selected}
@@ -354,7 +354,7 @@ export function Chip({ label, selected, onPress, color, icon, food }: { label: s
         paddingLeft: icon || food ? 6 : 12,
         paddingRight: 12,
         paddingVertical: icon || food ? 4 : 7,
-        maxWidth: '100%', // a long name is cut, never wider than the page
+        maxWidth: '100%', // a long name goes on a second line, never wider than the page
         minHeight: 44, // a comfortable thumb target (round 5 review: chips were 34–38 pt)
         borderWidth: 2,
         flexDirection: 'row',
@@ -365,7 +365,7 @@ export function Chip({ label, selected, onPress, color, icon, food }: { label: s
       }}
     >
       {food ? <ItemIcon name={food.name} category={food.category} size={26} /> : icon ? <Icon name={icon} size={24} /> : null}
-      <T size={14} weight={selected ? 'bold' : 'regular'} numberOfLines={1} style={{ flexShrink: 1 }}>
+      <T size={14} weight={selected ? 'bold' : 'regular'} numberOfLines={2} style={{ flexShrink: 1 }}>
         {label}
       </T>
     </Squish>
@@ -565,18 +565,21 @@ export const StockRowCard = memo(function StockRowCard({ item, index = 0, enter 
             <FreshBadge item={item} />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-            <Icon name="pin" size={13} />
-            <T size={13} color={C.inkSoft} numberOfLines={1} style={{ flexShrink: 1 }}>
+            <View style={{ alignSelf: 'flex-start', marginTop: 1 }}>
+              <Icon name="pin" size={13} />
+            </View>
+            {/* runs on to more lines on a small phone: how much is left comes last and must still be read. The \u00A0s keep a
+                dot with its word, and "3 left" together. */}
+            <T size={13} color={C.inkSoft} numberOfLines={3} style={{ flexShrink: 1 }}>
               {item.location_path ?? 'No place yet'}
-              {item.kind === 'prepped' ? ' · made' : item.opened_on ? ' · opened' : ''}
-              {size ? ` · ${size}` : ''}
+              {item.kind === 'prepped' ? ' ·\u00A0made' : item.opened_on ? ' ·\u00A0opened' : ''}
+              {size ? ` ·\u00A0${size}` : ''}
+              {level ? (
+                <T size={13} color={C.inkSoft} weight={low ? 'medium' : 'regular'}>
+                  {` ·\u00A0${level.replace(' left', '\u00A0left')}`}
+                </T>
+              ) : null}
             </T>
-            {/* how much is left stays readable: a long place is cut before it is */}
-            {level ? (
-              <T size={13} color={C.inkSoft} numberOfLines={1} weight={low ? 'medium' : 'regular'} style={{ flexShrink: 0 }}>
-                {`· ${level}`}
-              </T>
-            ) : null}
             <View style={{ flex: 1 }} />
             {item.last_used_coat ? <CatFace coat={item.last_used_coat} size={22} /> : null}
           </View>

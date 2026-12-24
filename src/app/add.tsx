@@ -150,7 +150,7 @@ export default function AddScreen() {
   const params = useLocalSearchParams<{ id?: string; name?: string; place?: string }>();
   const db = useSQLiteContext();
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const { data: me } = useMe();
   const { data: locs } = useDbQuery(listLocations, [], [] as Location[]);
   const { data: recent } = useDbQuery((d) => recentNames(d, 8), [], [] as NameSuggestion[]);
@@ -283,7 +283,8 @@ export default function AddScreen() {
 
   const showQuick = !editingId && !f.name.trim();
   const presets = PRESETS.filter((p) => p.kind === kind);
-  const per = width < 380 ? 3 : width >= 480 ? 5 : 4;
+  const room = width / (fontScale || 1); // bigger letters leave room for fewer names
+  const per = room < 250 ? 2 : room < 380 ? 3 : room >= 480 ? 5 : 4;
   const lifeStops = kind === 'prepped' ? LIFE_STOPS : ([NO_LIMIT, ...LIFE_STOPS] as const);
   const lifeValue = v.openLife == null ? (kind === 'prepped' ? 0 : NO_LIMIT) : nearestStop(v.openLife);
   const left = expires ? diffDays(t, expires) : 0;
@@ -349,7 +350,7 @@ export default function AddScreen() {
                       style={{ flex: 1, alignItems: 'center', paddingVertical: 6, borderRadius: 14, backgroundColor: C.bg, borderWidth: 2, borderColor: C.line }}
                     >
                       <ItemIcon name={p.name} category={p.category} size={38} />
-                      <T size={12} numberOfLines={1}>
+                      <T size={12} numberOfLines={2} style={{ textAlign: 'center' }}>
                         {p.name}
                       </T>
                     </Squish>

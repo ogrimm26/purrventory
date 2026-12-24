@@ -7,7 +7,7 @@ import { Appear, Button, Card, Field, Screen, SectionTitle, Squish, T } from '@/
 import { Mascot } from '@/ui/SpriteCat';
 import { CoatPicker } from '@/ui/CoatPicker';
 import { PawSlider, Segmented, Toggle } from '@/ui/controls';
-import { fx, sound } from '@/ui/feedback';
+import { fx } from '@/ui/feedback';
 import { notSaved, shortName, toast } from '@/ui/overlay';
 import { BackupCard } from '@/ui/BackupCard';
 import { InstallCard } from '@/ui/Install';
@@ -143,7 +143,7 @@ export default function Cats() {
           value={settings.sound}
           onChange={(v) => {
             update('sound', v);
-            if (v) setTimeout(() => sound('mrrp'), 50);
+            if (v) fx.soundsOn();
           }}
         />
         {/* browsers don't get them (feedback.ts) */}

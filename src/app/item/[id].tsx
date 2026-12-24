@@ -86,6 +86,7 @@ export default function ItemScreen() {
             icon={l.parent_id ? undefined : /store/i.test(l.name) ? 'storeroom' : l.storage}
             selected={l.id === item.location_id}
             color={C.lavender}
+            sfx="none"
             onPress={() =>
               save({ type: 'moved', locationId: l.id }, () => {
                 fx.saved();
@@ -101,7 +102,8 @@ export default function ItemScreen() {
   const putOnList = () => {
     shieldTaps(); // a double tap says it once
     addToList(db, [{ name: item.name, category: item.category, why: isLow(item.level) ? 'low' : 'typed', stock_id: id }], who).then((added) => {
-      fx.added();
+      if (added.length) fx.added();
+      else fx.tap();
       toast(added.length ? `On the shopping list: ${shortName(item.name)}` : 'It’s already on the shopping list.', { icon: 'cart' });
     }, notSaved);
   };
@@ -271,7 +273,7 @@ export default function ItemScreen() {
               onPress={() =>
                 undoFinish(db, [id], listedFor(id), who).then(() => {
                   notGone(id);
-                  fx.saved();
+                  fx.undone();
                   toast('Back in the stash!');
                 }, notSaved)
               }

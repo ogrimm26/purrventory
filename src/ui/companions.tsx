@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { Sprite } from './SpriteCat';
 import { RigCat } from './RigCat';
 import type { CatEvent, CatEventKind } from '@/cats/behaviour';
@@ -14,6 +14,7 @@ import { C } from './theme';
 import { useReducedMotion } from './motion';
 import { useCompanionStage, useOnStage } from './companionState';
 import { catClock } from './catClock';
+import { SINK, SPARE, TALL, TOP, WIDE, WIN } from './peek';
 export { sheetOpen } from './companionState';
 
 /**
@@ -57,10 +58,37 @@ function useLinger(on: boolean): [boolean, () => void] {
   return [here, () => setHere(false)];
 }
 
+type Box = RefObject<ComponentRef<typeof View> | null>;
+/** Views answer the same questions as the browser's elements (React Native's DOM API). */
+const element = (box: Box) => box.current as unknown as HTMLElement | null;
+
+/** The page under `box` is scrolling. Browsers only: there no scroll view ever says that a drag began (Screen's quiet moment). */
+function useScrolling(box: Box, on: boolean): boolean {
+  const [scrolling, setScrolling] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !on) return;
+    let still: ReturnType<typeof setTimeout> | undefined;
+    const scrolled = (e: Event) => {
+      if (!(e.target as Node).contains(element(box))) return; // a row of chips, another page
+      setScrolling(true);
+      clearTimeout(still);
+      still = setTimeout(() => setScrolling(false), 150);
+    };
+    document.addEventListener('scroll', scrolled, { capture: true, passive: true }); // it doesn't bubble
+    return () => {
+      document.removeEventListener('scroll', scrolled, { capture: true });
+      clearTimeout(still);
+      setScrolling(false);
+    };
+  }, [box, on]);
+  return scrolling;
+}
+
 /**
  * A cat that rises slowly over the top edge of what this wraps (ears first),
  * looks about and blinks slowly, then sinks back. Tap it and it ducks, ears
- * flat, and only creeps back up a good while later.
+ * flat, and only creeps back up a good while later. Where the page is scrolled
+ * so far that the header would cut its ears off, it stays down.
  */
 export function Peeker({
   coat,
@@ -78,16 +106,23 @@ export function Peeker({
 }) {
   useTheme();
   const on = useCompanions() && !!coat;
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const scrolling = useScrolling(box, on);
   const [here, gone] = useLinger(on);
   const [y] = useState(() => new Animated.Value(0));
   const [clock] = useState(catClock);
   const [up, setUp] = useState(false); // some of it shows; the rest of the time it needn't move at all
   const [event, setEvent] = useState<CatEvent | null>(null);
   const events = useRef(0);
-  const TALL = 88; // the whole cat's height, most of it below the edge
-  const WIN = TALL * 0.5; // ears, eyes and nose show when it's fully up
-  // the head, whiskers and a tilt included, is ~0.8 of that wide: the window takes all of it, so its outline is never cut off
-  const WIDE = TALL * 0.84;
+
+  /** Room for the ears below the top of the scrolled page. */
+  const hasRoom = () => {
+    const el = element(box);
+    if (!el) return false;
+    for (let page = el.parentElement; page; page = page.parentElement)
+      if (page.scrollTop > 0) return el.getBoundingClientRect().top + edge - WIN >= page.getBoundingClientRect().top;
+    return true;
+  };
 
   const cue = (kind: CatEventKind) => setEvent({ id: ++events.current, kind });
   const leaving = useRef<Animated.CompositeAnimation | null>(null);
@@ -96,6 +131,10 @@ export function Peeker({
     const live = clock.start();
     if (wait) await clock.sleep(wait);
     while (live()) {
+      if (!hasRoom()) {
+        await clock.sleep(rand(every[0], every[1]));
+        continue;
+      }
       setUp(true);
       ease(y, 1, 650, Easing.out(Easing.cubic)).start(); // up to the eyes in one smooth rise (ear tips pass quickly)
       await clock.sleep(650 + 1300);
@@ -123,8 +162,9 @@ export function Peeker({
   };
 
   useEffect(() => {
-    if (!on) {
-      if (here) duckOut(0, WITHDRAW, () => (setEvent(null), gone())); // or the next cat to rise replays this one's scowl
+    if (!on || scrolling) {
+      // (event cleared, or the next cat to rise replays this one's scowl; after a scroll it's the same cat that comes back)
+      if (here) duckOut(0, WITHDRAW, () => (setEvent(null), on || gone()));
       return;
     }
     const first = setTimeout(prowl, rand(2500, 5000));
@@ -133,25 +173,25 @@ export function Peeker({
       clock.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on]);
+  }, [on, scrolling]);
   useEffect(() => () => leaving.current?.stop(), []);
 
   const duck = () => {
-    fx.mrrp();
+    fx.mrrp(coat);
     clock.stop();
     duckOut(80, 200, () => prowl(rand(4000, 8000)));
   };
 
   return (
-    <View style={{ position: 'relative' }}>
+    <View ref={box} collapsable={false} style={{ position: 'relative' }}>
       {here && coat ? (
-        // the head is clipped by a window that ends at the wrapped element's top edge
-        // a window tall enough to show the eyes, above the label (zIndex 2) so taps reach the cat, ending at the box's top edge
-        <View pointerEvents="box-none" style={{ position: 'absolute', right, top: edge - WIN, width: WIDE, height: WIN, overflow: 'hidden', zIndex: 2 }}>
-          <Animated.View style={{ transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [WIN + 8, 0] }) }] }}>
+        // a window that ends at the box's top edge hides the rest of the cat, and nothing else of it; above the label (zIndex 2) so taps reach the cat
+        <View pointerEvents="box-none" style={{ position: 'absolute', right: right - SPARE, top: edge - WIN - SPARE, width: WIDE + 2 * SPARE, height: WIN + SPARE, overflow: 'hidden', zIndex: 2 }}>
+          <Animated.View style={{ position: 'absolute', left: SPARE, top: SPARE, transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [SINK, 0] }) }] }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Peeking cat" accessibilityHint="Makes the cat duck away" onPress={duck}>
-              <View style={{ height: WIN, width: WIDE, overflow: 'hidden' }}>
-                <View style={{ position: 'absolute', top: 2, left: 0 }}>
+              {/* a tap counts on the head only, not on the clear space round it */}
+              <View pointerEvents="none" style={{ height: WIN, width: WIDE }}>
+                <View style={{ position: 'absolute', top: TOP, left: 0 }}>
                   <RigCat key={coat} rig="sit" coat={coat} height={TALL} temper="alert" paused={!up} event={event} seed={coat.length * 3 + 11} fallback={<Sprite name="turn" frame={2} coat={coat} height={TALL} />} />
                 </View>
               </View>

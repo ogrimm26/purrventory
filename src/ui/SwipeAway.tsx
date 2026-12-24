@@ -61,7 +61,7 @@ export function SwipeAway({ children, onSwipe, onGone, label = 'Throw out', enab
     fx.discarded();
     onSwipe();
   };
-  const tick = () => fx.tap();
+  const tick = () => fx.touch(); // letting go is what is heard
 
   const pan = Gesture.Pan()
     .enabled(enabled && !thrown)

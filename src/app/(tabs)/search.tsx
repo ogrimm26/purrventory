@@ -53,7 +53,7 @@ export default function ShoppingScreen() {
   const tick = async (r: ShoppingRow) => {
     try {
       await setShopping(db, r.ids, 'got');
-      fx.saved();
+      fx.basket();
       setQ('');
       toast(`In the basket: ${shortName(r.name)}`, { food: r });
     } catch (e) {
@@ -68,7 +68,7 @@ export default function ShoppingScreen() {
       ) : (
         <Button small icon="cart" label="Put on the list" sfx="none" onPress={() => wanted(name)} />
       )}
-      {listed?.status === 'got' ? null : <Button small variant="ghost" label="Already bought it" onPress={() => (listed ? tick(listed) : buy(name))} />}
+      {listed?.status === 'got' ? null : <Button small variant="ghost" label="Already bought it" sfx={listed ? 'none' : 'tap'} onPress={() => (listed ? tick(listed) : buy(name))} />}
     </View>
   );
   const buy = (name: string) => {
@@ -79,7 +79,7 @@ export default function ShoppingScreen() {
   return (
     <Screen>
       <View style={{ height: 14 }} />
-      <Peeker coat={coats[1]} edge={26}>
+      <Peeker coat={coats[1]} edge={23}>
         <Field
           label="Do we have it? Check before you buy."
           placeholder="e.g. paneer, jeera, oat milk…"

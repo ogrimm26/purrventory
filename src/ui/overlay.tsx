@@ -134,7 +134,7 @@ export function goneToast(db: SQLiteDatabase, gone: string[], who: string | null
         mine.until = 0;
         mine.undo.forEach((u) => u());
         const lists = Object.values(mine.lists).flat();
-        await (lists.length ? undoFinish(db, mine.ids, lists, who) : actAll(db, mine.ids, { type: 'restored' }, who)).then(fx.saved, notSaved);
+        await (lists.length ? undoFinish(db, mine.ids, lists, who) : actAll(db, mine.ids, { type: 'restored' }, who)).then(fx.undone, notSaved);
       },
     },
   });
@@ -218,7 +218,7 @@ function Toast() {
         <Pill
           msg={msg}
           onAction={(a) => {
-            fx.tap();
+            fx.touch(); // Undo has its own sound
             leave();
             a.onPress();
           }}
@@ -252,7 +252,7 @@ function Pill({ msg, onAction }: { msg: ToastMsg; onAction?: (a: NonNullable<Toa
       }}
     >
       {msg.food ? <ItemIcon {...msg.food} size={36} /> : msg.icon ? <Icon name={msg.icon} size={34} /> : <CatFace coat={me?.coat ?? 'ginger'} mood={msg.mood ?? 'happy'} size={36} />}
-      <T weight="medium" numberOfLines={2} style={{ flex: 1 }}>
+      <T weight="medium" numberOfLines={3} style={{ flex: 1 }}>
         {msg.text}
       </T>
       {action ? (
@@ -338,7 +338,7 @@ function ItemSheet() {
             <T weight="bold" size={18} numberOfLines={2}>
               {item.name}
             </T>
-            <T size={13} color={C.inkSoft} numberOfLines={1}>
+            <T size={13} color={C.inkSoft} numberOfLines={2}>
               {item.location_path ?? 'No place yet'}
             </T>
           </View>

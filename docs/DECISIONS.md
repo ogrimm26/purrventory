@@ -16,7 +16,7 @@
 | Animation (15 Dec) | RN Animated + SVG frame swaps, plus a hand-drawn **line boil** (3 re-seeded wobble frames at ~5 fps on cats ≥ 64 px): an idle motion per mood (hop, shiver, head tilt, droop, breathing), random blinks and ear twitches, tap-to-pet (heart eyes, bounce, floating hearts, light haptic). Off when the phone's reduce-motion setting is on | Runs in Expo Go with no extra native modules |
 | Put-back (15 Dec) | "I used some" is two steps: how much is left → where it went back. Nothing is saved until a spot is picked. Logged as a `put_back` event | So the location is always current after every use |
 | Data location (15 Dec; revised 24 Dec) | On each phone. Shared, if the household turns it on, through a free database of their own that only ever holds scrambled rows | One list on two phones was asked for on 24 Dec |
-| Feel (15 Dec, eve) | **Every press squishes** (spring scale) with a haptic + sound. Original synthesised SFX (`scripts/make_sfx.py`: tap, tick, pop, chime, sad, purr, mrrp, whoosh) via expo-audio; they respect the iPhone silent switch. Haptics via expo-haptics. Both switchable in settings | Tactile and playful without being noisy |
+| Feel (15 Dec, eve) | **Every press squishes** (spring scale) with a haptic + sound. Original synthesised SFX (`scripts/make_sfx.py`), see Sounds below. Haptics via expo-haptics. Both switchable in settings | Tactile and playful without being noisy |
 | Theme (15 Dec, eve) | Day / Night / Auto. Palettes in `ui/theme.ts`; cats and icons swap to cream outlines at night while faces stay dark | Night kitchen raids |
 | Icons (15 Dec, eve) | Hand-drawn riso icons (`ui/icons.ts`): 12 food categories with tiny kawaii faces, 4 storage types, cat-eared tab icons, a cat-head add button | Emoji clashed with the art style |
 | Controls (15 Dec, eve) | Paw-thumb sliders (amount left, keeps-for, use-soon window 1–7 days), count stepper, quick-pick presets + "again?" chips, long-press quick-action sheet, storage filters on Home, toasts, paw-print confetti on "all gone" | Faster entry, more feedback |
@@ -45,7 +45,12 @@
 
 **Cats in the UI (15 Dec).** A household cat naps on the Home stats and on top of the fridge in Places; another peeks over the search box and the item card; now and then a paw reaches in from the screen edge and bats at the first item. All tappable, slow, and switchable (Cats → "Cats around the app").
 
-**Sounds (15 Dec).** Synthesised kitten voice (pitch contour through moving formants): chirp for "added", happy "mew-mew" for "all gone", a long falling meow for "thrown out", a trill, a purr, a soft paw pat for taps.
+**Sounds (24 Dec, replaces 15 Dec).** 17 synthesised sounds, one small world of felt, paws, jars and two cats, loudness baked into the files because iPhone browsers ignore volume.
+- **When:** only as an answer to the person's own touch, one per action. A button whose action has its own sound (saved, finished, tossed, undone, put away) keeps quiet itself. The one exception is the two cats' hello when the other phone's first changes arrive while the invite page is open.
+- **Rules** (`src/ui/soundRules.ts`, tested): things ticked within 2.5 s of each other climb a pentatonic scale; the same sound within 60 ms is one; a cat says one thing per 0.7 s; stroked again, it purrs on. Each coat has its own voice (rate 0.86 to 1.14), so your cat and mine sound different, unless both wear the same coat.
+- **Browser** (`src/ui/player.web.ts`): Web Audio, not `<audio>`. One start by the first touch covers every later sound, also those that wait for the database first; other music plays on; nothing on the lock screen. The files (390 KB) come at the first touch and are kept for offline then. A sound not ready within 150 ms is dropped, never played late.
+- **Phone apps** (`src/ui/player.ts`): expo-audio, players made ahead, quiet on silent, mixes with other music.
+- **Settings:** one switch. A "just the cats" level was considered and left out: the rest is quieter than the cats already, and a third choice needs explaining.
 
 **Amounts (15 Dec).** Pack size chips (100 g … 5 kg; 200 ml … 2 L for dairy/drinks/sauces; or type "750 g"), plus N/A everywhere it makes sense: fill level ("not tracked", never "running low"), pack size, best-before date. Schema v2 rebuilt the stock table to allow level 'na' and add `size_qty`/`size_unit` (grams or ml).
 

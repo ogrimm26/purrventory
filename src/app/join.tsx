@@ -99,7 +99,7 @@ function Accept({ onJoined }: { onJoined: () => void }) {
     setProblem(null);
     try {
       await joinSharing(db, p);
-      fx.finished();
+      fx.hello();
       onJoined();
     } catch (e) {
       if (e instanceof SyncError) {
@@ -199,7 +199,7 @@ function WhichCat() {
     <Screen>
       <Heading title="Which cat is you?" text="You’re in. The shared list is on this phone now." />
       {members.map((m) => (
-        <Card key={m.id} onPress={() => choose(m, false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Card key={m.id} sfx="none" onPress={() => choose(m, false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Mascot coat={m.coat} mood="neutral" height={64} noPet />
           <View style={{ flex: 1 }}>
             <T weight="bold" size={18} numberOfLines={2}>

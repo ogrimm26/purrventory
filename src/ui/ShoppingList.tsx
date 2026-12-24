@@ -58,7 +58,7 @@ export function ShoppingList({ list }: { list: Shopping }) {
     if (!(await set(r, 'removed'))) return;
     toast(`Off the list: ${shortName(r.name)}`, {
       food: r,
-      action: { label: 'Undo', onPress: () => setShopping(db, r.ids, was).then(fx.saved, notSaved) },
+      action: { label: 'Undo', onPress: () => setShopping(db, r.ids, was).then(fx.undone, notSaved) },
     });
   };
   const add = (items: ListItem[]) => putOnList(items, () => addToList(db, items, who));
@@ -124,7 +124,10 @@ export async function putOnList(items: ListItem[], save: () => Promise<string[]>
   try {
     const ids = await save();
     if (ids.length) fx.added();
-    else toast(items.length === 1 ? `Already on the list: ${shortName(items[0].name)}` : 'All of that is on the list already.');
+    else {
+      fx.tap();
+      toast(items.length === 1 ? `Already on the list: ${shortName(items[0].name)}` : 'All of that is on the list already.');
+    }
     return true;
   } catch (e) {
     notSaved(e);
@@ -138,8 +141,8 @@ function Row({ row, got, me, onTick, onRemove }: { row: ShoppingRow; got: boolea
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, borderRadius: R.sm, borderWidth: 2, borderColor: C.line, backgroundColor: got ? C.bg : C.card }}>
       <Squish
-        onPress={onTick}
-        sfx="tick"
+        onPress={() => (got ? fx.unbasket() : fx.basket(), onTick())}
+        sfx="none"
         scaleTo={0.98}
         accessibilityRole="checkbox"
         accessibilityLabel={[row.name, under].filter(Boolean).join(', ')}

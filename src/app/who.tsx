@@ -29,7 +29,7 @@ export default function Who() {
       saving.current = false;
       return notSaved(e);
     }
-    fx.finished();
+    fx.hello();
     toast(`Hi ${m.name}!`);
     router.replace('/');
   };
@@ -46,7 +46,7 @@ export default function Who() {
       </Appear>
       {members.map((m, k) => (
         <Appear key={m.id} index={k + 1}>
-          <Card onPress={() => choose(m)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Card sfx="none" onPress={() => choose(m)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Mascot coat={m.coat} mood="happy" height={64} noPet />
             <View style={{ flex: 1 }}>
               <T weight="bold" size={18} numberOfLines={2}>

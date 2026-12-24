@@ -147,7 +147,7 @@ export function UseFlow({ item, locs, who, quiet, moving }: {
                     </View>
                     <ChipRow>
                       {options.map((l) => (
-                        <Chip key={l.id} label={l.parent_id ? l.path.split(' › ').slice(1).join(' › ') : l.name} onPress={() => commit(pct, l.id, counted && count !== item.count ? count : null)} />
+                        <Chip key={l.id} label={l.parent_id ? l.path.split(' › ').slice(1).join(' › ') : l.name} sfx="none" onPress={() => commit(pct, l.id, counted && count !== item.count ? count : null)} />
                       ))}
                     </ChipRow>
                   </View>

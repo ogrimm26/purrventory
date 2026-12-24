@@ -64,7 +64,8 @@ function QuickBar() {
           style={{ flex: 1, alignItems: 'center', paddingVertical: 5 }}
         >
           <TabBarIcon name={t.name} active={chosen === t.href} />
-          <T size={12} weight="medium" numberOfLines={1} color={chosen === t.href ? C.ink : C.inkSoft}>
+          {/* a little over its neighbours' room: "Shopping" needs it on a small phone with big text */}
+          <T size={12} weight="medium" numberOfLines={1} color={chosen === t.href ? C.ink : C.inkSoft} style={{ marginHorizontal: -6 }}>
             {t.label}
           </T>
         </Pressable>,
