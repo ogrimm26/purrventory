@@ -155,6 +155,18 @@ test('the offline copy', async (t) => {
     assert.equal(b.stores.get('purrventory-files')?.size ?? 0, 0);
   });
 
+  await t.test('a redrawn icon replaces the saved one', async () => {
+    const two = build({ 'icons/icon-192.png': 'icon 2' });
+    t.after(() => rmSync(two, { recursive: true, force: true }));
+    const b = browser(one);
+    await b.update();
+    assert.equal(await text(await b.get({ url: `${BASE}icons/icon-192.png` })), 'icon');
+    b.net.dist = two;
+    await b.update();
+    b.net.down = true;
+    for (const v of ['', '?v=2']) assert.equal(await text(await b.get({ url: `${BASE}icons/icon-192.png${v}` })), 'icon 2');
+  });
+
   await t.test('a new version: next page is the new one, open pages keep their files for one more version', async () => {
     const js = (c: string) => `_expo/static/js/web/entry-${H(c)}.js`;
     const next = (c: string, extra = {}) => build({ 'index.html': `<script src="${BASE}${js(c)}">`, [js('a')]: '', [js(c)]: `entry ${c}`, ...extra });
