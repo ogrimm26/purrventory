@@ -1,6 +1,6 @@
-"""Rasterise art/svg into app icons (assets/) and a preview sheet (art/cats-preview.png).
+"""Rasterise art/svg into the app's icons (assets/, public/icons/) and a preview sheet (art/cats-preview.png).
 
-Usage: python3 scripts/render_pngs.py   (after `node scripts/export-svgs.ts`)
+Usage: python3 scripts/render_pngs.py   (after `node scripts/export-svgs.ts` and `python3 scripts/draw_icon.py`)
 Needs: pip install cairosvg pillow
 """
 import io
@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 SVG = "art/svg"
 ASSETS = "assets"
+WEB = "public/icons"
 
 
 def png(name, size):
@@ -18,13 +19,24 @@ def png(name, size):
     return Image.open(io.BytesIO(data)).convert("RGBA")
 
 
+def shape(name, size, color):
+    """A one-colour icon from a white-on-black drawing: black becomes see-through."""
+    im = Image.new("RGBA", (size, size), color)
+    im.putalpha(png(name, size).convert("L"))
+    return im
+
+
 def save_assets():
     png("icon", 1024).save(f"{ASSETS}/icon.png")
     png("android-foreground", 1024).save(f"{ASSETS}/android-icon-foreground.png")
     png("android-background", 1024).save(f"{ASSETS}/android-icon-background.png")
-    png("android-monochrome", 1024).save(f"{ASSETS}/android-icon-monochrome.png")
+    shape("android-monochrome", 1024, "#000000").save(f"{ASSETS}/android-icon-monochrome.png")
     png("splash", 1024).save(f"{ASSETS}/splash-icon.png")
     png("icon", 48).save(f"{ASSETS}/favicon.png")
+    shape("notification", 96, "#FFFFFF").save(f"{ASSETS}/notification-icon.png")
+    # the website's, for the home screen: no see-through parts, which an iPhone paints black
+    for name, art, size in (("icon-192", "icon", 192), ("icon-512", "icon", 512), ("apple-touch-icon", "icon", 180), ("maskable-512", "icon-maskable", 512)):
+        png(art, size).convert("RGB").save(f"{WEB}/{name}.png", optimize=True)
 
 
 def preview():
