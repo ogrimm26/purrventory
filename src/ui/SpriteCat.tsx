@@ -326,7 +326,7 @@ export function Mascot({
       return play(YARN_CHASE, live);
     }
     const tap = n.taps++ % 3;
-    if (tap === 2 && n.asleep) return play(WAKE, live); // enough: it gets up, stretches, and lies down again
+    if (tap === 2 && n.asleep) return fx.mrrp(c), play(WAKE, live); // enough: it gets up, stretches, and lies down again
     if (tap === 1 && leaps && !n.asleep) return play(LEAP_AWAY, live);
     fx.pet(c);
     if (n.asleep) return play(STIR, live, 'rig_sleep');

@@ -338,7 +338,7 @@ function ItemSheet() {
             <T weight="bold" size={18} numberOfLines={2}>
               {item.name}
             </T>
-            <T size={13} color={C.inkSoft} numberOfLines={2}>
+            <T size={13} color={C.inkSoft} numberOfLines={3}>
               {item.location_path ?? 'No place yet'}
             </T>
           </View>
@@ -363,6 +363,7 @@ function ItemSheet() {
           label="Moved it elsewhere…"
           onPress={() =>
             once(() => {
+              fx.tap();
               keepStock(item);
               router.push({ pathname: '/item/[id]', params: { id: item.id, use: 'move' } });
             })

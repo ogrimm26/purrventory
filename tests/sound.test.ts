@@ -122,7 +122,7 @@ G.fetch = async (url: string) => {
 };
 const fire = (type: string) => page.on[type]?.forEach((f) => f({ type }));
 
-const NAMES: Sfx[] = ['tap', 'tick', 'save', 'purr', 'meow'];
+const NAMES: Sfx[] = ['tap', 'tick', 'save', 'purr', 'meow', 'mrrp1'];
 const FILES = Object.fromEntries(NAMES.map((n) => [n, `/purrventory/assets/assets/sfx/${n}.0f.wav`])) as Record<Sfx, unknown>;
 let count = 0;
 type Player = typeof import('../src/ui/player.web.ts');
@@ -190,16 +190,45 @@ test('web: the first sound is heard if it is ready in time, dropped if not', asy
   assert.deepEqual(heard(), ['tap', 'meow', 'tap'], 'ready from now on');
 });
 
-test('web: no signal is silence, and it is tried again', async () => {
+test('web: no signal is silence, and it is tried again half a minute later', async () => {
   page.down = true;
   await tap();
   p.play('tap');
   await wait(5);
-  assert.deepEqual(heard(), []);
   page.down = false;
   await tap();
   p.play('tap');
-  assert.deepEqual(heard(), ['tap']);
+  await wait(5);
+  assert.deepEqual(heard(), [], 'not at every tap');
+  const now = performance.now;
+  performance.now = () => now.call(performance) + 31000;
+  try {
+    await tap();
+    p.play('tap');
+    assert.deepEqual(heard(), ['tap']);
+  } finally {
+    performance.now = now;
+  }
+});
+
+test('web: nothing starts while another app is in front', async () => {
+  await tap();
+  doc.visibilityState = 'hidden';
+  fire('visibilitychange');
+  p.play('save');
+  await wait(5);
+  assert.deepEqual(heard(), []);
+  assert.equal(page.ctx[0].state, 'suspended');
+  doc.visibilityState = 'visible';
+});
+
+test('web: a trill ends the purr, and the next purr starts at once', async () => {
+  await tap();
+  p.play('purr');
+  p.play('mrrp1');
+  p.play('purr');
+  assert.deepEqual(heard(), ['purr', 'mrrp1', 'purr']);
+  assert.ok(page.played[0].end <= 0.05);
 });
 
 test('web: a browser that keeps the sound waiting plays nothing late', async () => {

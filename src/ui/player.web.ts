@@ -17,6 +17,8 @@ interface Voice {
 const VOICES = 4;
 /** A purr that goes on: the next one comes in under the last one's fading end, s. */
 const SEAM = 0.35;
+/** After a file couldn't be fetched, none is asked for again for this long, ms. */
+const RETRY = 30000;
 
 let files: Files | null = null;
 let wanted = false;
@@ -26,19 +28,22 @@ let voices: Voice[] = [];
 const fetched: Partial<Record<Sfx, Promise<ArrayBuffer>>> = {};
 const decoding: Partial<Record<Sfx, Promise<AudioBuffer>>> = {};
 const ready: Partial<Record<Sfx, AudioBuffer>> = {};
+let quietUntil = -Infinity;
 const nothing = () => {};
 
 /** The bundle gives a file's address as text ('/purrventory/assets/…'; in the demo 'assets/…', which its <base> completes). */
 const addressOf = (file: unknown) => (typeof file === 'string' ? file : (file as { uri: string }).uri);
 
 function get(name: Sfx): Promise<ArrayBuffer> {
+  if (!fetched[name] && performance.now() < quietUntil) return Promise.reject(new Error('no signal'));
   return (fetched[name] ??= fetch(addressOf(files![name])).then(
     (r) => {
       if (!r.ok) throw new Error(`${name}: ${r.status}`);
       return r.arrayBuffer();
     },
   ).catch((e) => {
-    delete fetched[name]; // no signal: asked for again next time
+    delete fetched[name]; // no signal: asked for again, but not at every tap
+    quietUntil = performance.now() + RETRY;
     throw e;
   }));
 }
@@ -107,6 +112,11 @@ function sing(c: AudioContext, name: Sfx, buffer: AudioBuffer, rate: number) {
     if (last && last.from > now) return; // the next one is waiting already
     if (last) from = Math.max(now, last.to - SEAM);
   }
+  if (name.startsWith('mrrp')) {
+    // one mouth: it stops purring to say something
+    voices.filter((v) => v.name === 'purr').forEach(hush);
+    voices = voices.filter((v) => v.name !== 'purr');
+  }
   while (voices.length >= VOICES) hush(voices.shift()!);
   const src = c.createBufferSource();
   src.buffer = buffer;
@@ -153,7 +163,7 @@ export function allow(on: boolean) {
 
 /** `patience`: how late it may still come, ms. */
 export function play(name: Sfx, rate = 1, patience = LATE) {
-  if (!wanted || !files) return;
+  if (!wanted || !files || document.visibilityState === 'hidden') return;
   try {
     const asked = performance.now();
     const c = start();

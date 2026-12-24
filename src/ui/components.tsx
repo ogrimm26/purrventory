@@ -569,14 +569,14 @@ export const StockRowCard = memo(function StockRowCard({ item, index = 0, enter 
               <Icon name="pin" size={13} />
             </View>
             {/* runs on to more lines on a small phone: how much is left comes last and must still be read. The \u00A0s keep a
-                dot with its word, and "3 left" together. */}
+                dot at the end of its line, and "3 left" together. */}
             <T size={13} color={C.inkSoft} numberOfLines={3} style={{ flexShrink: 1 }}>
               {item.location_path ?? 'No place yet'}
-              {item.kind === 'prepped' ? ' ·\u00A0made' : item.opened_on ? ' ·\u00A0opened' : ''}
-              {size ? ` ·\u00A0${size}` : ''}
+              {item.kind === 'prepped' ? '\u00A0· made' : item.opened_on ? '\u00A0· opened' : ''}
+              {size ? `\u00A0· ${size}` : ''}
               {level ? (
                 <T size={13} color={C.inkSoft} weight={low ? 'medium' : 'regular'}>
-                  {` ·\u00A0${level.replace(' left', '\u00A0left')}`}
+                  {`\u00A0· ${level.replace(' left', '\u00A0left')}`}
                 </T>
               ) : null}
             </T>

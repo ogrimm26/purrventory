@@ -95,14 +95,11 @@ export function Peeker({
   children,
   every = PEEK_EVERY,
   right = 22,
-  edge = 0,
 }: {
   coat?: string;
   children: ReactNode;
   every?: [number, number];
   right?: number;
-  /** how far below the wrapped element's top its visible edge is (e.g. a field's label above the box), pt */
-  edge?: number;
 }) {
   useTheme();
   const on = useCompanions() && !!coat;
@@ -120,7 +117,7 @@ export function Peeker({
     const el = element(box);
     if (!el) return false;
     for (let page = el.parentElement; page; page = page.parentElement)
-      if (page.scrollTop > 0) return el.getBoundingClientRect().top + edge - WIN >= page.getBoundingClientRect().top;
+      if (page.scrollTop > 0) return el.getBoundingClientRect().top - WIN >= page.getBoundingClientRect().top;
     return true;
   };
 
@@ -186,7 +183,7 @@ export function Peeker({
     <View ref={box} collapsable={false} style={{ position: 'relative' }}>
       {here && coat ? (
         // a window that ends at the box's top edge hides the rest of the cat, and nothing else of it; above the label (zIndex 2) so taps reach the cat
-        <View pointerEvents="box-none" style={{ position: 'absolute', right: right - SPARE, top: edge - WIN - SPARE, width: WIDE + 2 * SPARE, height: WIN + SPARE, overflow: 'hidden', zIndex: 2 }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', right: right - SPARE, top: -WIN - SPARE, width: WIDE + 2 * SPARE, height: WIN + SPARE, overflow: 'hidden', zIndex: 2 }}>
           <Animated.View style={{ position: 'absolute', left: SPARE, top: SPARE, transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [SINK, 0] }) }] }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Peeking cat" accessibilityHint="Makes the cat duck away" onPress={duck}>
               {/* a tap counts on the head only, not on the clear space round it */}
