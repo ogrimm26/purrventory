@@ -1,8 +1,8 @@
 import type { Buzz } from './buzzRules';
 
 /**
- * Vibration in a browser: Chrome and Samsung Internet on Android. iPhone browsers have none (since iOS 26.5 not even by
- * the hidden-switch trick expo-haptics uses), and a computer has the function but no motor.
+ * Vibration in a browser: Chrome and Samsung Internet on Android. Firefox has none, nor do iPhone browsers (since iOS
+ * 26.5 not even by the hidden-switch trick expo-haptics uses), and a computer has the function but no motor.
  */
 export const canBuzz = (): boolean => typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 

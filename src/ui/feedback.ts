@@ -31,7 +31,7 @@ const SOURCES: Record<Sfx, unknown> = {
 };
 setUp(SOURCES);
 
-const prefs = { sound: true, haptics: true };
+const prefs = { sound: false, haptics: false }; // until Settings are read
 export function setFeedbackPrefs(p: { sound: boolean; haptics: boolean }) {
   prefs.sound = p.sound;
   if (prefs.haptics && !p.haptics) still();
@@ -59,8 +59,10 @@ export const fx = {
   tap: () => (haptic('tap'), sound('tap')),
   select: () => (haptic('tick'), sound('tick')),
   tick: () => (haptic('tick'), sound('tick')),
-  /** Felt, not heard: a swipe has gone far enough, a cat lands. */
+  /** Felt, not heard: a swipe has gone far enough. */
   touch: () => haptic('open'),
+  /** The cat's paws are back on the ground. */
+  land: () => haptic('land'),
   open: () => (haptic('open'), sound('open')),
   added: () => (haptic('add'), sound('add')),
   saved: () => (haptic('save'), sound('save')),

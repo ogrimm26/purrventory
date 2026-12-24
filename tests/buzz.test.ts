@@ -30,7 +30,7 @@ test('the shelf’s knocks fall where the sound’s do', () => {
 
 test('ticks on the shopping list get firmer; a pause or an untick starts over', () => {
   const feel = buzzer();
-  assert.deepEqual([0, 500, 1000, 1500, 2000, 2500, 3000].map((t) => feel('basket', t)![0]), [30, 35, 40, 45, 50, 55, 55]);
+  assert.deepEqual([0, 500, 1000, 1500, 2000, 2500, 3000].map((t) => feel('basket', t)![0]), [30, 33, 36, 39, 42, 45, 45]);
   assert.deepEqual(feel('basket', 9000), [30]);
   feel('basket', 9500);
   feel('unbasket', 10000);
@@ -42,6 +42,7 @@ test('a plain touch doesn’t cut short what says more; anything else takes over
   feel('away', 0);
   assert.equal(feel('tick', 100), null);
   assert.equal(feel('tap', 300), null);
+  assert.equal(feel('land', 350), null);
   assert.deepEqual(feel('undo', 400), PATTERNS.undo);
   assert.deepEqual(feel('tap', 700), PATTERNS.tap);
 });
@@ -59,6 +60,7 @@ test('stroked again it purrs on, and a new purr comes as the last one ends', () 
   assert.ok(feel('purr', 0));
   assert.equal(feel('purr', 300), null);
   assert.ok(feel('purr', long - 200));
+  assert.equal(feel('land', long), null, 'the hop at the third stroke lands in silence');
   assert.ok(feel('tap', long + 100), 'a button is felt through a purr');
 });
 

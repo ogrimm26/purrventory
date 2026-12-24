@@ -252,7 +252,7 @@ export function Mascot({
 
   const beside = (what?: Aside) => {
     if (what === 'mrrp') fx.mrrp(c);
-    if (what === 'land') fx.touch();
+    if (what === 'land') fx.land();
     if (what === 'ballIn') {
       ball.setValue(0);
       tw(ball, 1, YARN_ROLL, 'out');

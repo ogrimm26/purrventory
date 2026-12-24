@@ -78,7 +78,7 @@ export function SwipeAway({ children, onSwipe, onGone, label = 'Throw out', enab
     .onUpdate((e) => {
       // left only; a little give to the right
       x.value = e.translationX < 0 ? e.translationX : e.translationX * 0.15;
-      const now = x.value < -width * 0.33 ? 1 : 0;
+      const now = x.value < -width * 0.33 + (armed.value ? 12 : 0) ? 1 : 0; // a trembling finger on the line isn't a buzz each way
       if (now !== armed.value) {
         armed.value = now;
         scheduleOnRN(tick);
@@ -86,7 +86,7 @@ export function SwipeAway({ children, onSwipe, onGone, label = 'Throw out', enab
     })
     .onEnd((e) => {
       const fling = e.velocityX < -900;
-      if (x.value < -width * 0.33 || fling) {
+      if (armed.value || fling) {
         scheduleOnRN(throwOut);
         x.value = withTiming(-width * 1.1, { duration: reducedMotion ? 0 : D.pressOut }, () => scheduleOnRN(onGone));
       } else {

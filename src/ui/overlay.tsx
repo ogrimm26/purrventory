@@ -218,7 +218,6 @@ function Toast() {
         <Pill
           msg={msg}
           onAction={(a) => {
-            fx.touch(); // Undo has its own sound
             leave();
             a.onPress();
           }}

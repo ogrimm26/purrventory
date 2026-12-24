@@ -13,7 +13,7 @@ Built with Expo (SDK 58), React Native, expo-router and expo-sqlite. One codebas
 - **Eat by:** the date on the pack, or the days it keeps once opened, whichever comes first.
 - **Shopping:** the shopping list, and "do we have it?" for standing in the shop. It knows English, Hindi and Marathi names. What you bought is put away in one go.
 - **Places:** shelves, drawers and boxes, inside each other.
-- **Cats:** the two of you, looks, sounds, vibration (not in iPhone browsers), reminders (in the phone apps), sharing and backup.
+- **Cats:** the two of you, looks, sounds, vibration (not in iPhone browsers or Firefox), reminders (in the phone apps), sharing and backup.
 
 ## Where the list lives
 
