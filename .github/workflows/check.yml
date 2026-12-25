@@ -1,0 +1,40 @@
+name: Check
+
+# Every branch but main (which deploys): the project's own checks, then the built site opened and used in a browser.
+on:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx tsc --noEmit --pretty false
+      - run: npm run lint
+        if: always()
+      - name: Build the website, with the sample food button
+        if: always()
+        run: npm run build:web
+        env:
+          EXPO_PUBLIC_DEMO: '1'
+      - name: Use it in a browser
+        if: always()
+        run: |
+          pip install --quiet playwright
+          python3 -m playwright install --with-deps chromium
+          python3 scripts/check_web.py dist
