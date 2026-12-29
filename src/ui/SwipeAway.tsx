@@ -86,6 +86,7 @@ export function SwipeAway({ children, onSwipe, onGone, food, label = 'Throw out'
   const shieldOff = g.off;
   const guard = g.check;
   const [bin] = useState(makeBin);
+  const puff = bin.puff;
 
   const [thrown, setThrown] = useState(false);
   const throwOut = () => {
@@ -95,7 +96,7 @@ export function SwipeAway({ children, onSwipe, onGone, food, label = 'Throw out'
     // timers, not the animation's own end: the list has to close up even if this row has left by then
     setTimeout(onGone, reducedMotion ? 0 : CLOSE);
     if (reducedMotion) return;
-    setTimeout(bin.puff, CLAP + 30);
+    setTimeout(puff, CLAP + 30);
   };
   const tick = () => fx.touch(); // letting go is what is heard
 
@@ -200,7 +201,7 @@ export function SwipeAway({ children, onSwipe, onGone, food, label = 'Throw out'
             </T>
           </Animated.View>
           <Animated.View style={tub}>
-            <View ref={bin.set}>
+            <View ref={(v) => bin.set(v)}>
               <BinCat x={x} ready={ready} fall={fall} reach={width * 0.33} />
             </View>
           </Animated.View>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Platform, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -51,6 +51,13 @@ const ACTION_TEXT: Record<string, string> = {
 };
 
 const back = () => <BackButton pair />;
+/** One object per colour, kept: a new one at every render redraws the header each time. */
+const headers = new Map<string, { title: string; headerStyle: { backgroundColor: string }; headerLeft: typeof back }>();
+function headerOf(face: string) {
+  const kept = headers.get(face) ?? { title: '', headerStyle: { backgroundColor: face }, headerLeft: back };
+  headers.set(face, kept);
+  return kept;
+}
 
 export default function ItemScreen() {
   useTheme();
@@ -71,8 +78,7 @@ export default function ItemScreen() {
   const { two, room, width, max } = useColumn(true);
   const tint: Tint = item ? (item.status === 'active' ? freshTint(item.freshness) : item.status === 'finished' ? 'mint' : 'rose') : 'lavender';
   const face = tintOf(tint)[0];
-  // one object per colour: a new one at every render redraws the header each time
-  const header = useMemo(() => ({ title: '', headerStyle: { backgroundColor: face }, headerLeft: back }), [face]);
+  const header = headerOf(face);
   if (!item)
     return (
       <WithTabBar>
