@@ -24,6 +24,17 @@
 | Permissions (15 Dec) | expo-audio's microphone, recording and background-playback permissions explicitly disabled in app.json | It's a food tracker; it should never ask for the mic |
 | Open-life defaults | Rough per-category defaults (dairy 3 d, sauces 30 d, leftovers 3 d…) | Household rules of thumb, not food-safety advice. Editable per item |
 
+## The colour pass (29 Dec 2026)
+
+- **Rooms.** Each tab is a room with its own wall colour, edging and faint wallpaper (`ui/Room.tsx`): a café awning on Home, a market stall for Shopping, lace shelf paper in Places, bunting for the Cats. Night is a kitchen by lamplight: violet, not grey.
+- **Home's scene** (`ui/HeroScene.tsx`) follows the hour: morning, day, dusk, night.
+- **Freshness is seen before it is read:** rows are tinted by it, and a ring round the food shows the days left. Words stay.
+- **Effects** (`ui/burst*.tsx`, `ui/light*.tsx`, `ui/spark*.ts`): at most about 14 inked pieces per burst, over within a second, moved by the browser itself, never in the way of the next tap. With reduced motion a soft glow replaces them. Nothing blinks more than three times a second.
+- **Ticked shopping rows wait** half a second after the last tick before they move to the basket, so nothing moves under a busy finger.
+- **The cats notice:** they look at touches, answer petting in turn, and react to food added, finished and thrown out (`cats/behaviour.ts`, `cats/face.ts`).
+- **Wide windows** get a centred column, or two (`ui/wide.ts`).
+- **Every branch is checked** (`.github/workflows/check.yml`): tests, types, lint, the build, then the site used in a browser (`scripts/check_web.py`).
+
 ## Milestones
 
 - [x] **M1: Local MVP**: add/edit/use/move/finish, places, search, duplicate warning, eat-by logic, household cats.
@@ -81,6 +92,8 @@
 **Cats — decided 16 Dec (evening): one sprite sheet for every coat and animation.** The user's third ChatGPT sheet (`art/source/cats-sheet.png`; a near-identical second render is kept as `cats-sheet-b.png`) has 79 sprites: idle, walk, run, jump, land, sit↔stand, lie down and sleep sequences, 15 faces, 12 actions and 12 poses with props. Pipeline: `scripts/cut_sheet.py` cuts and cleans (flower centres protected, petals restored when the outline is broken, marks like zzz/!!/motion lines dropped, the yarn ball and lightbulb kept) → `scripts/upscale_cats.py` (3x, EDSR super-resolution; the sheet draws a cat ~100 px tall) → `scripts/build_cats.py` (aligns each sequence on the scarf with the sheet's own heights, recolours, packs strips, writes `src/cats/sprites.ts`).
 Corrections to the sheet: the walk has 9 frames drawn (labelled 8); one is out of step and dropped, and walk and run are reordered so each step changes least (largest frame-to-frame jump: walk 69 → 49, run 66 → 42 on our measure). The jump plays crouch → rise → stretch → squash (the Land frames) → recover → sit. Idle holds, glances and blinks with per-frame timings; sleep breathes back and forth. Two idle frames have a faint flower centre in the source.
 Coats: every coat has all 46 animations, recoloured from the ginger by lightness (fur ramp of six tones), with the scarf and purple props in the coat's own colour; eyes, flower and props are kept. Tuxedo = midnight with a white chest and muzzle. **Calico and siamese are approximations** (white with orange stripes; cream with cocoa stripes) because the sheet has no patches or points: they need their own art to be right. ~10 MB of PNGs for 9 coats.
+
+**Coats, revised 29 Dec.** Each coat is a cat of its own: tuxedo has a white bib, muzzle, paws and tail tip, calico has patches, siamese has dark points. Markings are placed from landmarks set by hand for each drawing (`scripts/cat_marks.py`, painted by `scripts/cat_paint.py`), so they stay on the body from frame to frame. Every coat wears something of its own by the ear (daisy, forget-me-not, star, bow, strawberry, butterfly, blossom, sunflower, clover) and its own scarf. All have pink cheeks, a small smile and a second sparkle in the eyes.
 Where they appear: the mascot (my coat) rests in a pose per mood — idle loop (all well), hugging its yarn (happy), looking back (use soon), crouched to pounce (today), hiding in a box (gone off), lies down then sleeps (empty) — fidgets now and then (groom, stretch, yawn, meow, swat…) and reacts to petting (meow, groom, stretch, swat). The other cat sleeps on the stats and yawns and stretches when tapped; my cat walks across after adding; faces are the avatars everywhere, the peeker over the search field and the add button (blinks, winks, tilts its head). The old vector cat and its rig (`AnimatedCat`) are gone; `catSvg` remains only for coat names and the batting paw's colour.
 
 **App icon — redrawn 24 Dec.** The ginger cat of the sprite sheet looking over the edge of a box, on the Home card's violet, drawn as shapes so it is sharp at every size (`scripts/draw_icon.py`, then `scripts/render_pngs.py`). It replaces the old vector cat, whose paws were cut flat. A changed icon needs a new `?v=` number in `public/index.html` and `public/manifest.webmanifest`. The phone apps' opening picture (`splash-icon.png`) is still the old cat.
