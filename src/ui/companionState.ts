@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { AppState, Platform, type GestureResponderEvent } from 'react-native';
 import { useIsFocused } from 'expo-router';
 
 let sheets = 0;
@@ -58,3 +58,71 @@ export function useOnStage() {
   }, [seen]);
   return seen || lately;
 }
+
+// ---- what the cats notice
+
+/** What just became of some food (feedback.ts says so, wherever it happened). */
+export type CatNews = 'finished' | 'discarded';
+/** Told on another page, it is still news this long after: time enough to come back to the cat, ms. */
+const FRESH = 2500;
+let news: { what: CatNews; at: number } | null = null;
+const hearers = new Set<() => void>();
+export function tellCats(what: CatNews) {
+  news = { what, at: Date.now() };
+  hearers.forEach((h) => h());
+}
+/** `hear` each piece of news once: at once while `here`, or on coming back in time. */
+export function useCatNews(here: boolean, hear: (what: CatNews) => void) {
+  const latest = useRef(hear);
+  useEffect(() => {
+    latest.current = hear;
+  });
+  const [heard] = useState(() => ({ at: Date.now() }));
+  useEffect(() => {
+    if (!here) return;
+    const listen = () => {
+      if (!news || news.at <= heard.at || Date.now() - news.at > FRESH) return;
+      heard.at = news.at;
+      latest.current(news.what);
+    };
+    listen();
+    hearers.add(listen);
+    return () => {
+      hearers.delete(listen);
+    };
+  }, [here, heard]);
+}
+
+/** A finger (or mouse button) on the screen, in screen points. */
+export interface Touch {
+  kind: 'down' | 'move' | 'up';
+  x: number;
+  y: number;
+}
+type Feel = (t: Touch) => void;
+const feelers = new Set<Feel>();
+const felt = (kind: Touch['kind'], x: number, y: number) => feelers.forEach((f) => f({ kind, x, y }));
+
+let down = false;
+// capture, so it comes first: before a button's own press, and even where something stops the event on its way
+const onPointer = (e: PointerEvent) => {
+  if (e.type === 'pointermove' && !down) return;
+  if (e.type === 'pointerdown') down = true;
+  else if (e.type !== 'pointermove') down = false;
+  felt(e.type === 'pointerdown' ? 'down' : e.type === 'pointermove' ? 'move' : 'up', e.clientX, e.clientY);
+};
+const POINTER = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
+
+/** Follow every touch on the screen (in a browser), for as long as a cat is there to notice. */
+export function onTouch(feel: Feel): () => void {
+  if (Platform.OS === 'web' && !feelers.size) POINTER.forEach((n) => document.addEventListener(n, onPointer, { capture: true, passive: true }));
+  feelers.add(feel);
+  return () => {
+    feelers.delete(feel);
+    if (Platform.OS === 'web' && !feelers.size) POINTER.forEach((n) => document.removeEventListener(n, onPointer, { capture: true }));
+  };
+}
+/** On phones there is no document to listen to: the cat's own button passes its presses on. */
+export const feltPress = (kind: 'down' | 'up', e: GestureResponderEvent) => {
+  if (Platform.OS !== 'web') felt(kind, e.nativeEvent.pageX, e.nativeEvent.pageY);
+};

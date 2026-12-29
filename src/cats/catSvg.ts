@@ -45,15 +45,15 @@ const PAPER = '#FFF8EE';
 
 /** Preset coats. Keys are stable ids stored in the database. */
 export const COATS: Record<string, CatLook & { label: string }> = {
-  ginger: { label: 'Ginger', fur: '#FD9328', pattern: 'tabby', accent: '#F4A458', ears: 'pointy', accessory: 'flowerScarf' },
-  grey: { label: 'Fold', fur: '#AAB0C8', pattern: 'tabby', accent: '#A3A8CC', ears: 'fold', accessory: 'scarf' },
-  tuxedo: { label: 'Tuxedo', fur: '#2F2F39', pattern: 'tuxedo', accent: '#FFFFFF', ears: 'pointy', accessory: 'bowtie', dark: true },
-  calico: { label: 'Calico', fur: '#FBF6EF', pattern: 'calico', accent: '#FFBC5E', accent2: '#34343B', ears: 'round', accessory: 'flower' },
-  siamese: { label: 'Siamese', fur: '#F3E6D3', pattern: 'siamese', accent: '#6E5A6E', ears: 'pointy', accessory: 'none' },
-  midnight: { label: 'Midnight', fur: '#2F2F39', pattern: 'plain', ears: 'pointy', accessory: 'none', dark: true },
-  cream: { label: 'Fluffball', fur: '#F5D9B0', pattern: 'plain', ears: 'round', accessory: 'bow', fluffy: true },
-  lilac: { label: 'Lilac', fur: '#C3B2EA', pattern: 'plain', ears: 'round', accessory: 'lashes' },
-  peach: { label: 'Peaches', fur: '#F7B8A2', pattern: 'plain', ears: 'pointy', accessory: 'freckles', accent: '#E58E78' },
+  ginger: { label: 'Ginger', fur: '#FE9327', pattern: 'tabby', accent: '#F07519', ears: 'pointy', accessory: 'flowerScarf' },
+  grey: { label: 'Fold', fur: '#A9B4D2', pattern: 'tabby', accent: '#7F89AD', ears: 'fold', accessory: 'scarf' },
+  tuxedo: { label: 'Tuxedo', fur: '#2E2E3A', pattern: 'tuxedo', accent: '#FFFFFF', ears: 'pointy', accessory: 'bowtie', dark: true },
+  calico: { label: 'Calico', fur: '#FFFAF3', pattern: 'calico', accent: '#FFA23F', accent2: '#3D3743', ears: 'round', accessory: 'flower' },
+  siamese: { label: 'Siamese', fur: '#FDF1DE', pattern: 'siamese', accent: '#694839', ears: 'pointy', accessory: 'none' },
+  midnight: { label: 'Midnight', fur: '#322F4D', pattern: 'plain', ears: 'pointy', accessory: 'none', dark: true },
+  cream: { label: 'Fluffball', fur: '#FFE1B3', pattern: 'plain', ears: 'round', accessory: 'bow', fluffy: true },
+  lilac: { label: 'Lilac', fur: '#C6B1F3', pattern: 'plain', ears: 'round', accessory: 'lashes' },
+  peach: { label: 'Peaches', fur: '#FFB29C', pattern: 'plain', ears: 'pointy', accessory: 'freckles', accent: '#E58E78' },
 };
 
 export const MOODS: Mood[] = ['neutral', 'happy', 'smug', 'shocked', 'sad', 'sleepy'];

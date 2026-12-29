@@ -243,6 +243,8 @@ export default function AddScreen() {
     if (saving.current) return; // a double tap must not add it twice
     saving.current = true;
     shieldTaps(); // the next screen's buttons appear under the finger
+    if (editingId) fx.using();
+    else fx.adding();
     try {
       await persist(toInput(f, v, bought, locationId, me?.id ?? null));
     } catch (e) {

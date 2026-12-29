@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Redirect, router, Tabs, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMe, useMembers } from '@/ui/useMe';
-import { C, F, TAB_BAR } from '@/ui/theme';
+import { C, F, roomStyle, TAB_BAR, type Room } from '@/ui/theme';
 import { useTheme } from '@/ui/settings';
 import { fx } from '@/ui/feedback';
 import { CatFab, TabBarIcon } from '@/ui/animatedIcons';
@@ -41,6 +41,8 @@ function useTabOpen(name: Name) {
   }, [last]);
   return last === PATHS[name];
 }
+/** Each tab is a room of its own colour (theme.ts). */
+const wall = (room: Room) => ({ headerStyle: { backgroundColor: roomStyle(room).top } });
 const icon = (name: Name) =>
   function Icon() {
     return <TabBarIcon name={name} active={useTabOpen(name)} />;
@@ -70,8 +72,8 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: C.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Purrventory', tabBarLabel: 'Home', tabBarIcon: icon('home') }} />
-      <Tabs.Screen name="search" options={{ title: 'Shopping', tabBarLabel: 'Shopping', tabBarIcon: icon('search') }} />
+      <Tabs.Screen name="index" options={{ ...wall('home'), title: 'Purrventory', tabBarLabel: 'Home', tabBarIcon: icon('home') }} />
+      <Tabs.Screen name="search" options={{ ...wall('shopping'), title: 'Shopping', tabBarLabel: 'Shopping', tabBarIcon: icon('search') }} />
       <Tabs.Screen
         name="new"
         options={{
@@ -84,8 +86,8 @@ export default function TabsLayout() {
           ),
         }}
       />
-      <Tabs.Screen name="places" options={{ title: 'Food hiding spots', tabBarLabel: 'Places', tabBarIcon: icon('places') }} />
-      <Tabs.Screen name="cats" options={{ title: 'Cats & settings', tabBarLabel: 'Cats', tabBarIcon: icon('cats') }} />
+      <Tabs.Screen name="places" options={{ ...wall('places'), title: 'Food hiding spots', tabBarLabel: 'Places', tabBarIcon: icon('places') }} />
+      <Tabs.Screen name="cats" options={{ ...wall('cats'), title: 'Cats & settings', tabBarLabel: 'Cats', tabBarIcon: icon('cats') }} />
     </Tabs>
   );
 }

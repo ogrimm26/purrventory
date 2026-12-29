@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, useWindowDimensions, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -8,7 +8,7 @@ import { useDbQuery } from '@/db/bus';
 import { removeMember, upsertMember, type Member } from '@/db/repo';
 import { COATS } from '@/cats/catSvg';
 import { Appear, Button, Card, Field, Screen, SectionTitle, Squish, T } from '@/ui/components';
-import { Mascot } from '@/ui/SpriteCat';
+import { behind, Portrait } from '@/ui/Portrait';
 import { CoatPicker } from '@/ui/CoatPicker';
 import { PawSlider, Segmented, Toggle } from '@/ui/controls';
 import { canBuzz } from '@/ui/buzz';
@@ -34,6 +34,7 @@ export default function Cats() {
   const { data: me } = useMe();
   const { data: members } = useMembers();
   const { data: elsewhere } = useCatsElsewhere();
+  const small = useWindowDimensions().width < 350;
   const router = useRouter();
   const { on: shares } = useSync();
   const [editing, setEditing] = useState<(Partial<Member> & { name: string; coat: string }) | null>(null);
@@ -76,13 +77,13 @@ export default function Cats() {
   }, [sure]);
 
   return (
-    <Screen style={{ paddingTop: 4 }}>
+    <Screen room="cats">
       <SameCatCard />
       {members.map((m, k) => (
         <Appear key={m.id} index={k}>
           {/* the cat, the name and "This is me" side by side: a button inside a button can't be reached by a screen reader */}
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Mascot coat={m.coat} mood={m.id === me?.id ? 'happy' : 'neutral'} height={64} />
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingLeft: 11, borderColor: behind(m.coat)[1] }}>
+            <Portrait coat={m.coat} mood={m.id === me?.id ? 'happy' : 'neutral'} size={small ? 68 : 82} />
             <Squish style={{ flex: 1, minHeight: 64, justifyContent: 'center' }} accessibilityLabel={`Edit ${m.name}`} onPress={() => (setSure(false), setEditing({ ...m }))}>
               <T weight="bold" size={18} numberOfLines={2}>
                 {m.name}
@@ -107,7 +108,7 @@ export default function Cats() {
 
       {editing ? (
         <Appear>
-          <Card style={{ gap: 6 }}>
+          <Card style={{ gap: 6, borderColor: C.edgeLavender }}>
             <Field label="Name" maxLength={40} value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} />
             {editing.id && elsewhere.includes(editing.id) ? (
               <T size={14} color={C.inkSoft} style={{ marginBottom: 6 }}>
@@ -153,7 +154,7 @@ export default function Cats() {
 
       <SectionTitle icon="gear">Settings</SectionTitle>
       <InstallCard />
-      <Card style={{ gap: 14 }}>
+      <Card style={{ gap: 14, borderColor: C.edgeLavender }}>
         <View style={{ gap: 6 }}>
           <T weight="medium" size={14} color={C.inkSoft}>
             Look
@@ -207,7 +208,7 @@ export default function Cats() {
       {remindersSupported ? (
         <>
           <SectionTitle icon="bell">Reminders</SectionTitle>
-          <Card style={{ gap: 12 }}>
+          <Card style={{ gap: 12, borderColor: C.edgeLavender }}>
             <Toggle
               label="Remind us when food needs eating"
               value={settings.remind}
@@ -261,7 +262,7 @@ export default function Cats() {
       <BackupCard />
 
       <SectionTitle icon="info">About</SectionTitle>
-      <Card style={{ gap: 6 }}>
+      <Card style={{ gap: 6, borderColor: C.edgeLavender }}>
         <T size={14}>Purrventory: made with love for one kitchen and its cats.</T>
         <T size={14}>Your list stays on your phone. If you share it, a scrambled copy goes to your own free database.</T>
         <T size={13} color={C.inkSoft}>

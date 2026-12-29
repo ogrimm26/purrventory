@@ -1,9 +1,10 @@
-import { memo, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { BoxCat, CatHead, Mascot } from './SpriteCat';
 import { useSwipeGuard } from './SwipeAway';
 import { formatSize } from '@/domain/amounts';
 import {
   Animated,
+  Easing,
   Platform,
   Pressable,
   ScrollView,
@@ -16,6 +17,7 @@ import {
   type TextStyle,
   type ViewStyle,
   type AccessibilityState,
+  type GestureResponderEvent,
 } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useRouter } from 'expo-router';
@@ -23,15 +25,20 @@ import type { Mood } from '@/cats/catSvg';
 import { amountLabel, categoryById, isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import { describeDaysLeft, isGuessed } from '@/domain/expiry';
 import type { Location, StockView } from '@/db/repo';
-import { C, EDGE, F, R, freshStyle, sticker } from './theme';
+import { C, EDGE, F, R, freshStyle, placeTint, roomStyle, sticker, type Room } from './theme';
 import { useTheme } from './settings';
 import { fx } from './feedback';
-import { iconSvg, MUTED, type IconName } from './icons';
+import { iconSvg, inked, MUTED, openMojiBody, type IconName } from './icons';
+import { faded, plateSvg } from './foodPlate';
+import { placeKind, placeSvg } from './placeArt';
+import { Edging, EDGING, useRoomBar, Wallpaper } from './Room';
 import { matchFoodIcon } from '@/domain/foodMatch';
 import { FOOD_ICON_BODIES, FOOD_ICON_SIZE } from './foodIcons.generated';
-import { D, EASE, SPRING, useReducedMotion } from './motion';
+import { D, EASE, motionReduced, SPRING, useReducedMotion } from './motion';
 import { companionInteraction } from './companionState';
 import { keepStock } from './stockCache';
+import { Light } from './light';
+import { burst, notePressed, noteTouch, onLight, spotOf } from './spark';
 
 const NATIVE = Platform.OS !== 'web';
 
@@ -44,8 +51,9 @@ export const CatFace = memo(function CatFace({ coat, mood = 'neutral', size = 48
 
 /** `line`: the outline colour, for an icon on a colour that is light in both themes (an orange button). */
 export const Icon = memo(function Icon({ name, size = 28, muted, line }: { name: IconName; size?: number; muted?: boolean; line?: string }) {
-  const scheme = useTheme();
-  const xml = useMemo(() => iconSvg(name, line ?? C.catLine, muted, scheme === 'dark' && !line), [name, muted, line, scheme]);
+  useTheme();
+  const ink = line ?? C.catLine;
+  const xml = useMemo(() => iconSvg(name, ink, muted), [name, muted, ink]);
   return <SvgXml xml={xml} width={size} height={size} />;
 });
 
@@ -58,11 +66,30 @@ export const ItemIcon = memo(function ItemIcon({ name, category, size = 36, mute
   const match = matchFoodIcon(name);
   const xml = useMemo(() => {
     if (!match) return null;
-    const body = FOOD_ICON_BODIES[match].replace(/#000000|#000(?![0-9a-f])/gi, C.catLine);
+    const body = inked(FOOD_ICON_BODIES[match], C.catLine);
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FOOD_ICON_SIZE} ${FOOD_ICON_SIZE}"><g opacity="${muted ? MUTED : 1}">${body}</g></svg>`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match, muted, scheme]);
   if (!xml) return <Icon name={categoryById(category).id as IconName} size={size} muted={muted} />;
+  return <SvgXml xml={xml} width={size} height={size} />;
+});
+
+/** The ink on a lit plate, day and night. */
+const PLATE_INK = '#3B2A2C';
+
+/** An item's food on its plate, with the days it has left as a ring round it (foodPlate.ts). One picture, so a long list stays light. */
+export const FoodPlate = memo(function FoodPlate({ item, size = 54 }: { item: Pick<StockView, 'name' | 'category' | 'freshness' | 'days_left'>; size?: number }) {
+  const scheme = useTheme();
+  const { name, category, freshness, days_left: days } = item;
+  const xml = useMemo(() => {
+    const match = matchFoodIcon(name);
+    // every category has a drawing in the 72 box, cropped a little like the icons
+    const raw = match ? FOOD_ICON_BODIES[match] : (openMojiBody(categoryById(category).id as IconName) ?? '');
+    const body = inked(freshness === 'expired' ? faded(raw) : raw, PLATE_INK);
+    const look = freshStyle(freshness);
+    return plateSvg({ body, x: 4, y: 4, size: 64 }, { plate: look.plate, ring: look.ring, track: look.bg, days, off: freshness === 'expired' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, category, freshness, days, scheme]);
   return <SvgXml xml={xml} width={size} height={size} />;
 });
 
@@ -85,7 +112,11 @@ export function T({ children, style, size = 16, weight = 'regular', color, numbe
   );
 }
 
-export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: ViewStyle }) {
+/** The room a page is in, for the parts that take its colour (the swash under a heading). */
+const InRoom = createContext<Room | null>(null);
+
+/** `room`: one of the four tabs. It gets the room's wallpaper, and its edging hanging over the top of the page. */
+export function Screen({ children, scroll = true, style, room }: { children: ReactNode; scroll?: boolean; style?: ViewStyle; room?: Room }) {
   useTheme();
   const who = useId() + ':scroll';
   const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -101,10 +132,10 @@ export function Screen({ children, scroll = true, style }: { children: ReactNode
   useEffect(() => release, []); // eslint-disable-line react-hooks/exhaustive-deps
   const pad: ViewStyle = { padding: 16, gap: 12 };
   if (!scroll) return <View style={[{ flex: 1, backgroundColor: C.bg }, pad, style]}>{children}</View>;
-  return (
+  const page = (
     <ScrollView
-      style={{ flex: 1, backgroundColor: C.bg }}
-      contentContainerStyle={[pad, { paddingBottom: 130 }, style]}
+      style={{ flex: 1, backgroundColor: room ? undefined : C.bg }}
+      contentContainerStyle={[pad, { paddingBottom: 130 }, room && { paddingTop: EDGING + 10 }, style]}
       keyboardShouldPersistTaps="handled"
       onScrollBeginDrag={hold}
       onMomentumScrollBegin={hold}
@@ -118,6 +149,21 @@ export function Screen({ children, scroll = true, style }: { children: ReactNode
       {children}
     </ScrollView>
   );
+  if (!room) return page;
+  return (
+    <InRoom.Provider value={room}>
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+        <RoomBar room={room} />
+        <Wallpaper room={room} />
+        {page}
+        <Edging room={room} />
+      </View>
+    </InRoom.Provider>
+  );
+}
+function RoomBar({ room }: { room: Room }) {
+  useRoomBar(room);
+  return null;
 }
 
 const cardStyle = (): ViewStyle => ({
@@ -134,17 +180,21 @@ const stickerCard = (style?: StyleProp<ViewStyle>): ViewStyle => {
   return { ...flat, boxShadow: sticker(String(flat.borderColor)) };
 };
 
-/** An area's icon on a disc in its own tint, like the food icons on the rows. */
+/** An area's picture on a disc in its own tint, like the food on its plate. */
 export function PlaceDisc({ name, storage, size = 46 }: { name: string; storage: Storage; size?: number }) {
   useTheme();
-  const store = /store/i.test(name);
-  const tint = store ? C.butter : { fridge: C.mint, freezer: C.lavender, shelf: C.butter, counter: C.peach }[storage];
+  const kind = placeKind({ name, storage });
+  const [tint, edge] = placeTint(kind);
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={store ? 'storeroom' : storage} size={size * 0.7} />
+    <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: edge, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
+      <PlaceArt name={name} storage={storage} size={size * 0.78} />
     </View>
   );
 }
+/** The picture alone (placeArt.ts). */
+export const PlaceArt = memo(function PlaceArt({ name, storage, size }: { name: string; storage: Storage; size: number }) {
+  return <SvgXml xml={placeSvg(placeKind({ name, storage }))} width={size} height={size} />;
+});
 
 /** "The Cold Cave": every area has one, the shelves and drawers inside it don't. */
 export const placeNickname = (loc: Pick<Location, 'name' | 'storage' | 'parent_id'>): string | null =>
@@ -187,6 +237,10 @@ export function Squish({ children, onPress, onLongPress, disabled, dims = true, 
   const reducedMotion = useReducedMotion();
   const [press] = useState(() => new Animated.Value(0)); // 1: held down
   const [swell] = useState(() => new Animated.Value(1));
+  const [no] = useState(() => new Animated.Value(0)); // a shake of the head: what it was pressed for didn't work
+  const [glint, setGlint] = useState(0); // a shine across it: done
+  const [ring, setRing] = useState({ on: !!popOn, id: 0 }); // a ring of its colour: chosen
+  if (ring.on !== !!popOn) setRing({ on: !!popOn, id: ring.id + (popOn ? 1 : 0) });
   const wasOn = useRef(popOn);
   useEffect(() => {
     if (popOn && !wasOn.current && !reducedMotion)
@@ -196,13 +250,22 @@ export function Squish({ children, onPress, onLongPress, disabled, dims = true, 
       ]).start();
     wasOn.current = popOn;
   }, [popOn, reducedMotion, swell]);
+  const [answers] = useState(() => ({
+    shine: () => setGlint((n) => n + 1),
+    shake: () => {
+      if (motionReduced()) return;
+      no.setValue(0);
+      Animated.timing(no, { toValue: 1, duration: 340, easing: Easing.linear, useNativeDriver: NATIVE }).start();
+    },
+  }));
   // Layout props that position the pressable among its siblings must live on the
   // outer Pressable, or `flex: 1` / margins silently stop working.
   const flat = StyleSheet.flatten(style) ?? {};
   const { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, maxWidth, position, top, left, right, bottom, ...inner } = flat;
   const outer: ViewStyle = { flex, flexGrow, flexShrink, flexBasis, alignSelf, margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical, maxWidth, position, top, left, right, bottom };
   const grows = flex != null || flexGrow != null;
-  const down = () => {
+  const down = (e: GestureResponderEvent) => {
+    if (NATIVE) noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY); // a browser tells spark.ts itself
     if (!reducedMotion) Animated.timing(press, { toValue: 1, duration: D.pressIn, easing: EASE.in, useNativeDriver: NATIVE }).start();
   };
   const up = () => {
@@ -222,6 +285,7 @@ export function Squish({ children, onPress, onLongPress, disabled, dims = true, 
       onPressOut={up}
       onPress={() => {
         if (Date.now() < tapsBlockedUntil) return;
+        notePressed(answers);
         if (sfx !== 'none') fx[sfx]();
         onPress?.();
       }}
@@ -236,12 +300,14 @@ export function Squish({ children, onPress, onLongPress, disabled, dims = true, 
       delayLongPress={380}
     >
       {edge ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: EDGE, bottom: 0, borderRadius: flat.borderRadius, backgroundColor: edge }} /> : null}
+      {ring.id ? <Light id={ring.id} kind="ring" radius={Number(flat.borderRadius ?? 0)} color={String(flat.backgroundColor ?? C.peach)} /> : null}
       <Animated.View
         style={[
           inner,
           grows && { flexGrow: 1 },
           {
             transform: [
+              { translateX: no.interpolate({ inputRange: [0, 0.14, 0.36, 0.58, 0.8, 1], outputRange: [0, -7, 6, -4, 2, 0] }) },
               edge
                 ? { translateY: press.interpolate({ inputRange: [0, 1], outputRange: [0, EDGE] }) }
                 : { scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, scaleTo] }) },
@@ -251,6 +317,7 @@ export function Squish({ children, onPress, onLongPress, disabled, dims = true, 
         ]}
       >
         {children}
+        {glint ? <Light id={glint} kind="glint" radius={Number(flat.borderRadius ?? 0)} /> : null}
       </Animated.View>
     </Pressable>
   );
@@ -265,6 +332,20 @@ export function Card({ children, style, sfx, onPress, onLongPress }: { children:
       </Squish>
     );
   return <View style={stickerCard(style)}>{children}</View>;
+}
+
+/** The hard edge that goes with a face in one of the tints. */
+const edgeOf = (face: string) =>
+  ({ [C.lavender]: C.edgeLavender, [C.mint]: C.edgeMint, [C.rose]: C.edgeRose, [C.butter]: C.edgeButter, [C.peach]: C.edgeToday, [C.sky]: C.edgeSky, [C.peachDeep]: C.buttonEdge })[face] ?? C.line;
+
+/** The light catching the top corner of a button, as on a boiled sweet. */
+function Glint() {
+  return (
+    <View pointerEvents="none" aria-hidden style={{ position: 'absolute', left: 13, top: 5, flexDirection: 'row', gap: 3, transform: [{ rotate: '-10deg' }] }}>
+      <View style={{ width: 13, height: 5, borderRadius: 3, backgroundColor: C.glint }} />
+      <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: C.glint }} />
+    </View>
+  );
 }
 
 export function Button({ label, onPress, color, textColor, small, disabled, style, icon, variant = 'primary', sfx = 'tap', size = small ? 14 : 17, accessibilityLabel }: {
@@ -283,10 +364,12 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
   /** said instead of a label that is only a sign ("½") */
   accessibilityLabel?: string;
 }) {
-  useTheme();
+  const scheme = useTheme();
   const primary = variant === 'primary';
   const bg = disabled ? C.track : color ?? (primary ? C.peachDeep : variant === 'soft' ? C.lavender : C.card);
   const fg = disabled ? C.inkSoft : textColor ?? (primary ? C.onAccent : C.ink);
+  // by day every primary button is inked like the cats; at night, and on the quieter ones, the edge is a deeper shade of the face
+  const edge = disabled ? 'transparent' : primary && (scheme === 'light' || !color) ? C.buttonEdge : edgeOf(bg);
   return (
     <Squish
       disabled={disabled}
@@ -295,7 +378,7 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
       accessibilityLabel={accessibilityLabel}
       sfx={sfx}
       // a disabled one is flat, but keeps the edge's room so nothing shifts when it wakes up
-      edge={primary ? (disabled ? 'transparent' : C.buttonEdge) : undefined}
+      edge={edge}
       style={[
         {
           borderRadius: R.pill,
@@ -307,12 +390,14 @@ export function Button({ label, onPress, color, textColor, small, disabled, styl
           flexDirection: 'row',
           gap: 6,
           borderWidth: 2,
-          borderColor: disabled ? C.track : primary ? C.buttonEdge : C.line,
+          borderColor: disabled ? C.track : edge,
           backgroundColor: bg,
+          boxShadow: disabled ? undefined : `inset 0px 2px 0px ${C.gloss}`,
         },
         style,
       ]}
     >
+      {primary && !disabled && !small ? <Glint /> : null}
       {icon ? <Icon name={icon} size={small ? 20 : 26} muted={disabled} line={primary && !color && !disabled ? C.onAccent : undefined} /> : null}
       <T weight="bold" size={size} color={fg} style={{ flexShrink: 1, textAlign: 'center' }}>
         {label}
@@ -361,7 +446,9 @@ export function Chip({ label, selected, onPress, color, icon, food, sfx = 'selec
         alignItems: 'center',
         gap: 5,
         backgroundColor: selected ? color ?? C.peach : C.card,
-        borderColor: selected ? C.ink : C.line,
+        borderColor: selected ? C.chosen : C.line,
+        boxShadow: `0px 3px 0px ${selected ? C.chosen : C.line}${selected ? `, inset 0px 2px 0px ${C.gloss}` : ''}`,
+        marginBottom: 3, // room for the edge
       }}
     >
       {food ? <ItemIcon name={food.name} category={food.category} size={26} /> : icon ? <Icon name={icon} size={24} /> : null}
@@ -462,14 +549,20 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
   );
 }
 
-export function SectionTitle({ children, right, icon, coat, mood }: { children: ReactNode; right?: ReactNode; icon?: IconName; coat?: string; mood?: Mood }) {
+/** `mark`: the colour of the marker pen under the words (the room's own, or butter). */
+export function SectionTitle({ children, right, icon, coat, mood, mark }: { children: ReactNode; right?: ReactNode; icon?: IconName; coat?: string; mood?: Mood; mark?: string }) {
+  useTheme();
+  const room = useContext(InRoom);
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-        {coat ? <CatFace coat={coat} mood={mood} size={30} /> : icon ? <Icon name={icon} size={26} /> : null}
-        <T weight="bold" size={20} style={{ flexShrink: 1 }}>
-          {children}
-        </T>
+        {coat ? <CatFace coat={coat} mood={mood} size={34} /> : icon ? <Icon name={icon} size={28} /> : null}
+        <View style={{ flexShrink: 1 }}>
+          <View pointerEvents="none" style={{ position: 'absolute', left: -4, right: -7, bottom: 2, height: 11, borderRadius: 6, backgroundColor: mark ?? (room ? roomStyle(room).mark : C.butter), transform: [{ rotate: '-0.6deg' }] }} />
+          <T weight="bold" size={20}>
+            {children}
+          </T>
+        </View>
       </View>
       {right}
     </View>
@@ -483,8 +576,8 @@ export function FreshBadge({ item, hero }: { item: StockView; hero?: boolean }) 
   return (
     <View
       style={[
-        { borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: st.bg, maxWidth: '55%' }, // the name beside it needs room too
-        hero && { maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 4, backgroundColor: C.card, borderWidth: 2, borderColor: st.fg },
+        { borderRadius: R.pill, paddingHorizontal: 9, paddingVertical: 3, backgroundColor: st.bg, maxWidth: '55%' }, // the name beside it needs room too
+        hero && { maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 4, backgroundColor: C.card, borderWidth: 2, borderColor: st.fg, boxShadow: `0px 2px 0px ${st.fg}` },
       ]}
     >
       <T size={hero ? 16 : 12} weight="bold" color={st.fg} style={{ textAlign: 'center' }}>
@@ -505,21 +598,33 @@ export function Appear({ children, index = 0, on = true, style }: { children: Re
   return <Animated.View style={[style, { opacity: first.v, transform: [{ translateY: first.v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>{children}</Animated.View>;
 }
 
-/** A wash of butter over a card that has just arrived. Each new `id` plays it once. */
-function Flash({ id }: { id: number }) {
-  const reducedMotion = useReducedMotion();
-  const [v] = useState(() => new Animated.Value(0));
+/** The page may still be sliding in when it hears what is new: the light waits for it, ms. */
+const LANDS = 170;
+/** A sheet over it may still be on its way down, ms. */
+const LIT = 90;
+let lately = 0;
+/** A card that has just arrived, or that something was just noted about: a wash of butter, a shine across it, and sparks from its picture. Each new `id` plays it once. */
+function Flash({ id, item }: { id: number; item: string }) {
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const [live, setLive] = useState({ n: id ? 1 : 0, id, wait: LANDS }); // the page forgets the id soon; the light goes out by itself
+  if (id !== live.id) setLive({ n: live.n + (id ? 1 : 0), id, wait: LANDS });
+  useEffect(() => onLight(item, () => setLive((l) => ({ ...l, n: l.n + 1, wait: LIT }))), [item]);
+  const { n, wait } = live;
   useEffect(() => {
-    if (!id || reducedMotion) return;
-    v.setValue(1);
-    const a = Animated.timing(v, { toValue: 0, duration: 600, easing: EASE.out, useNativeDriver: NATIVE });
-    a.start();
-    return () => {
-      a.stop();
-      v.setValue(0);
-    };
-  }, [id, reducedMotion, v]);
-  return <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: R.md - 2, backgroundColor: C.butter, opacity: v }} />;
+    if (!n) return;
+    const t = setTimeout(() => {
+      if (++lately > 3) return; // a whole shop at once: the first few speak for the rest
+      setTimeout(() => (lately = 0), 300);
+      spotOf(box.current, (at, w) => burst({ x: at.x - w / 2 + 37, y: at.y }, 'landed'));
+    }, wait + 60);
+    return () => clearTimeout(t);
+  }, [n, wait]);
+  if (!n) return null;
+  return (
+    <View ref={box} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+      <Light id={n} kind="welcome" color={C.butter} radius={R.md - 2} delay={wait} />
+    </View>
+  );
 }
 
 /** Memoised: a page redraws often (a pet line, a filter) and most of its rows are the same. */
@@ -541,6 +646,7 @@ export const StockRowCard = memo(function StockRowCard({ item, index = 0, enter 
       : (low ?? (item.level === 'na' || (item.level === 'full' && (item.pct ?? 100) >= 100) ? null : amountLabel(item.level, item.pct).toLowerCase()));
   const size = formatSize(item.size_qty, item.size_unit);
   const swiped = useSwipeGuard();
+  const look = freshStyle(item.freshness); // the whole row is tinted by how fresh it is
   return (
     <Appear index={index} on={enter}>
       <Card
@@ -551,12 +657,10 @@ export const StockRowCard = memo(function StockRowCard({ item, index = 0, enter 
           router.push(`/item/${item.id}`);
         }}
         onLongPress={onLongPress ? () => !swiped() && onLongPress(item) : undefined}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 8, paddingLeft: 10, backgroundColor: look.card, borderColor: look.edge }}
       >
-        <Flash id={flash} />
-        <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: freshStyle(item.freshness).bg, alignItems: 'center', justifyContent: 'center' }}>
-          <ItemIcon name={item.name} category={item.category} size={38} />
-        </View>
+        <Flash id={flash} item={item.id} />
+        <FoodPlate item={item} />
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <T weight="bold" size={17} numberOfLines={2} style={{ flex: 1 }}>
@@ -566,7 +670,7 @@ export const StockRowCard = memo(function StockRowCard({ item, index = 0, enter 
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
             <View style={{ alignSelf: 'flex-start', marginTop: 1 }}>
-              <Icon name="pin" size={13} />
+              <Icon name="pin" size={14} />
             </View>
             {/* runs on to more lines on a small phone: how much is left comes last and must still be read. The \u00A0s keep a
                 dot at the end of its line, and "3 left" together. */}

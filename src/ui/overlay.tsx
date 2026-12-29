@@ -14,8 +14,10 @@ import { Button, CatFace, FreshBadge, Icon, ItemIcon, LeftButtons, shieldTaps, T
 import type { IconName } from './icons';
 import { useMe } from './useMe';
 import { Gallop } from './Gallop';
-import { Sheet } from './Sheet';
+import { Rise, Sheet } from './Sheet';
+import { BurstHost } from './burst';
 import { keepStock } from './stockCache';
+import { lightRow, noteTouch } from './spark';
 import { D, EASE, SPRING, useReducedMotion } from './motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -89,6 +91,7 @@ export async function stillGood(db: SQLiteDatabase, item: StockView, who: string
   const open_life_days = item.opened_on && item.open_life_days != null ? Math.max(item.open_life_days, diffDays(item.opened_on, until)) : item.open_life_days;
   await editStock(db, item.id, { ...item, expires_on: until, expires_guess: 1, open_life_days }, item, who);
   fx.saved();
+  lightRow(item.id);
   toast('Still good! I’ll ask again in 2 days.', { mood: 'happy' });
 }
 
@@ -108,6 +111,7 @@ export const notGone = (id: string) => {
 
 /** Finished: it goes on the shopping list when it was the last of it, and Undo takes both back. */
 export async function finish(db: SQLiteDatabase, item: StockView, who: string | null) {
+  fx.eating(item);
   const listed = await finishStock(db, [item], who);
   fx.finished();
   celebrate();
@@ -148,22 +152,24 @@ export function OverlayHost() {
       <Runner />
       <Toast />
       <ItemSheet />
+      <BurstHost />
     </>
   );
 }
 
+/** How far above its place it starts: off the screen, whatever its height. */
+const ABOVE = 74;
 /**
- * Drops in from the top with a little bounce. A new message while one is up (or on
- * its way out) keeps the pill where it is and cross-fades to the new words.
+ * Drops in from above the screen with a bounce, and a moment later the cat pops its head up out of it. A new message
+ * while one is up (or on its way out) takes its place there and then, with a hop: never two messages mixed.
  */
 function Toast() {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const onTop = /^\/(item|place|add|putaway|join|share)(\/|$)/.test(usePathname()); // these have a back arrow, which must stay in reach
   const [msg, setMsg] = useState<ToastMsg | null>(null);
-  const [old, setOld] = useState<ToastMsg | null>(null); // the one fading out under it
   const [y] = useState(() => new Animated.Value(0)); // 0: away, 1: in place
-  const [mix] = useState(() => new Animated.Value(1)); // 1: only the new one shows
+  const [hop] = useState(() => new Animated.Value(1)); // 0: a new message has just taken over
   const current = useRef<ToastMsg | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -173,7 +179,6 @@ function Toast() {
       if (!finished) return; // another message took its place on the way out
       current.current = null;
       setMsg(null);
-      setOld(null);
     });
   });
 
@@ -182,18 +187,21 @@ function Toast() {
       const before = current.current;
       current.current = t;
       setMsg(t);
-      setOld(before);
-      mix.setValue(before ? 0 : 1);
-      if (before) Animated.timing(mix, { toValue: 1, duration: D.micro, useNativeDriver: NATIVE }).start(({ finished }) => finished && setOld(null));
       if (reduced) Animated.timing(y, { toValue: 1, duration: 120, useNativeDriver: NATIVE }).start();
-      else Animated.spring(y, { toValue: 1, ...SPRING.pop, useNativeDriver: NATIVE }).start();
+      else {
+        Animated.spring(y, { toValue: 1, ...SPRING.pop, useNativeDriver: NATIVE }).start();
+        if (before) {
+          hop.setValue(0);
+          Animated.spring(hop, { toValue: 1, ...SPRING.pop, useNativeDriver: NATIVE }).start();
+        }
+      }
       clearTimeout(timer.current);
       timer.current = setTimeout(leave, t.action ? UNDO_MS : 2300);
     };
     return () => {
       L.toast = undefined;
     };
-  }, [y, mix, leave, reduced]);
+  }, [y, hop, leave, reduced]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   if (!msg) return null;
@@ -204,26 +212,53 @@ function Toast() {
         position: 'absolute',
         left: onTop ? 56 : 16,
         right: 16,
-        top: insets.top + 6, // over the screen's title, all of it: never over the content, the bottom actions or the list rows
-        opacity: y.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
-        transform: [{ translateY: reduced ? 0 : y.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }],
+        top: insets.top + 9, // over the screen's title, all of it: never over the content, the bottom actions or the list rows
+        opacity: reduced ? y : 1,
+        transform: reduced
+          ? []
+          : [
+              { translateY: y.interpolate({ inputRange: [0, 1], outputRange: [-ABOVE - insets.top, 0] }) },
+              { scaleX: hop.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) },
+              { scaleY: hop.interpolate({ inputRange: [0, 1], outputRange: [1.1, 1] }) },
+            ],
       }}
     >
-      {old ? (
-        <Animated.View key={old.id} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: mix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
-          <Pill msg={old} />
-        </Animated.View>
-      ) : null}
-      <Animated.View key={msg.id} pointerEvents="box-none" style={{ opacity: mix }}>
-        <Pill
-          msg={msg}
-          onAction={(a) => {
-            leave();
-            a.onPress();
-          }}
-        />
-      </Animated.View>
+      <Pill
+        key={msg.id}
+        msg={msg}
+        onAction={(a) => {
+          leave();
+          a.onPress();
+        }}
+      />
     </Animated.View>
+  );
+}
+
+const HEAD = 44;
+/** What the message is about pops up out of the pill: the cat with its ears over the edge, or the food. */
+function Popper({ msg, coat }: { msg: ToastMsg; coat: string }) {
+  const reduced = useReducedMotion();
+  const [v] = useState(() => new Animated.Value(reduced ? 1 : 0));
+  useEffect(() => {
+    if (!reduced) Animated.spring(v, { toValue: 1, stiffness: 300, damping: 13, mass: 0.8, delay: 130, useNativeDriver: NATIVE }).start();
+  }, [v, reduced]);
+  const cat = !msg.food && !msg.icon;
+  if (!cat)
+    return (
+      <Animated.View style={{ width: 38, alignItems: 'center', transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }, { rotate: v.interpolate({ inputRange: [0, 1], outputRange: ['-35deg', '0deg'] }) }] }}>
+        {msg.food ? <ItemIcon {...msg.food} size={36} /> : <Icon name={msg.icon!} size={34} />}
+      </Animated.View>
+    );
+  return (
+    <View style={{ width: HEAD, alignSelf: 'stretch' }}>
+      {/* open at the top, closed at the pill's lower edge: it comes up from inside */}
+      <View style={{ position: 'absolute', left: 0, width: HEAD, bottom: -4, height: HEAD + 14, overflow: 'hidden', justifyContent: 'flex-end', borderBottomLeftRadius: 20 }}>
+        <Animated.View style={{ transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [HEAD, 0] }) }, { rotate: v.interpolate({ inputRange: [0, 0.6, 1], outputRange: ['16deg', '-9deg', '0deg'] }) }] }}>
+          <CatFace coat={coat} mood={msg.mood ?? 'happy'} size={HEAD} />
+        </Animated.View>
+      </View>
+    </View>
   );
 }
 
@@ -240,30 +275,33 @@ function Pill({ msg, onAction }: { msg: ToastMsg; onAction?: (a: NonNullable<Toa
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
+        minHeight: 52,
         backgroundColor: C.card,
         borderWidth: 2,
         borderColor: C.ink,
         borderRadius: R.pill,
         paddingVertical: 4,
-        paddingLeft: 6,
-        paddingRight: 16,
+        paddingLeft: 10,
+        paddingRight: action ? 5 : 16,
         boxShadow: sticker(C.ink),
       }}
     >
-      {msg.food ? <ItemIcon {...msg.food} size={36} /> : msg.icon ? <Icon name={msg.icon} size={34} /> : <CatFace coat={me?.coat ?? 'ginger'} mood={msg.mood ?? 'happy'} size={36} />}
+      <Popper msg={msg} coat={me?.coat ?? 'ginger'} />
       <T weight="medium" numberOfLines={3} style={{ flex: 1 }}>
         {msg.text}
       </T>
       {action ? (
         <Pressable
-          onPress={() => {
+          onPress={(e) => {
             if (used.current) return;
             used.current = true;
+            if (NATIVE) noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY);
+            fx.undoing();
             onAction?.(action);
           }}
           accessibilityRole="button"
           hitSlop={10}
-          style={{ marginLeft: 4, paddingHorizontal: 14, minHeight: 44, justifyContent: 'center', borderRadius: R.pill, backgroundColor: C.butter, borderWidth: 1.5, borderColor: C.ink }}
+          style={{ marginLeft: 4, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', borderRadius: R.pill, backgroundColor: C.butter, borderWidth: 1.5, borderColor: C.ink }}
         >
           <T weight="bold" size={14}>
             {action.label}
@@ -325,12 +363,13 @@ function ItemSheet() {
   /** Used some, back in the same spot. */
   const used = (left: Parameters<typeof usedSome>[1]) => {
     const a = usedSome(item, left, item.location_id ?? undefined);
-    doIt(() => act(db, item.id, a, who), () => (fx.saved(), toast(usedText(a, item.location_path && `back in ${item.location_path}`))));
+    if (!acted.current) fx.using();
+    doIt(() => act(db, item.id, a, who), () => (fx.saved(), lightRow(item.id), toast(usedText(a, item.location_path && `back in ${item.location_path}`))));
   };
 
   return (
     <Sheet open={open} onClose={close}>
-      <View style={{ gap: 8 }}>
+      <Rise gap={8}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 }}>
           <ItemIcon name={item.name} category={item.category} size={42} />
           <View style={{ flex: 1 }}>
@@ -372,7 +411,7 @@ function ItemSheet() {
           <SheetRow
             icon="open"
             label="Opened it today"
-            onPress={() => doIt(() => act(db, item.id, { type: 'opened' }, who), () => (fx.saved(), toast(openedText(item), { icon: 'clock' })))}
+            onPress={() => doIt(() => act(db, item.id, { type: 'opened' }, who), () => (fx.saved(), lightRow(item.id), toast(openedText(item), { icon: 'clock' })))}
           />
         ) : null}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
@@ -392,10 +431,10 @@ function ItemSheet() {
             textColor={C.ink}
             style={{ flex: 1, paddingHorizontal: 10 }}
             sfx="none"
-            onPress={() => doIt(() => act(db, item.id, { type: 'discarded' }, who), () => (fx.discarded(), goneToast(db, [item.id], who, `Thrown out: ${shortName(item.name)}. Bye!`, 'sad')))}
+            onPress={() => (acted.current || fx.tossing([item]), doIt(() => act(db, item.id, { type: 'discarded' }, who), () => (fx.discarded(), goneToast(db, [item.id], who, `Thrown out: ${shortName(item.name)}. Bye!`, 'sad'))))}
           />
         </View>
-      </View>
+      </Rise>
     </Sheet>
   );
 }

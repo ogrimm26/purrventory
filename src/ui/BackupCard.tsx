@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
+import { SvgXml } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { bringBack, readCopy, saveCopy, thingsIn, type Copy } from '@/db/backup';
@@ -8,6 +9,7 @@ import { useDbQuery } from '@/db/bus';
 import { getSetting, listActive, setSetting, type StockView } from '@/db/repo';
 import { diffDays, formatDate, today } from '@/domain/expiry';
 import { useSync } from '@/sync/engine';
+import { COPY_ART } from './cardArt';
 import { Button, Card, Field, T } from './components';
 import { fx } from './feedback';
 import { notSaved, toast } from './overlay';
@@ -159,11 +161,16 @@ export function BackupCard() {
   const day = last ? today(new Date(last)) : null;
   const age = day ? diffDays(day, today()) : Infinity;
   return (
-    <Card style={{ gap: 10 }}>
-      <T weight="bold" size={18}>
-        Keep a copy
-      </T>
-      <T>Everything in Purrventory, in one file. Handy for a new phone, or a bad day.</T>
+    <Card style={{ gap: 10, backgroundColor: C.butter, borderColor: C.edgeButter }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <T weight="bold" size={18}>
+            Keep a copy
+          </T>
+          <T>Everything in Purrventory, in one file. Handy for a new phone, or a bad day.</T>
+        </View>
+        <SvgXml xml={COPY_ART} width={96} height={72} />
+      </View>
       {DEMO ? <T weight="medium">Saving a file works on the real site, not in this demo.</T> : null}
       <Button label="Save a copy" icon="archive" variant="soft" sfx="none" onPress={save} />
       <BringBack />

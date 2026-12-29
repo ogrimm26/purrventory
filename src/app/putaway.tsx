@@ -101,6 +101,7 @@ export default function PutAwayScreen() {
     if (saving.current) return; // a double tap must not do it twice
     saving.current = true;
     shieldTaps();
+    fx.unpacking(things);
     try {
       let all = things;
       const typed = splitNames(extra); // typed but not added yet: it was bought all the same

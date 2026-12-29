@@ -32,6 +32,8 @@ const subscribe = (l: () => void) => {
   };
 };
 const read = () => reduced;
+/** The same, for what isn't a component. */
+export const motionReduced = read;
 
 /**
  * Follows the device's "reduce motion" setting everywhere we add delight.

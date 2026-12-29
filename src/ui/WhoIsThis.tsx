@@ -12,7 +12,7 @@ import { CoatPicker } from './CoatPicker';
 import { Button, Card, Field, T } from './components';
 import { fx } from './feedback';
 import { notSaved, shortName, toast } from './overlay';
-import { Mascot } from './SpriteCat';
+import { behind, Portrait } from './Portrait';
 import { useTheme } from './settings';
 import { C } from './theme';
 import { useMe, useMembers } from './useMe';
@@ -66,8 +66,8 @@ export function WhoIsThis() {
   return (
     <>
       {free.map((m) => (
-        <Card key={m.id} sfx="none" onPress={() => choose(m)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Mascot coat={m.coat} mood="happy" height={64} noPet />
+        <Card key={m.id} sfx="none" onPress={() => choose(m)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingLeft: 11, borderColor: behind(m.coat)[1] }}>
+          <Portrait coat={m.coat} mood="happy" noPet />
           <View style={{ flex: 1 }}>
             <T weight="bold" size={18} numberOfLines={2}>
               {m.name}
@@ -118,7 +118,7 @@ export function SameCatCard() {
   if (!cat || (isApple() && !isStandalone())) return null;
   const name = shortName(cat.name);
   return (
-    <Card style={{ gap: 10, backgroundColor: C.butter }}>
+    <Card style={{ gap: 10, backgroundColor: C.butter, borderColor: C.edgeButter }}>
       <T weight="bold" size={18}>
         Both phones are {name}
       </T>

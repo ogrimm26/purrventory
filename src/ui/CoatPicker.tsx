@@ -2,6 +2,7 @@ import { View } from 'react-native';
 import { COATS } from '@/cats/catSvg';
 import { CatFace, Squish, T } from './components';
 import { Sprite } from './SpriteCat';
+import { behind } from './Portrait';
 import { useTheme } from './settings';
 import { fx } from './feedback';
 import { C } from './theme';
@@ -33,8 +34,10 @@ export function CoatPicker({ value, onChange }: { value: string; onChange: (coat
               paddingVertical: 6,
               borderRadius: 14,
               borderWidth: 2,
-              borderColor: sel ? C.ink : C.line,
-              backgroundColor: sel ? C.peach : C.card,
+              borderColor: sel ? C.chosen : behind(id)[1],
+              backgroundColor: behind(id)[0], // each in its own colour, as in its portrait
+              boxShadow: `0px 3px 0px ${sel ? C.chosen : behind(id)[1]}, inset 0px 2px 0px ${C.gloss}`,
+              marginBottom: 3,
             }}
           >
             {sel ? (

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
+import { SvgXml } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { restartSharing, stopSharing, SyncError, syncNow, useSync, type SyncState } from '@/sync/engine';
+import { SHARE_ART } from './cardArt';
 import { Button, Card, Icon, T } from './components';
 import { fx } from './feedback';
 import { notSaved, toast } from './overlay';
@@ -75,11 +77,16 @@ export function SharingCard() {
 
   if (!s.on)
     return (
-      <Card style={{ gap: 10 }}>
-        <T weight="bold" size={18}>
-          Share the list
-        </T>
-        <T>One list on both phones. Works with no signal too.</T>
+      <Card style={{ gap: 10, backgroundColor: C.sky, borderColor: C.edgeSky }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <T weight="bold" size={18}>
+              Share the list
+            </T>
+            <T>One list on both phones. Works with no signal too.</T>
+          </View>
+          <SvgXml xml={SHARE_ART} width={96} height={72} />
+        </View>
         <Button label="Set up sharing" onPress={() => router.push('/share')} />
         <Button small label="I have an invite" variant="ghost" onPress={() => router.push('/join')} />
       </Card>
@@ -105,7 +112,7 @@ export function SharingCard() {
     setSure(false);
   };
   return (
-    <Card style={{ gap: 10 }}>
+    <Card style={{ gap: 10, backgroundColor: C.sky, borderColor: C.edgeSky }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name={s.state === 'ok' ? 'done' : 'info'} size={28} />
         <T weight="bold" size={18} style={{ flex: 1 }}>

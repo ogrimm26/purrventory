@@ -44,7 +44,7 @@ function OnApple() {
   const { data: food } = useDbQuery(listActive, [], [] as StockView[]);
   if (shares)
     return (
-      <Card style={{ gap: 10 }}>
+      <Card style={{ gap: 10, backgroundColor: C.peach, borderColor: C.edgeToday }}>
         <T weight="bold" size={18}>
           Put me on your home screen
         </T>
@@ -53,7 +53,7 @@ function OnApple() {
       </Card>
     );
   return (
-    <Card style={{ gap: 6 }}>
+    <Card style={{ gap: 6, backgroundColor: C.peach, borderColor: C.edgeToday }}>
       <T weight="bold" size={18}>
         Put me on your home screen
       </T>
@@ -69,7 +69,7 @@ function OnApple() {
 function OnAndroid() {
   useTheme();
   return (
-    <Card style={{ gap: 10 }}>
+    <Card style={{ gap: 10, backgroundColor: C.peach, borderColor: C.edgeToday }}>
       <T weight="bold" size={18}>
         Keep me close
       </T>

@@ -7,6 +7,7 @@
  */
 import { CUSTOM_BODIES, OPENMOJI_FOR } from './iconMap.ts';
 import { FOOD_ICON_BODIES } from './foodIcons.generated.ts';
+import { placeSvg, type PlaceKind } from './placeArt.ts';
 
 export type IconName =
   | 'dairy' | 'produce' | 'grains' | 'spices' | 'sauces' | 'snacks' | 'bakery' | 'meat'
@@ -155,28 +156,37 @@ function pawBody(shape: (d: string, f: string) => string, fill: string) {
 /** How strongly an unchosen or switched-off icon is drawn: its lines keep 5:1 on the bar (0.45 gave 2.6:1, which read as gone). */
 export const MUTED = 0.7;
 
-const DARK_BIN: Record<string, string> = { fff: '#6E6178', d0cfce: '#83758E', '9b9b9a': '#574B60' };
+/** OpenMoji's lines are 2 of 72, a hair at 24 px: a little heavier, they match the cats' ink. */
+const LINE = 2.7;
+
+/** A storage looks the same on a chip as on the Places tab. */
+const PLACES: Partial<Record<IconName, PlaceKind>> = { fridge: 'fridge', freezer: 'freezer', shelf: 'shelf', counter: 'counter', storeroom: 'store' };
 
 /**
- * Category, storage and action icons come from OpenMoji (like the food icons),
- * with black outlines recoloured to our ink; the cat-themed tab icons
- * (home, search, places, cats) stay hand-drawn. `dark`: the icon sits on a dark
- * surface, where the white bin would be the brightest thing on the page.
+ * Category and action icons come from OpenMoji (like the food icons)
+ * or are drawn in its style (iconMap.ts), with black outlines recoloured to our
+ * ink; the cat-themed tab icons (home, search, places, cats) stay hand-drawn.
  */
-export function iconSvg(name: IconName, line: string, muted = false, dark = false): string {
-  const om = (OPENMOJI_FOR as Partial<Record<IconName, string>>)[name];
-  const custom = (CUSTOM_BODIES as Partial<Record<IconName, string>>)[name];
-  if (om || custom) {
-    const raw = custom ?? FOOD_ICON_BODIES[om!] ?? '';
-    const inked = raw.replace(/#000000|#000(?![0-9a-f])/gi, line);
-    const body = dark && name === 'trash' ? inked.replace(/"#(fff|d0cfce|9b9b9a)"/g, (_, c: string) => `"${DARK_BIN[c]}"`) : inked;
-    // OpenMoji art sits inside a ~10% margin; crop a little so it matches our sizing
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 64 64"><g opacity="${muted ? MUTED : 1}">${body}</g></svg>`;
-  }
+export function iconSvg(name: IconName, line: string, muted = false): string {
+  const place = PLACES[name];
+  if (place) return placeSvg(place, muted ? MUTED : 1);
+  const drawn = openMojiBody(name);
+  // OpenMoji art sits inside a ~10% margin; crop a little so it matches our sizing
+  if (drawn !== null) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 64 64"><g opacity="${muted ? MUTED : 1}">${inked(drawn, line)}</g></svg>`;
   const body = (BODIES[name] ?? BODIES.paw)!(make(line), line);
   const g = muted ? `<g opacity="${MUTED}">${body}</g>` : body;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">${g}</svg>`;
 }
+
+/** An icon's drawing in the 72×72 box, its lines still black; null for the hand-drawn ones. */
+export function openMojiBody(name: IconName): string | null {
+  const custom = (CUSTOM_BODIES as Partial<Record<IconName, string>>)[name];
+  const om = (OPENMOJI_FOR as Partial<Record<IconName, string>>)[name];
+  return custom ?? (om ? (FOOD_ICON_BODIES[om] ?? '') : null);
+}
+
+/** A drawing in OpenMoji's style, in our ink: its black lines recoloured and thickened. */
+export const inked = (body: string, line: string) => body.replace(/#000000|#000(?![0-9a-f])/gi, line).replace(/stroke-width="2"/g, `stroke-width="${LINE}"`);
 
 export const ICON_NAMES = [...new Set([...Object.keys(BODIES), ...Object.keys(OPENMOJI_FOR)])] as IconName[];
 

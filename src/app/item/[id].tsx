@@ -10,12 +10,13 @@ import { amountFill, amountLabel, isLow, type Level } from '@/domain/categories'
 import { formatSize } from '@/domain/amounts';
 import { addDays, describeAgo, describeDaysLeft, formatDate, formatDay, isGuessed, moodFor, today } from '@/domain/expiry';
 import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, shieldTaps, T } from '@/ui/components';
+import { JuiceBar } from '@/ui/controls';
 import { UseFlow } from '@/ui/UseFlow';
 import { fx } from '@/ui/feedback';
 import { finish, goneToast, listedFor, notGone, notSaved, openedText, shortName, stillGood, toast } from '@/ui/overlay';
 import { WithTabBar } from '@/ui/QuickBar';
 import { clearAdded, knownStock, wasJustAdded } from '@/ui/stockCache';
-import { EASE, SPRING, useReducedMotion } from '@/ui/motion';
+import { SPRING, useReducedMotion } from '@/ui/motion';
 import { useTheme } from '@/ui/settings';
 import { useMe } from '@/ui/useMe';
 import type { IconName } from '@/ui/icons';
@@ -125,7 +126,7 @@ export default function ItemScreen() {
         </View>
         <Peeker coat={coats[1]} right={30}>
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.peach, borderColor: C.heroLine }}>
-            <HeroScene />
+            <HeroScene plain />
             <Mascot mood={active ? (item.freshness === 'expired' ? 'neutral' : moodFor(item.freshness)) : item.status === 'finished' ? 'happy' : 'neutral'} height={88} cue={isNew ? HELLO : undefined} />
             <View style={{ flex: 1, gap: 4, alignItems: 'center' }}>
               <PopIn on={isNew}>
@@ -156,7 +157,7 @@ export default function ItemScreen() {
               k="Amount"
               v={active ? [formatSize(item.size_qty, item.size_unit), item.count != null ? `${item.count} left` : item.level === 'na' ? '' : amountLabel(item.level, item.pct)].filter(Boolean).join(' · ') || 'Not tracked' : 'None left'}
             />
-            {active && fill != null ? <AmountBar fill={fill} /> : null}
+            {active && fill != null ? <JuiceBar fill={fill} /> : null}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -200,6 +201,7 @@ export default function ItemScreen() {
                 sfx="none"
                 onPress={() => {
                   shieldTaps();
+                  fx.tossing([item]);
                   save({ type: 'discarded' }, () => {
                     fx.discarded();
                     goneToast(db, [id], who, `Thrown out: ${shortName(item.name)}. Bye!`, 'sad');
@@ -251,6 +253,7 @@ export default function ItemScreen() {
                 sfx="none"
                 onPress={() => {
                   shieldTaps();
+                  fx.tossing([item]);
                   save({ type: 'discarded' }, () => {
                     fx.discarded();
                     goneToast(db, [id], who, `Thrown out: ${shortName(item.name)}. Next time!`, 'sad');
@@ -319,28 +322,6 @@ function PopIn({ on, children }: { on: boolean; children: React.ReactNode }) {
     if (on) Animated.spring(s, { toValue: 1, ...SPRING.pop, delay: 140, useNativeDriver: NATIVE }).start();
   }, [on, s]);
   return <Animated.View style={{ transform: [{ scale: s }] }}>{children}</Animated.View>;
-}
-
-/** How much is left. It drains (slides out to the left inside its track) when some is used,
- * a moment late so the closing sheet doesn't hide it, and warms to amber at a quarter. */
-function AmountBar({ fill }: { fill: number }) {
-  const reducedMotion = useReducedMotion();
-  const [w, setW] = useState(0);
-  const [v] = useState(() => new Animated.Value(fill));
-  useEffect(() => {
-    if (reducedMotion) v.setValue(fill);
-    else Animated.timing(v, { toValue: fill, duration: 450, delay: 160, easing: EASE.in, useNativeDriver: NATIVE }).start();
-  }, [fill, v, reducedMotion]);
-  const layer = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 5 } as const;
-  return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: 10, borderRadius: 5, backgroundColor: C.line, overflow: 'hidden', marginLeft: 30 }}>
-      {w > 0 ? (
-        <Animated.View style={[layer, { backgroundColor: C.ok, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-w, 0] }) }] }]}>
-          <Animated.View style={[layer, { backgroundColor: C.peachDeep, opacity: v.interpolate({ inputRange: [0.25, 0.3], outputRange: [1, 0], extrapolate: 'clamp' }) }]} />
-        </Animated.View>
-      ) : null}
-    </View>
-  );
 }
 
 function Row({ k, v, bold, icon }: { k: string; v: string; bold?: boolean; icon: IconName }) {

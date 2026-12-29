@@ -1,37 +1,38 @@
 import { lookOf } from './catSvg';
 
-const PINK = '#FFB8B4';
-const shadeOf = (hex: string) => {
-  const n = parseInt(hex.slice(1), 16);
-  return `#${[n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * 0.8).toString(16).padStart(2, '0')).join('')}`;
-};
+/** The ink of each coat's drawings (assets/cats, measured), and the stripes on the legs of those that have them. */
+const INK: Record<string, string> = { ginger: '#9B400D', grey: '#3A3E52', midnight: '#09090E', tuxedo: '#09090E', calico: '#6F4B35', siamese: '#4B3427', cream: '#8D6237', lilac: '#554280', peach: '#A24D35' };
+const STRIPES: Record<string, string> = { ginger: '#EC6F14', grey: '#8D94B0', calico: '#E8903A', siamese: '#6E5A4E' };
+const RIM = '#FFF8EE';
+
+/** The picture's size, pt; the paw's middle and the wrist it bends at. */
+export const PAW = { w: 112, h: 52, wristX: 44, wristY: 26 };
 
 /**
- * A cat's foreleg reaching in from the right edge, paw (with toe beans) at the
- * left end, in the same off-register riso style as the cats.
- * viewBox 0 0 100 40: the paw pad centre is at (16, 20).
+ * A cat's foreleg reaching in from the right, in the cats' own style: flat fur, the coat's ink, a thin cream rim outside
+ * it. In two pictures of the same size, the leg and over it the paw, so that the paw can bend at the wrist.
  */
-export function pawSvg(coat: string, line: string): string {
-  const look = lookOf(coat);
-  // white mittens on tuxedos, darker points on siamese
-  const pawFur = look.pattern === 'tuxedo' ? '#FFFFFF' : look.pattern === 'siamese' ? (look.accent ?? look.fur) : look.fur;
-  const legFur = look.pattern === 'siamese' ? (look.accent ?? look.fur) : look.fur;
-  // chunky foreleg, slightly thicker towards the shoulder; round mitten paw
-  const leg = 'M104 9C80 8 52 11 30 13.6C21 14.6 21 35.4 30 36.4C52 39 80 42 104 41';
-  const paw = 'M3.4 25C3.4 14 11 8 20.4 8.6C30.4 9.2 36 16 35.6 25.4C35.2 34.4 28.6 41.4 19 40.8C9.8 40.2 3.4 34.6 3.4 25Z';
-  // clean flat style: hairline edge in a deeper shade of the fur
-  const edge = shadeOf(legFur);
-  const ink = `fill="none" stroke="${edge}" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"`;
-  void line;
-  const stripes = look.pattern === 'tabby' && look.accent ? `<path d="M50 11.4L52.6 18.4M64 10.2L66.6 17.2M78 9.4L80.6 16.4" stroke="${look.accent}" stroke-width="3" stroke-linecap="round"/>` : '';
-  const patch = look.pattern === 'calico' && look.accent ? `<path d="M58 10.6C66 9.6 76 9.4 84 9.2C82 16 72 19 62 17.4Z" fill="${look.accent}"/>` : '';
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">` +
-    `<path d="${leg}Z" fill="${legFur}"/>${stripes}${patch}<path d="${leg}" ${ink}/>` +
-    `<path d="${paw}" fill="${pawFur}"/><path d="${paw}" ${ink}/>` +
-    // toes split on the leading edge, beans peeking underneath
-    `<path d="M5.2 18.4Q9.4 19.6 11 17.2M4.6 25.6Q9 26.6 10.6 24.6M5.6 32.4Q9.6 33 11.2 31" ${ink}/>` +
-    `<ellipse cx="17.6" cy="34.6" rx="4.2" ry="2.6" fill="${PINK}"/>` +
-    `</svg>`
-  );
+export function pawSvg(coat: string): { leg: string; paw: string } {
+  const known = coat in INK ? coat : 'ginger';
+  const fur = lookOf(known).fur;
+  const ink = INK[known];
+  const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PAW.w} ${PAW.h}" fill="none" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+  const over = 'M116 11C92 10 64 12.5 33 15.5'; // on into the paw, so no gap opens as it bends
+  const under = 'M116 41C92 42 64 40 33 37';
+  // three round toes on the leading edge
+  const mitt = 'M47 13.6C38 9.4 28 8.6 20.6 11C13.4 9.4 7.8 13 7.6 18C3.4 20 2.8 24.6 5 27.4C3.2 31.4 5 36.2 9.6 37.2C11.2 42 17 43.6 22 41.6C30 44 39.6 42.6 47 38.6';
+  const stripes = STRIPES[known] ? `<path d="M62 14.2C65.4 19 65.6 24 64 28M78 13.2C81.6 18.4 81.8 24 80 28.6M94 12.6C97.4 18 97.6 24 96 28.6" stroke="${STRIPES[known]}" stroke-width="4.6"/>` : '';
+  return {
+    leg: svg(
+      `<path d="${over}${under}" stroke="${RIM}" stroke-width="6.6"/>` +
+        `<path d="${over}L33 37C64 40 92 42 116 41Z" fill="${fur}"/>${stripes}` +
+        `<path d="${over}${under}" stroke="${ink}" stroke-width="3.2"/>`,
+    ),
+    paw: svg(
+      `<path d="${mitt}" stroke="${RIM}" stroke-width="6.6" stroke-linecap="butt"/>` +
+        `<path d="${mitt}C52 32 52 20 47 13.6Z" fill="${fur}"/>` +
+        `<path d="${mitt}" stroke="${ink}" stroke-width="3.2"/>` +
+        `<path d="M7.6 18.8C11 18.6 14.6 19.4 17 21.2M6 28.6C10 29.2 14 29.2 17.2 28.2" stroke="${ink}" stroke-width="2.4"/>`,
+    ),
+  };
 }
