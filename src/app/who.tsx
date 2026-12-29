@@ -1,5 +1,8 @@
 import { Redirect, Stack, useNavigation } from 'expo-router';
-import { Appear, Screen, T } from '@/ui/components';
+import { CatsTop } from '@/ui/CatsTop';
+import { Enter } from '@/ui/Enter';
+import { Page } from '@/ui/PageTop';
+import { PAGE } from '@/ui/tints';
 import { useTheme } from '@/ui/settings';
 import { useMembers } from '@/ui/useMe';
 import { WhoIsThis } from '@/ui/WhoIsThis';
@@ -11,14 +14,12 @@ export default function Who() {
   const { data: members, loading } = useMembers();
   if (!loading && !members.length) return <Redirect href="/onboarding" />;
   return (
-    <Screen style={{ paddingTop: asked ? 4 : 56 }}>
+    <Page tint={PAGE.who}>
       <Stack.Screen options={{ headerShown: asked }} />
-      <Appear style={{ marginBottom: 8 }}>
-        <T weight="bold" size={26} style={{ textAlign: 'center' }}>
-          Whose phone is this?
-        </T>
-      </Appear>
-      <WhoIsThis />
-    </Screen>
+      <CatsTop tint={PAGE.who} clear={!asked} title="Whose phone is this?" />
+      <Enter index={1} style={{ gap: 12 }}>
+        <WhoIsThis />
+      </Enter>
+    </Page>
   );
 }

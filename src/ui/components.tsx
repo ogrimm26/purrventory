@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { BoxCat, CatHead, Mascot } from './SpriteCat';
 import { useSwipeGuard } from './SwipeAway';
 import { formatSize } from '@/domain/amounts';
@@ -39,6 +39,7 @@ import { companionInteraction } from './companionState';
 import { keepStock } from './stockCache';
 import { Light } from './light';
 import { burst, notePressed, noteTouch, onLight, spotOf } from './spark';
+import { COLUMN } from './wide';
 
 const NATIVE = Platform.OS !== 'web';
 
@@ -116,7 +117,7 @@ export function T({ children, style, size = 16, weight = 'regular', color, numbe
 const InRoom = createContext<Room | null>(null);
 
 /** `room`: one of the four tabs. It gets the room's wallpaper, and its edging hanging over the top of the page. */
-export function Screen({ children, scroll = true, style, room }: { children: ReactNode; scroll?: boolean; style?: ViewStyle; room?: Room }) {
+export function Screen({ children, scroll = true, style, room, onScroll, scroller }: { children: ReactNode; scroll?: boolean; style?: ViewStyle; room?: Room; onScroll?: (y: number) => void; scroller?: RefObject<ComponentRef<typeof ScrollView> | null> }) {
   useTheme();
   const who = useId() + ':scroll';
   const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -130,13 +131,16 @@ export function Screen({ children, scroll = true, style, room }: { children: Rea
     companionInteraction(false, who);
   };
   useEffect(() => release, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const pad: ViewStyle = { padding: 16, gap: 12 };
+  const pad: ViewStyle = { padding: 16, gap: 12, width: '100%', maxWidth: COLUMN, alignSelf: 'center' }; // a column in the middle of a wide window
   if (!scroll) return <View style={[{ flex: 1, backgroundColor: C.bg }, pad, style]}>{children}</View>;
   const page = (
     <ScrollView
+      ref={scroller}
       style={{ flex: 1, backgroundColor: room ? undefined : C.bg }}
       contentContainerStyle={[pad, { paddingBottom: 130 }, room && { paddingTop: EDGING + 10 }, style]}
       keyboardShouldPersistTaps="handled"
+      scrollEventThrottle={onScroll ? 50 : undefined}
+      onScroll={onScroll && ((e) => onScroll(e.nativeEvent.contentOffset.y))}
       onScrollBeginDrag={hold}
       onMomentumScrollBegin={hold}
       onScrollEndDrag={() => {

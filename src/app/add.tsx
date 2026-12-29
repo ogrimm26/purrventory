@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { Animated, Easing, Platform, View, type ScrollView } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { randomUUID } from 'expo-crypto';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
@@ -20,13 +19,23 @@ import {
 import { boughtFood } from '@/db/shopping';
 import { useDbQuery } from '@/db/bus';
 import { amountLabel, CATEGORIES, categoryById, pctFromLevel, type Level } from '@/domain/categories';
-import { matchCategory, matchStorage } from '@/domain/foodMatch';
+import { matchCategory, matchFoodIcon, matchStorage } from '@/domain/foodMatch';
 import { guessLife, guessOpenLife } from '@/domain/life';
 import type { SizeUnit } from '@/domain/amounts';
 import { AmountPicker, SizePicker } from '@/ui/AmountPicker';
 import { addDays, addMonths, describeDaysLeft, diffDays, effectiveExpiry, formatDate, formatDay, freshnessOf, isGuessed, moodFor, parseUserDate, today, type IsoDate, type Kind } from '@/domain/expiry';
 import { describeLife, LIFE_STOPS, nearestStop, PRESETS, type Preset } from '@/domain/presets';
-import { Appear, Button, Card, CatFace, Chip, ChipRow, Empty, Field, ItemIcon, Screen, shieldTaps, Squish, T } from '@/ui/components';
+import { Appear, Button, Card, CatFace, Chip, ChipRow, Empty, Field, Icon, ItemIcon, Screen, shieldTaps, Squish, T } from '@/ui/components';
+import { BottomBar } from '@/ui/BottomBar';
+import { Enter } from '@/ui/Enter';
+import { Leap, LEAP_MS, spotsOf, type Jump } from '@/ui/Leap';
+import { SPRING, useReducedMotion } from '@/ui/motion';
+import { Page, Top } from '@/ui/PageTop';
+import { Plate } from '@/ui/Plate';
+import { Roll } from '@/ui/Roll';
+import { TintChip } from '@/ui/TintChip';
+import { categoryTint, daysTint, PAGE, placeTint, tintOf } from '@/ui/tints';
+import { useColumn } from '@/ui/wide';
 import { PawSlider, Segmented, Stepper, Toggle } from '@/ui/controls';
 import { fx } from '@/ui/feedback';
 import { keepData } from '@/ui/keepData';
@@ -36,7 +45,7 @@ import { keepStock, markAdded } from '@/ui/stockCache';
 import { useKeyboardGap } from '@/ui/useKeyboardGap';
 import { useMe } from '@/ui/useMe';
 import type { IconName } from '@/ui/icons';
-import { C } from '@/ui/theme';
+import { C, R } from '@/ui/theme';
 
 /** Only what the person chose. Null (undefined for openLife): not touched, so it follows the food (see `read`). */
 interface Form {
@@ -139,6 +148,10 @@ const toInput = (f: Form, v: ReturnType<typeof read>, bought: IsoDate, locationI
 
 const NO_LIMIT = -1;
 const EDITING = { title: 'Edit item' };
+const NATIVE = Platform.OS !== 'web';
+const GLIDE = Easing.bezier(0.32, 0.72, 0, 1); // as a page comes in (AppStack.web.tsx)
+/** The page has slid in by now: only then is made what is below the first screenful, so that work can't stutter the slide. */
+const SETTLE = 340;
 
 /** Day-first, as people here type dates (the form reads ISO too). */
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
@@ -150,7 +163,7 @@ export default function AddScreen() {
   const params = useLocalSearchParams<{ id?: string; name?: string; place?: string }>();
   const db = useSQLiteContext();
   const router = useRouter();
-  const { width, fontScale } = useWindowDimensions();
+  const { two, room } = useColumn(true);
   const { data: me } = useMe();
   const { data: locs } = useDbQuery(listLocations, [], [] as Location[]);
   const { data: recent } = useDbQuery((d) => recentNames(d, 8), [], [] as NameSuggestion[]);
@@ -199,6 +212,37 @@ export default function AddScreen() {
   const setKind = (k: Kind) => set({ kind: k, category: k === 'prepped' ? 'prep' : f.category === 'prep' ? null : f.category });
   const pickCategory = (id: string) => set({ category: id, ...(id === 'prep' ? { kind: 'prepped' as Kind } : {}) });
 
+  // a food picked from the tray leaps from there to the plate at the top
+  const page = useRef<ComponentRef<typeof View>>(null);
+  const plate = useRef<ComponentRef<typeof View>>(null);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrolled = useRef(0);
+  const still = useReducedMotion();
+  const [jump, setJump] = useState<Jump | null>(null);
+  const [tray, setTray] = useState({ y: 0, h: 0 }); // where it is on the page
+  const [covering, setCovering] = useState(0); // a number: the rest of the form is coming up over the tray, for the so many-th time
+  const cover = () => setCovering((n) => Math.abs(n) + 1);
+  const leap = (food: Jump['food'], from: RefObject<ComponentRef<typeof View> | null>) => {
+    if (!still)
+      spotsOf(page, [from, plate], ([a, b]) =>
+        // to where the plate will be once the page is back at its top
+        setJump((j) => ({ id: (j?.id ?? 0) + 1, food, from: a, to: { ...b, y: b.y + scrolled.current } })),
+      );
+    cover();
+  };
+
+  // back to the top with it, once the page has its new length
+  useEffect(() => {
+    if (covering > 0) scroller.current?.scrollTo({ y: 0, animated: !still });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [covering]);
+
+  const [settled, setSettled] = useState(!!editingId);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(true), SETTLE);
+    return () => clearTimeout(t);
+  }, []);
+
   /** A quick pick or an earlier food: its name, and all we know about it wherever the person hasn't chosen. */
   const pick = (p: Picked) => {
     setPicked(p);
@@ -206,7 +250,7 @@ export default function AddScreen() {
     set({ name: p.name, category: null, ...(p.kind === kind ? {} : { kind: null }) });
     setNameFocused(false);
   };
-  const pickPreset = (p: Preset) => pick({ name: p.name, category: p.category, kind: p.kind, open_life_days: p.openLife });
+  const pickPreset = (p: Preset, from: RefObject<ComponentRef<typeof View> | null>) => (leap(p, from), pick({ name: p.name, category: p.category, kind: p.kind, open_life_days: p.openLife }));
 
   // had it before: the same place, pack and kind as last time
   const again = editingId ? undefined : params.name;
@@ -284,105 +328,54 @@ export default function AddScreen() {
     );
 
   const showQuick = !editingId && !f.name.trim();
+  const ready = !!f.name.trim();
   const presets = PRESETS.filter((p) => p.kind === kind);
-  const room = width / (fontScale || 1); // bigger letters leave room for fewer names
-  const per = room < 250 ? 2 : room < 380 ? 3 : room >= 480 ? 5 : 4;
+  const per = room < 250 ? 2 : room < 370 ? 3 : 4; // bigger letters leave room for fewer names
   const lifeStops = kind === 'prepped' ? LIFE_STOPS : ([NO_LIMIT, ...LIFE_STOPS] as const);
   const lifeValue = v.openLife == null ? (kind === 'prepped' ? 0 : NO_LIMIT) : nearestStop(v.openLife);
   const left = expires ? diffDays(t, expires) : 0;
   const coat = me?.coat ?? 'ginger';
+  const mood = previewDays == null ? (ready ? 'happy' : 'neutral') : v.guessed && previewDays <= 0 ? 'smug' : moodFor(freshnessOf(previewDays));
+  const eatBy = badDate ? 'Check the date above' : preview ? `Eat by ${preview.slice(0, 4) === t.slice(0, 4) ? formatDay(preview) : formatDate(preview)}` : 'No eat-by date';
+  const eatByMore = badDate ? 'Then I’ll work out the eat-by.' : previewDays == null ? 'That’s fine for staples.' : v.guessed && preview === expires ? `${describeDaysLeft(previewDays, true)}, our guess` : describeDaysLeft(previewDays);
 
-  return (
-    <WithBar
-      bar={
-        <>
-          {error ? (
-            <View role="alert">
-              <T color={C.danger} weight="medium" size={15}>
-                {error}
-              </T>
-            </View>
-          ) : null}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <CatFace coat={coat} mood={previewDays == null ? 'neutral' : v.guessed && previewDays <= 0 ? 'smug' : moodFor(freshnessOf(previewDays))} size={44} />
-            <View style={{ flex: 1 }}>
-              <T weight="bold" size={15}>
-                {badDate ? 'Check the date above' : preview ? `Eat by ${preview.slice(0, 4) === t.slice(0, 4) ? formatDay(preview) : formatDate(preview)}` : 'No eat-by date'}
-              </T>
-              <T size={13} color={C.inkSoft}>
-                {badDate ? 'Then I’ll work out the eat-by.' : previewDays == null ? 'That’s fine for staples.' : v.guessed && preview === expires ? `${describeDaysLeft(previewDays, true)}, our guess` : describeDaysLeft(previewDays)}
-              </T>
-            </View>
-            <Button label={editingId ? 'Save' : 'Add it'} icon="done" onPress={save} sfx="none" />
-          </View>
-        </>
-      }
-    >
-      {editingId ? <Stack.Screen options={EDITING} /> : null}
-      {showQuick ? (
-        <Squish onPress={() => router.replace('/putaway')} sfx="open" scaleTo={0.98} style={{ minHeight: 44, justifyContent: 'center', marginVertical: -4 }}>
-          <T size={14} weight="medium" color={C.link}>
-            Several things? Put them away in one go ›
+  const bar = (
+    <>
+      {error ? (
+        <View role="alert">
+          <T color={C.danger} weight="medium" size={15}>
+            {error}
           </T>
-        </Squish>
-      ) : null}
-      <Segmented<Kind>
-        label="Bought or made"
-        value={kind}
-        onChange={setKind}
-        options={[
-          { value: 'bought', label: 'Bought it', icon: 'cart' },
-          { value: 'prepped', label: 'Made it', icon: 'prep' },
-        ]}
-      />
-
-      {showQuick ? (
-        <Appear>
-          <Card style={{ gap: 8 }}>
-            <T weight="bold">Quick picks</T>
-            {Array.from({ length: Math.ceil(presets.length / per) }, (_, row) => (
-              <View key={row} style={{ flexDirection: 'row', gap: 8 }}>
-                {Array.from({ length: per }, (_, k) => presets[row * per + k]).map((p, k) =>
-                  p ? (
-                    <Squish
-                      key={p.name}
-                      onPress={() => pickPreset(p)}
-                      sfx="select"
-                      scaleTo={0.94}
-                      style={{ flex: 1, alignItems: 'center', paddingVertical: 6, borderRadius: 14, backgroundColor: C.bg, borderWidth: 2, borderColor: C.line }}
-                    >
-                      <ItemIcon name={p.name} category={p.category} size={38} />
-                      <T size={12} numberOfLines={2} style={{ textAlign: 'center' }}>
-                        {p.name}
-                      </T>
-                    </Squish>
-                  ) : (
-                    <View key={k} style={{ flex: 1 }} /> // keeps the last row's cells as wide as the rest
-                  ),
-                )}
-              </View>
-            ))}
-            {recent.length ? (
-              <>
-                <T weight="bold" style={{ marginTop: 4 }}>
-                  Add again
-                </T>
-                <ChipRow scroll>
-                  {recent.map((r) => (
-                    <Chip key={r.name} label={r.name} food={r} onPress={() => pick(r)} />
-                  ))}
-                </ChipRow>
-              </>
-            ) : null}
-          </Card>
-        </Appear>
-      ) : null}
-
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
-        <View style={{ marginBottom: 14 }}>
-          <ItemIcon name={f.name} category={category} size={46} />
         </View>
-        <View style={{ flex: 1 }}>
+      ) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Hop on={`${ready} ${mood}`}>
+          <CatFace coat={coat} mood={mood} size={56} />
+        </Hop>
+        <Roll id={`${eatBy} ${eatByMore}`} style={{ flex: 1 }}>
+          <T weight="bold" size={16}>
+            {eatBy}
+          </T>
+          <T size={13} color={C.inkSoft}>
+            {eatByMore}
+          </T>
+        </Roll>
+        {/* pale until there is something to add; then it lights up, the obvious next step */}
+        <Hop on={ready ? 'ready' : ''} swell>
+          <Button label={editingId ? 'Save' : 'Add it'} icon="done" color={ready ? undefined : C.peach} textColor={ready ? undefined : C.ink} onPress={save} sfx="none" />
+        </Hop>
+      </View>
+    </>
+  );
+
+  const top = (
+    <Top tint={PAGE.add} pair beams={0.16} style={{ gap: 14 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        {/* only its food is measured: that is what the leaping one lands on */}
+        <Hop on={jump ? '' : (matchFoodIcon(f.name) ?? category)} swell>
+          <Plate food={{ name: f.name, category }} size={room < 330 ? 84 : 112} well={tintOf(categoryTint(category))[0]} rim={tintOf(categoryTint(category))[1]} bare={!!jump} at={plate} />
+        </Hop>
+        <View style={{ flex: 1, marginBottom: -4 }}>
           <Field
             label="What is it?"
             accessibilityLabel="What is it?"
@@ -390,6 +383,7 @@ export default function AddScreen() {
             value={f.name}
             onChangeText={(name) => {
               typed.current = true;
+              if (showQuick && name.trim()) cover();
               // "Milk" made into "Milk 500 ml" is still that food; anything else starts afresh
               if (picked && !name.toLowerCase().includes(picked.name.toLowerCase())) setPicked(null);
               set({ name });
@@ -400,147 +394,286 @@ export default function AddScreen() {
       </View>
       {nameFocused ? <Suggestions name={f.name} onPick={pick} /> : null}
       <Dupes name={f.name} self={editingId ?? newId} coat={coat} />
+      <Segmented<Kind>
+        label="Bought or made"
+        value={kind}
+        onChange={setKind}
+        options={[
+          { value: 'bought', label: 'Bought it', icon: 'cart' },
+          { value: 'prepped', label: 'Made it', icon: 'prep' },
+        ]}
+      />
+    </Top>
+  );
 
-      <Label>Category</Label>
-      <ChipRow scroll bleed>
-        {CATEGORIES.map((c) => (
-          <Chip key={c.id} label={c.label} icon={c.id as IconName} selected={category === c.id} onPress={() => pickCategory(c.id)} />
-        ))}
-      </ChipRow>
-
-      <Label>Where does it live?</Label>
-      <ChipRow>
-        {/* the main spots (plus the chosen one); every shelf and drawer after "More spots" */}
-        {locs
-          .filter((l) => allSpots || !l.parent_id || l.id === locationId)
-          .map((l) => (
-            <Chip key={l.id} label={l.parent_id ? l.path : l.name} icon={l.parent_id ? undefined : /store/i.test(l.name) ? 'storeroom' : l.storage} selected={locationId === l.id} color={C.lavender} onPress={() => set({ locationId: l.id })} />
+  // picked from, it lies where it was until the form has covered it
+  const treats = showQuick || covering > 0 ? (
+    <View
+      key="tray"
+      pointerEvents={showQuick ? 'auto' : 'none'}
+      onLayout={showQuick ? (e) => setTray({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }) : undefined}
+      style={[{ gap: 12 }, showQuick ? null : { position: 'absolute', top: tray.y, left: 16, right: 16, height: tray.h, overflow: 'hidden' }]}
+    >
+      <Enter index={1} from="below">
+        <Card style={{ gap: 10, backgroundColor: C.raised, borderColor: tintOf('butter')[1] }}>
+          <T weight="bold" size={17}>
+            Quick picks
+          </T>
+          {Array.from({ length: Math.ceil(presets.length / per) }, (_, row) => (
+            <View key={row} style={{ flexDirection: 'row', gap: 8 }}>
+              {Array.from({ length: per }, (_, k) => presets[row * per + k]).map((p, k) =>
+                p ? <Treat key={p.name} food={p} gone={!showQuick && jump?.food.name === p.name} onPick={(from) => pickPreset(p, from)} /> : <View key={k} style={{ flex: 1 }} />, // keeps the last row's cells as wide as the rest
+              )}
+            </View>
           ))}
-        {!allSpots && locs.some((l) => l.parent_id) ? <Chip label="More spots…" onPress={() => setAllSpots(true)} /> : null}
-      </ChipRow>
-      {editingId && !locationId ? (
-        <T size={12} color={C.inkSoft}>
-          Its old place was removed. Pick a new one.
-        </T>
-      ) : null}
-
-      <Label>{kind === 'prepped' ? 'Made on' : 'Bought on'}</Label>
-      <ChipRow>
-        {RECENT_DAYS.map((label, n) => (
-          <Chip key={label} label={label} selected={bought === addDays(t, -n)} onPress={() => set({ boughtOn: dmy(addDays(t, -n)) })} />
-        ))}
-      </ChipRow>
-      <Field label="" accessibilityLabel={kind === 'prepped' ? 'Made on' : 'Bought on'} value={f.boughtOn} onChangeText={(boughtOn) => set({ boughtOn })} hint={bought ? formatDate(bought) : 'DD/MM/YYYY'} />
-
-      {kind === 'bought' ? (
-        <>
-          <Label>Best before / use by (from the pack)</Label>
-          <ChipRow>
-            <Chip label="No date" color={C.lavender} selected={!v.expiresText.trim()} onPress={() => setExpires('')} />
-            {[
-              ['+3 days', addDays(t, 3)],
-              ['+1 week', addDays(t, 7)],
-              ['+1 month', addMonths(t, 1)],
-              ['+3 months', addMonths(t, 3)],
-              ['+6 months', addMonths(t, 6)],
-              ['+1 year', addMonths(t, 12)],
-            ].map(([label, d]) => (
-              <Chip key={label} label={label} selected={expires === d && !v.guessed} onPress={() => setExpires(dmy(d))} />
-            ))}
-          </ChipRow>
-          <Field
-            label=""
-            accessibilityLabel="Best before date"
-            placeholder="DD/MM/YYYY, or tap above"
-            value={v.expiresText}
-            onChangeText={setExpires}
-            hint={
-              !v.expiresText.trim()
-                ? 'Leave empty if there is no date.'
-                : !expires
-                  ? 'That isn’t a real date. Try DD/MM/YYYY.'
-                  : v.guessed
-                    ? left > 0
-                      ? `${describeDaysLeft(left, true).replace(/^a/, 'A')}, our guess. Change it if the pack says so.`
-                      : 'By our guess its day has come: check it. Change this if the pack says otherwise.'
-                    : left > MAX_DAYS
-                      ? 'That’s more than 15 years away. Typo?'
-                      : left < -2 * 366
-                        ? 'That’s years ago. Typo?'
-                        : left < 0
-                          ? `${formatDate(expires)} · already past. Typo, or adding something gone off?`
-                          : `${formatDate(expires)} · ${describeDaysLeft(left)}`
-            }
-          />
-          <Card style={{ gap: 8 }}>
-            <Toggle label="Already opened" icon="open" value={f.opened} onChange={(opened) => set({ opened })} />
-            {v.openedOn ? (
-              <ChipRow>
-                {RECENT_DAYS.map((label, n) => (
-                  <Chip key={label} label={label} selected={v.openedOn === addDays(t, -n)} onPress={() => set({ openedOn: addDays(t, -n) })} />
+          {recent.length ? (
+            <>
+              <T weight="bold" style={{ marginTop: 4 }}>
+                Add again
+              </T>
+              <ChipRow scroll>
+                {recent.map((r) => (
+                  <TintChip key={r.name} label={r.name} tint={categoryTint(r.category)} food={r} onPress={() => (cover(), pick(r))} />
                 ))}
-                {v.openedOn < addDays(t, -2) ? <Chip label={formatDate(v.openedOn)} selected /> : null}
               </ChipRow>
-            ) : null}
-          </Card>
-        </>
-      ) : null}
+            </>
+          ) : null}
+        </Card>
+      </Enter>
+      <Enter index={2} from="below">
+        <Squish
+          onPress={() => router.replace('/putaway')}
+          sfx="open"
+          edge={tintOf(PAGE.putaway)[1]}
+          style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 6, borderRadius: R.md, borderWidth: 2, borderColor: tintOf(PAGE.putaway)[1], backgroundColor: tintOf(PAGE.putaway)[0] }}
+        >
+          <Icon name="cart" size={28} />
+          <T size={15} weight="medium" style={{ flex: 1 }}>
+            Several things? Put them away in one go ›
+          </T>
+        </Squish>
+      </Enter>
+    </View>
+  ) : null;
 
-      {showMore ? (
-        <>
-          <Label>How much is there?</Label>
-          <Card style={{ gap: 14 }}>
-            <SizePicker key={picked?.name ?? ''} category={category} qty={v.size.qty} unit={v.size.unit} onChange={(qty, unit) => set({ size: { qty, unit } })} />
-            <AmountPicker level={f.level} pct={f.pct} onChange={(level, pct) => set({ level, pct })} />
-            <Stepper label="How many? (eggs, cans…)" name="How many" value={f.count} onChange={(count) => set({ count })} />
-          </Card>
+  // below the tray nobody sees it yet; without the tray, or beside it, it is needed at once
+  const rest =
+    settled || !showQuick || two ? (
+      <Rise key="rest" lap={covering} from={two ? 0 : tray.h} onDone={() => setCovering((n) => -Math.abs(n))}>
+        <Label icon="other">Category</Label>
+        <ChipRow scroll={!two} bleed={!two}>
+          {CATEGORIES.map((c) => (
+            <TintChip key={c.id} label={c.label} tint={categoryTint(c.id)} icon={c.id as IconName} selected={category === c.id} onPress={() => pickCategory(c.id)} />
+          ))}
+        </ChipRow>
 
-          <Label>{kind === 'prepped' ? 'How long does it keep?' : 'How long does it keep once opened?'}</Label>
-          <Card style={{ gap: 4 }}>
-            <PawSlider
-              name={kind === 'prepped' ? 'How long does it keep?' : 'How long does it keep once opened?'}
-              stops={lifeStops}
-              value={lifeValue as (typeof lifeStops)[number]}
-              onChange={(n) => set({ openLife: n === NO_LIMIT ? null : n })}
-              label={(n) => describeLife(n === NO_LIMIT ? null : n, kind)}
-              color={C.peachDeep}
-              ends={[kind === 'prepped' ? 'Same day' : 'No limit', '1 year']}
+        <Label icon="pin">Where does it live?</Label>
+        <ChipRow>
+          {/* the main spots (plus the chosen one); every shelf and drawer after "More spots" */}
+          {locs
+            .filter((l) => allSpots || !l.parent_id || l.id === locationId)
+            .map((l) => (
+              <TintChip key={l.id} label={l.parent_id ? l.path : l.name} tint={placeTint(l)} icon={l.parent_id ? undefined : /store/i.test(l.name) ? 'storeroom' : l.storage} selected={locationId === l.id} onPress={() => set({ locationId: l.id })} />
+            ))}
+          {!allSpots && locs.some((l) => l.parent_id) ? <Chip label="More spots…" onPress={() => setAllSpots(true)} /> : null}
+        </ChipRow>
+        {editingId && !locationId ? (
+          <T size={12} color={C.inkSoft}>
+            Its old place was removed. Pick a new one.
+          </T>
+        ) : null}
+
+        <Label icon={kind === 'prepped' ? 'prep' : 'cart'}>{kind === 'prepped' ? 'Made on' : 'Bought on'}</Label>
+        <ChipRow>
+          {RECENT_DAYS.map((label, n) => (
+            <TintChip key={label} label={label} tint="lavender" selected={bought === addDays(t, -n)} onPress={() => set({ boughtOn: dmy(addDays(t, -n)) })} />
+          ))}
+        </ChipRow>
+        <Field label="" accessibilityLabel={kind === 'prepped' ? 'Made on' : 'Bought on'} value={f.boughtOn} onChangeText={(boughtOn) => set({ boughtOn })} hint={bought ? formatDate(bought) : 'DD/MM/YYYY'} />
+
+        {kind === 'bought' ? (
+          <>
+            <Label icon="calendar">Best before / use by (from the pack)</Label>
+            <ChipRow>
+              <TintChip label="No date" tint="lavender" selected={!v.expiresText.trim()} onPress={() => setExpires('')} />
+              {[
+                ['+3 days', addDays(t, 3)],
+                ['+1 week', addDays(t, 7)],
+                ['+1 month', addMonths(t, 1)],
+                ['+3 months', addMonths(t, 3)],
+                ['+6 months', addMonths(t, 6)],
+                ['+1 year', addMonths(t, 12)],
+              ].map(([label, d]) => (
+                <TintChip key={label} label={label} tint={daysTint(diffDays(t, d))} selected={expires === d && !v.guessed} onPress={() => setExpires(dmy(d))} />
+              ))}
+            </ChipRow>
+            <Field
+              label=""
+              accessibilityLabel="Best before date"
+              placeholder="DD/MM/YYYY, or tap above"
+              value={v.expiresText}
+              onChangeText={setExpires}
+              hint={
+                !v.expiresText.trim()
+                  ? 'Leave empty if there is no date.'
+                  : !expires
+                    ? 'That isn’t a real date. Try DD/MM/YYYY.'
+                    : v.guessed
+                      ? left > 0
+                        ? `${describeDaysLeft(left, true).replace(/^a/, 'A')}, our guess. Change it if the pack says so.`
+                        : 'By our guess its day has come: check it. Change this if the pack says otherwise.'
+                      : left > MAX_DAYS
+                        ? 'That’s more than 15 years away. Typo?'
+                        : left < -2 * 366
+                          ? 'That’s years ago. Typo?'
+                          : left < 0
+                            ? `${formatDate(expires)} · already past. Typo, or adding something gone off?`
+                            : `${formatDate(expires)} · ${describeDaysLeft(left)}`
+              }
             />
-            <T size={12} color={C.inkSoft}>
-              Filled in from the category as a rough guide. Check the pack.
-            </T>
-          </Card>
+            <Card style={{ gap: 8, borderColor: tintOf('mint')[1] }}>
+              <Toggle label="Already opened" icon="open" value={f.opened} onChange={(opened) => set({ opened })} />
+              {v.openedOn ? (
+                <ChipRow>
+                  {RECENT_DAYS.map((label, n) => (
+                    <TintChip key={label} label={label} tint="mint" selected={v.openedOn === addDays(t, -n)} onPress={() => set({ openedOn: addDays(t, -n) })} />
+                  ))}
+                  {v.openedOn < addDays(t, -2) ? <TintChip label={formatDate(v.openedOn)} tint="mint" selected /> : null}
+                </ChipRow>
+              ) : null}
+            </Card>
+          </>
+        ) : null}
 
-          <Field label="Note (optional)" accessibilityLabel="Note" placeholder="e.g. for Sunday's biryani" maxLength={2000} value={f.note} onChangeText={(note) => set({ note })} />
-        </>
-      ) : (
-        <Chip label="More details: amount, pack size, note" icon="more" onPress={() => setShowMore(true)} />
-      )}
+        {showMore ? (
+          <>
+            <Label icon="amount">How much is there?</Label>
+            <Card style={{ gap: 14, borderColor: tintOf('butter')[1] }}>
+              <SizePicker key={picked?.name ?? ''} category={category} qty={v.size.qty} unit={v.size.unit} onChange={(qty, unit) => set({ size: { qty, unit } })} />
+              <AmountPicker level={f.level} pct={f.pct} onChange={(level, pct) => set({ level, pct })} />
+              <Stepper label="How many? (eggs, cans…)" name="How many" value={f.count} onChange={(count) => set({ count })} />
+            </Card>
+
+            <Label icon="hourglass">{kind === 'prepped' ? 'How long does it keep?' : 'How long does it keep once opened?'}</Label>
+            <Card style={{ gap: 4, borderColor: tintOf('peach')[1] }}>
+              <PawSlider
+                name={kind === 'prepped' ? 'How long does it keep?' : 'How long does it keep once opened?'}
+                stops={lifeStops}
+                value={lifeValue as (typeof lifeStops)[number]}
+                onChange={(n) => set({ openLife: n === NO_LIMIT ? null : n })}
+                label={(n) => describeLife(n === NO_LIMIT ? null : n, kind)}
+                color={C.peachDeep}
+                ends={[kind === 'prepped' ? 'Same day' : 'No limit', '1 year']}
+              />
+              <T size={12} color={C.inkSoft}>
+                Filled in from the category as a rough guide. Check the pack.
+              </T>
+            </Card>
+
+            <Field label="Note (optional)" accessibilityLabel="Note" placeholder="e.g. for Sunday's biryani" maxLength={2000} value={f.note} onChangeText={(note) => set({ note })} />
+          </>
+        ) : (
+          <Chip label="More details: amount, pack size, note" icon="more" onPress={() => setShowMore(true)} />
+        )}
+      </Rise>
+    ) : null;
+
+  return (
+    <WithBar bar={bar} over={jump ? <Leap key={jump.id} jump={jump} onLand={() => setJump(null)} /> : null} page={page}>
+      {editingId ? <Stack.Screen options={EDITING} /> : null}
+      <Page tint={PAGE.add} pair scroller={scroller} onScroll={(y) => (scrolled.current = y)} style={{ paddingBottom: 52 }}>
+        {top}
+        {two && !editingId ? (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 20 }}>
+            {showQuick ? <View style={{ flex: 1 }}>{treats}</View> : null}
+            <View style={{ flex: 1 }}>{rest}</View>
+          </View>
+        ) : (
+          <>
+            {treats}
+            {rest}
+          </>
+        )}
+      </Page>
     </WithBar>
   );
 }
 
 const RECENT_DAYS = ['Today', 'Yesterday', '2 days ago'];
 
-/** The form scrolls; what it comes to and the button that saves it stay in reach below, above the keyboard. */
-function WithBar({ bar, children }: { bar: ReactNode; children: ReactNode }) {
+/** The form scrolls; what it comes to and the button that saves it stay in reach below, above the keyboard. `over`: drawn over all of it. */
+function WithBar({ bar, over, page, children }: { bar: ReactNode; over: ReactNode; page: RefObject<ComponentRef<typeof View> | null>; children: ReactNode }) {
   useTheme();
-  const insets = useSafeAreaInsets();
   const { ref, gap } = useKeyboardGap();
   return (
     <View ref={ref} style={{ flex: 1, backgroundColor: C.bg, paddingBottom: gap }}>
-      <View style={{ flex: 1 }}>
-        <Screen style={{ paddingTop: 8, paddingBottom: 24 }}>{children}</Screen>
+      <View ref={page} collapsable={false} style={{ flex: 1 }}>
+        <View style={{ flex: 1 }}>{children}</View>
+        <BottomBar gap={!!gap}>{bar}</BottomBar>
+        {over}
       </View>
-      <View style={{ gap: 6, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 + (gap ? 0 : insets.bottom), backgroundColor: C.tabBar, borderTopWidth: 2, borderTopColor: C.line }}>{bar}</View>
     </View>
   );
 }
 
-function Label({ children }: { children: string }) {
+/** One food on the tray: big, on the colour of its kind. */
+function Treat({ food, gone, onPick }: { food: Preset; /** it has just leapt out */ gone: boolean; onPick: (from: RefObject<ComponentRef<typeof View> | null>) => void }) {
+  useTheme();
+  const picture = useRef<ComponentRef<typeof View>>(null);
+  const [face, edge] = tintOf(categoryTint(food.category));
   return (
-    <View style={{ marginTop: 6 }}>
-      <T weight="medium" size={14} color={C.inkSoft}>
+    <Squish onPress={() => onPick(picture)} sfx="select" edge={edge} style={{ flex: 1, alignItems: 'center', gap: 1, paddingTop: 5, paddingBottom: 6, paddingHorizontal: 2, borderRadius: R.md, borderWidth: 2, borderColor: edge, backgroundColor: face }}>
+      <View ref={picture} collapsable={false} style={{ opacity: gone ? 0 : 1 }}>
+        <ItemIcon name={food.name} category={food.category} size={52} />
+      </View>
+      <T size={13} weight="medium" numberOfLines={2} style={{ textAlign: 'center' }}>
+        {food.name}
+      </T>
+    </Squish>
+  );
+}
+
+/** A little jump each time `on` becomes something new (nothing: none), and `swell`s instead where there is no room above. */
+function Hop({ on, swell, children }: { on: string; swell?: boolean; children: ReactNode }) {
+  const still = useReducedMotion();
+  const [v] = useState(() => new Animated.Value(0));
+  const was = useRef(on);
+  useEffect(() => {
+    if (on === was.current) return;
+    was.current = on;
+    if (!on || still) return;
+    v.setValue(swell ? 1 : 0.6);
+    Animated.spring(v, { toValue: 0, ...SPRING.pop, useNativeDriver: NATIVE }).start();
+  }, [on, swell, still, v]);
+  return (
+    <Animated.View style={{ transform: swell ? [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] : [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -14] }) }] }}>{children}</Animated.View>
+  );
+}
+
+/** The rest of the form. Each new `lap` (above 0) it slides up over the tray, `from` so far below, behind the food that has just leapt out of it. */
+function Rise({ lap, from, onDone, children }: { lap: number; from: number; onDone: () => void; children: ReactNode }) {
+  const still = useReducedMotion();
+  const [v] = useState(() => new Animated.Value(0));
+  const done = useRef(onDone);
+  useEffect(() => {
+    done.current = onDone;
+  });
+  // before the browser shows the form in its new place
+  useLayoutEffect(() => {
+    if (lap <= 0) return;
+    if (still || !from) return done.current();
+    v.setValue(from);
+    Animated.timing(v, { toValue: 0, duration: LEAP_MS, easing: GLIDE, useNativeDriver: NATIVE }).start(({ finished }) => finished && done.current());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lap]);
+  return <Animated.View style={{ gap: 12, marginHorizontal: -16, paddingHorizontal: 16, backgroundColor: C.bg, transform: [{ translateY: v }] }}>{children}</Animated.View>;
+}
+
+function Label({ children, icon }: { children: string; icon: IconName }) {
+  return (
+    <View style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Icon name={icon} size={24} />
+      <T weight="bold" style={{ flexShrink: 1 }}>
         {children}
       </T>
     </View>
@@ -552,7 +685,7 @@ function Suggestions({ name, onPick }: { name: string; onPick: (s: NameSuggestio
   const { data: suggestions } = useDbQuery((d) => suggestNames(d, name), [name], [] as NameSuggestion[]);
   if (!suggestions.length || (suggestions.length === 1 && suggestions[0].name === name)) return null;
   return (
-    <Card style={{ marginTop: -8, paddingVertical: 4 }}>
+    <Card style={{ marginTop: -14, paddingVertical: 4 }}>
       {suggestions.map((s) => (
         <Squish key={s.name} onPress={() => onPick(s)} sfx="select" scaleTo={0.98}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}>

@@ -9,7 +9,7 @@ import { migrate } from '@/db/schema';
 import { C, PALETTES } from '@/ui/theme';
 import { SettingsProvider, useTheme } from '@/ui/settings';
 import { OverlayHost } from '@/ui/overlay';
-import { Button, Icon, T } from '@/ui/components';
+import { Loading, Trouble } from '@/ui/Trouble';
 import { useDayRollover } from '@/db/bus';
 import { useReminderSync } from '@/ui/reminders';
 import { begin } from '@/sync/engine';
@@ -19,23 +19,6 @@ import { keepData } from '@/ui/keepData';
 import { OneWindow, useLetGo } from '@/ui/oneWindow';
 import { useOffline } from '@/ui/offline';
 import '@/ui/Install'; // here from the start: Chrome's offer to install comes before the card is on screen
-
-/** Stands still on purpose: on the web an Animated loop re-renders every frame, which kept the app from ever taking over. */
-function Loading() {
-  return (
-    <View
-      style={{
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: C.bg,
-      }}
-    >
-      {/* a paw, not a cat: until the database opens we don't know whose cat to show */}
-      <Icon name="paw" size={72} muted />
-    </View>
-  );
-}
 
 function Shell() {
   const scheme = useTheme();
@@ -113,16 +96,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
     : refused
       ? ['Nowhere to keep your list', 'This browser won’t let me keep your list. Private windows can do that. Try a normal window.']
       : ['Something tripped over the cat', 'Your food list is still on this phone.'];
-  return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: C.bg }}>
-      <Icon name="paw" size={72} />
-      <T weight="bold" size={20} style={{ textAlign: 'center' }}>
-        {title}
-      </T>
-      <T style={{ textAlign: 'center' }}>{words}</T>
-      <Button label="Try again" onPress={() => (Platform.OS === 'web' ? window.location.reload() : retry())} />
-    </View>
-  );
+  return <Trouble title={title} words={words} action="Try again" onPress={() => (Platform.OS === 'web' ? window.location.reload() : retry())} />;
 }
 
 export default function RootLayout() {

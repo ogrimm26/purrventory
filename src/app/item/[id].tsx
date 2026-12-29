@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Mascot } from '@/ui/SpriteCat';
 import { Animated, Platform, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -9,20 +9,25 @@ import { useDbQuery } from '@/db/bus';
 import { amountFill, amountLabel, isLow, type Level } from '@/domain/categories';
 import { formatSize } from '@/domain/amounts';
 import { addDays, describeAgo, describeDaysLeft, formatDate, formatDay, isGuessed, moodFor, today } from '@/domain/expiry';
-import { Appear, Button, Card, CatFace, Chip, ChipRow, FreshBadge, Icon, ItemIcon, Screen, SectionTitle, shieldTaps, T } from '@/ui/components';
+import { Appear, Button, Card, CatFace, ChipRow, FreshBadge, Icon, Screen, SectionTitle, shieldTaps, Squish, T } from '@/ui/components';
 import { JuiceBar } from '@/ui/controls';
+import { Enter } from '@/ui/Enter';
+import { Page, Top } from '@/ui/PageTop';
+import { Plate } from '@/ui/Plate';
+import { TintChip } from '@/ui/TintChip';
+import { freshTint, placeTint, ringColor, tintOf, type Tint } from '@/ui/tints';
+import { useColumn } from '@/ui/wide';
 import { UseFlow } from '@/ui/UseFlow';
 import { fx } from '@/ui/feedback';
 import { finish, goneToast, listedFor, notGone, notSaved, openedText, shortName, stillGood, toast } from '@/ui/overlay';
-import { WithTabBar } from '@/ui/QuickBar';
+import { BackButton, WithTabBar } from '@/ui/QuickBar';
 import { clearAdded, knownStock, wasJustAdded } from '@/ui/stockCache';
 import { SPRING, useReducedMotion } from '@/ui/motion';
 import { useTheme } from '@/ui/settings';
 import { useMe } from '@/ui/useMe';
 import type { IconName } from '@/ui/icons';
 import { Peeker, useHouseholdCoats } from '@/ui/companions';
-import { HeroScene } from '@/ui/HeroScene';
-import { C } from '@/ui/theme';
+import { C, R } from '@/ui/theme';
 
 const NATIVE = Platform.OS !== 'web';
 
@@ -61,10 +66,22 @@ export default function ItemScreen() {
   const who = me?.id ?? null;
 
   const coats = useHouseholdCoats();
+  const { two, room, width, max } = useColumn(true);
+  const tint: Tint = item ? (item.status === 'active' ? freshTint(item.freshness) : item.status === 'finished' ? 'mint' : 'rose') : 'lavender';
+  const face = tintOf(tint)[0];
+  // one object per colour: a new one at every render redraws the header each time
+  const header = useMemo(() => ({ title: '', headerStyle: { backgroundColor: face }, headerLeft: () => <BackButton pair /> }), [face]);
   if (!item)
     return (
       <WithTabBar>
-        <Screen>{loading ? null : <T>This item ran away.</T>}</Screen>
+        <Screen>
+          {loading ? null : (
+            <Appear style={{ alignItems: 'center', gap: 6, paddingVertical: 24 }}>
+              <Mascot mood="smug" height={92} />
+              <T>This item ran away.</T>
+            </Appear>
+          )}
+        </Screen>
       </WithTabBar>
     );
 
@@ -81,12 +98,12 @@ export default function ItemScreen() {
     <Appear>
       <ChipRow>
         {locs.map((l) => (
-          <Chip
+          <TintChip
             key={l.id}
+            tint={placeTint(l)}
             label={l.parent_id ? l.path : l.name}
             icon={l.parent_id ? undefined : /store/i.test(l.name) ? 'storeroom' : l.storage}
             selected={l.id === item.location_id}
-            color={C.lavender}
             sfx="none"
             onPress={() =>
               save({ type: 'moved', locationId: l.id }, () => {
@@ -114,203 +131,250 @@ export default function ItemScreen() {
     router.push({ pathname: '/add', params: { name: item.name } });
   };
 
-  return (
-    <WithTabBar>
-      <Screen>
-        <Stack.Screen options={UNTITLED} />
-        {/* the name, up in the empty space beside the peeking cat (the padding is the cat's) */}
-        <View style={{ minHeight: 36, marginTop: -14, paddingRight: 112, justifyContent: 'center' }}>
-          <T weight="bold" size={longName ? 22 : 28} numberOfLines={4} style={{ lineHeight: longName ? 26 : 34 }}>
+  const plate = Math.min(168, Math.max(116, room * 0.4));
+  const stage = (
+    <Top tint={tint} pair beams={1 - plate / 2 / (Math.min(width, max) - 32)} style={{ flexDirection: 'row', alignItems: 'center', minHeight: plate + 46, paddingBottom: 40 }}>
+      <View style={{ flex: 1, gap: 6, alignSelf: 'stretch', justifyContent: 'space-between' }}>
+        <View style={{ gap: 6 }}>
+          <T weight="bold" size={longName ? 22 : 30} numberOfLines={4} style={{ lineHeight: longName ? 26 : 35 }}>
             {item.name}
           </T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Icon name="pin" size={18} />
+            <T size={15} weight="medium" style={{ flexShrink: 1 }}>
+              {item.location_path ?? 'No place yet'}
+            </T>
+          </View>
         </View>
-        <Peeker coat={coats[1]} right={30}>
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.peach, borderColor: C.heroLine }}>
-            <HeroScene plain />
-            <Mascot mood={active ? (item.freshness === 'expired' ? 'neutral' : moodFor(item.freshness)) : item.status === 'finished' ? 'happy' : 'neutral'} height={88} cue={isNew ? HELLO : undefined} />
-            <View style={{ flex: 1, gap: 4, alignItems: 'center' }}>
-              <PopIn on={isNew}>
-                <ItemIcon name={item.name} category={item.category} size={56} />
-              </PopIn>
-              {active ? (
-                <FreshBadge item={item} hero />
-              ) : (
-                <T weight="medium">{item.status === 'finished' ? 'Finished. Nicely done!' : 'Thrown out'}</T>
-              )}
-            </View>
-          </Card>
-        </Peeker>
-
-        <Card style={{ gap: 10 }}>
-          <Row icon="pin" k="Where" v={item.location_path ?? 'No place yet'} />
-          <Row icon={item.kind === 'prepped' ? 'prep' : 'cart'} k={item.kind === 'prepped' ? 'Made' : 'Bought'} v={`${formatDate(item.bought_on)} (${describeAgo(item.bought_on, t)})`} />
-          {item.expires_on ? <Row icon="calendar" k="Best before" v={item.expires_guess ? `${formatDay(item.expires_on)} (our guess)` : formatDate(item.expires_on)} /> : null}
-          {item.kind === 'bought' ? <Row icon="open" k="Opened" v={item.opened_on ? `${formatDate(item.opened_on)} (${describeAgo(item.opened_on, t)})` : 'Still sealed'} /> : null}
-          {/* gone: how long it keeps and when to eat it no longer matter */}
-          {active && item.open_life_days != null ? (
-            <Row icon="hourglass" k="Keeps for" v={`${item.open_life_days} day${item.open_life_days === 1 ? '' : 's'} ${item.kind === 'prepped' ? 'after making' : 'once opened'}`} />
-          ) : null}
-          {active ? <Row icon="calendar" k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left, isGuessed(item))}`} bold /> : null}
-          <View style={{ gap: 4 }}>
-            <Row
-              icon="amount"
-              k="Amount"
-              v={active ? [formatSize(item.size_qty, item.size_unit), item.count != null ? `${item.count} left` : item.level === 'na' ? '' : amountLabel(item.level, item.pct)].filter(Boolean).join(' · ') || 'Not tracked' : 'None left'}
-            />
-            {active && fill != null ? <JuiceBar fill={fill} /> : null}
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Icon name="cats" size={24} />
-              <T color={C.inkSoft}>Last used</T>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {item.last_used_coat && nameOf(item.last_used_name) === item.last_used_name ? <CatFace coat={item.last_used_coat} size={26} /> : null}
-              <T weight="medium">{item.last_used_on ? `${cap(nameOf(item.last_used_name))}, ${describeAgo(item.last_used_on, t)}` : 'Never'}</T>
-            </View>
-          </View>
-          {item.note ? <Row icon="edit" k="Note" v={item.note} /> : null}
-        </Card>
-
-        {active ? (
-          <>
-            <SectionTitle icon="paw">What changed?</SectionTitle>
-            {homeless ? move : null}
-            {homeless ? places : null}
-            {item.check && item.days_left != null ? (
-              <>
-                <T size={15}>Our guess was {formatDay(addDays(t, item.days_left))}. Smell it, look at it, then decide.</T>
-                <Button
-                  icon="done"
-                  label="Still good"
-                  sfx="none"
-                  onPress={() => {
-                    shieldTaps(); // the buttons below move up under the finger
-                    stillGood(db, item, who).catch(notSaved);
-                  }}
-                />
-              </>
-            ) : null}
-            {/* gone off: throwing it is the likely job, so it leads */}
-            {item.freshness === 'expired' ? (
-              <Button
-                icon="trash"
-                label="It’s gone off: throw it out"
-                color={C.rose}
-                textColor={C.ink}
-                sfx="none"
-                onPress={() => {
-                  shieldTaps();
-                  fx.tossing([item]);
-                  save({ type: 'discarded' }, () => {
-                    fx.discarded();
-                    goneToast(db, [id], who, `Thrown out: ${shortName(item.name)}. Bye!`, 'sad');
-                  });
-                }}
-              />
-            ) : null}
-            <UseFlow item={item} locs={locs} who={who} quiet={item.freshness === 'expired' || item.check || homeless} moving={use === 'move'} />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {item.kind === 'bought' && !item.opened_on ? (
-                <Button
-                  small
-                  icon="open"
-                  label="Opened today"
-                  variant="soft"
-                  sfx="none"
-                  onPress={() => {
-                    shieldTaps(); // Move slides in under the finger
-                    save({ type: 'opened' }, () => {
-                      fx.saved();
-                      toast(openedText(item), { icon: 'clock' });
-                    });
-                  }}
-                />
-              ) : null}
-              {homeless ? null : move}
-              <Button small icon="edit" label="Edit" variant="ghost" onPress={() => (shieldTaps(350), router.push({ pathname: '/add', params: { id } }))} />
-            </View>
-            {homeless ? null : places}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-              <Button
-                style={{ flex: 1, paddingHorizontal: 10 }}
-                icon="sparkle"
-                label="Finished it"
-                color={C.mint}
-                textColor={C.ink}
-                sfx="none"
-                onPress={() => {
-                  shieldTaps(); // a burst of taps logs it once
-                  finish(db, item, who).catch(notSaved);
-                }}
-              />
-              <Button
-                style={{ flex: 1, paddingHorizontal: 10 }}
-                icon="trash"
-                label="Threw it out"
-                color={C.rose}
-                textColor={C.ink}
-                sfx="none"
-                onPress={() => {
-                  shieldTaps();
-                  fx.tossing([item]);
-                  save({ type: 'discarded' }, () => {
-                    fx.discarded();
-                    goneToast(db, [id], who, `Thrown out: ${shortName(item.name)}. Next time!`, 'sad');
-                  });
-                }}
-              />
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Button small icon="cart" label="Put on the list" variant="ghost" sfx="none" style={{ flexGrow: 1 }} onPress={putOnList} />
-              <Button small icon="more" label="Add another" variant="ghost" style={{ flexGrow: 1 }} onPress={buyAgain} />
-            </View>
-          </>
-        ) : (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button
-              label="We still have it"
-              variant="ghost"
-              style={{ flex: 1, paddingHorizontal: 10 }}
-              sfx="none"
-              onPress={() =>
-                undoFinish(db, [id], listedFor(id), who).then(() => {
-                  notGone(id);
-                  fx.undone();
-                  toast('Back in the stash!');
-                }, notSaved)
-              }
-            />
-            <Button label="Add it again" icon="cart" style={{ flex: 1, paddingHorizontal: 10 }} onPress={buyAgain} />
-          </View>
-        )}
-
-        <SectionTitle icon="history">History</SectionTitle>
-        {events.map((e, k) => (
-          <Appear key={e.id} index={k}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              {e.member_coat && nameOf(e.member_name) === e.member_name ? <CatFace coat={e.member_coat} size={26} /> : <Icon name="paw" size={22} muted />}
-              <T size={14} style={{ flex: 1 }}>
-                <T size={14} weight="medium">
-                  {cap(nameOf(e.member_name))}
-                </T>{' '}
-                {e.action === 'put_back'
-                  ? `put it back in ${pathOf(e.detail) ?? 'its spot'}`
-                  : e.action === 'moved'
-                    ? `moved it to ${pathOf(e.detail) ?? 'a new spot'}`
-                    : ACTION_TEXT[e.action] ?? e.action}
-                {e.action === 'used' && e.detail && item.count == null ? ` (now ${usedDetail(e.detail)})` : ''} · {describeAgo(today(new Date(e.at)), t)}
+        {/* it sits on the hill, not in the air over it */}
+        <View style={{ alignItems: 'flex-start', marginLeft: 6, marginBottom: -33 }}>
+          <Mascot mood={active ? (item.freshness === 'expired' ? 'neutral' : moodFor(item.freshness)) : item.status === 'finished' ? 'happy' : 'neutral'} height={92} cue={isNew ? HELLO : undefined} />
+        </View>
+      </View>
+      <View style={{ alignItems: 'center' }}>
+        <PopIn on={isNew}>
+          <Plate food={item} size={plate} well={face} rim={tintOf(tint)[1]} ring={ringColor(item.freshness)} days={active ? item.days_left : null} />
+        </PopIn>
+        <View style={{ marginTop: -22, alignItems: 'center', maxWidth: plate + 20 }}>
+          {active ? (
+            <FreshBadge item={item} hero />
+          ) : (
+            <View style={{ borderRadius: R.pill, backgroundColor: C.card, borderWidth: 2, borderColor: tintOf(tint)[1], paddingHorizontal: 12, paddingVertical: 4 }}>
+              <T weight="bold" style={{ textAlign: 'center' }}>
+                {item.status === 'finished' ? 'Finished. Nicely done!' : 'Thrown out'}
               </T>
             </View>
-          </Appear>
+          )}
+        </View>
+      </View>
+    </Top>
+  );
+  const amount = [formatSize(item.size_qty, item.size_unit), item.count != null ? `${item.count} left` : item.level === 'na' ? '' : amountLabel(item.level, item.pct)].filter(Boolean).join(' · ');
+
+  const amountCard = active ? (
+    <Peeker coat={coats[1]} right={30}>
+      <Card style={{ gap: 8, paddingVertical: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Icon name="amount" size={24} />
+          <T color={C.inkSoft}>Amount</T>
+          <T weight="bold" size={17} style={{ flex: 1, textAlign: 'right' }}>
+            {amount || 'Not tracked'}
+          </T>
+        </View>
+        {fill != null ? <JuiceBar fill={fill} /> : null}
+      </Card>
+    </Peeker>
+  ) : null;
+
+  const facts = (
+    <Card style={{ gap: 14 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 14, columnGap: 8 }}>
+        {active ? <Fact icon="calendar" tint={tint} k="Eat by" v={item.days_left == null ? 'No date' : `${formatDate(addDays(t, item.days_left))} · ${describeDaysLeft(item.days_left, isGuessed(item))}`} bold wide={room < 300} /> : null}
+        {item.expires_on ? <Fact icon="calendar" tint="rose" k="Best before" v={item.expires_guess ? `${formatDay(item.expires_on)} (our guess)` : formatDate(item.expires_on)} wide={room < 300} /> : null}
+        <Fact icon={item.kind === 'prepped' ? 'prep' : 'cart'} tint="lavender" k={item.kind === 'prepped' ? 'Made' : 'Bought'} v={`${formatDate(item.bought_on)} (${describeAgo(item.bought_on, t)})`} wide={room < 300} />
+        {item.kind === 'bought' ? <Fact icon="open" tint="mint" k="Opened" v={item.opened_on ? `${formatDate(item.opened_on)} (${describeAgo(item.opened_on, t)})` : 'Still sealed'} wide={room < 300} /> : null}
+        {/* gone: how long it keeps and when to eat it no longer matter */}
+        {active && item.open_life_days != null ? (
+          <Fact icon="hourglass" tint="butter" k="Keeps for" v={`${item.open_life_days} day${item.open_life_days === 1 ? '' : 's'} ${item.kind === 'prepped' ? 'after making' : 'once opened'}`} wide={room < 300} />
+        ) : null}
+        <Fact
+          icon="cats"
+          tint="peach"
+          face={item.last_used_coat && nameOf(item.last_used_name) === item.last_used_name ? item.last_used_coat : undefined}
+          k="Last used"
+          v={item.last_used_on ? `${cap(nameOf(item.last_used_name))}, ${describeAgo(item.last_used_on, t)}` : 'Never'}
+          wide={room < 300}
+        />
+        {active ? null : <Fact icon="amount" tint="lavender" k="Amount" v="None left" wide={room < 300} />}
+        {item.note ? <Fact icon="edit" tint="butter" k="Note" v={item.note} wide /> : null}
+      </View>
+    </Card>
+  );
+
+  /** The small jobs, all of a size: they read as one row of pictures. */
+  const small: { icon: IconName; label: string; tint: Tint; quiet?: boolean; onPress: () => void }[] = [
+    ...(item.kind === 'bought' && !item.opened_on
+      ? [
+          {
+            icon: 'open' as const,
+            label: 'Opened today',
+            tint: 'lavender' as const,
+            quiet: true,
+            onPress: () => {
+              shieldTaps(); // the others close up under the finger
+              save({ type: 'opened' }, () => {
+                fx.saved();
+                toast(openedText(item), { icon: 'clock' });
+              });
+            },
+          },
+        ]
+      : []),
+    ...(homeless ? [] : [{ icon: 'move' as const, label: 'Move', tint: 'mint' as const, onPress: () => setMoving((m) => !m) }]),
+    { icon: 'edit', label: 'Edit', tint: 'butter', onPress: () => (shieldTaps(350), router.push({ pathname: '/add', params: { id } })) },
+    { icon: 'cart', label: 'Put on the list', tint: 'peach', quiet: true, onPress: putOnList },
+    { icon: 'more', label: 'Add another', tint: 'lavender', onPress: buyAgain },
+  ];
+  const per = room >= 330 ? 5 : room < 250 ? 2 : small.length === 4 ? 4 : 3; // never one alone on a line
+
+  const jobs = active ? (
+    <>
+      <SectionTitle icon="paw">What changed?</SectionTitle>
+      {homeless ? move : null}
+      {homeless ? places : null}
+      {item.check && item.days_left != null ? (
+        <>
+          <T size={15}>Our guess was {formatDay(addDays(t, item.days_left))}. Smell it, look at it, then decide.</T>
+          <Button
+            icon="done"
+            label="Still good"
+            sfx="none"
+            onPress={() => {
+              shieldTaps(); // the buttons below move up under the finger
+              stillGood(db, item, who).catch(notSaved);
+            }}
+          />
+        </>
+      ) : null}
+      {/* gone off: throwing it is the likely job, so it leads */}
+      {item.freshness === 'expired' ? (
+        <Button
+          icon="trash"
+          label="It’s gone off: throw it out"
+          color={C.rose}
+          textColor={C.ink}
+          sfx="none"
+          onPress={() => {
+            shieldTaps();
+            fx.tossing([item]);
+            save({ type: 'discarded' }, () => {
+              fx.discarded();
+              goneToast(db, [id], who, `Thrown out: ${shortName(item.name)}. Bye!`, 'sad');
+            });
+          }}
+        />
+      ) : null}
+      <UseFlow item={item} locs={locs} who={who} quiet={item.freshness === 'expired' || item.check || homeless} moving={use === 'move'} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button
+          style={{ flex: 1, paddingHorizontal: 10 }}
+          icon="sparkle"
+          label="Finished it"
+          color={C.mint}
+          textColor={C.ink}
+          sfx="none"
+          onPress={() => {
+            shieldTaps(); // a burst of taps logs it once
+            finish(db, item, who).catch(notSaved);
+          }}
+        />
+        <Button
+          style={{ flex: 1, paddingHorizontal: 10 }}
+          icon="trash"
+          label="Threw it out"
+          color={C.rose}
+          textColor={C.ink}
+          sfx="none"
+          onPress={() => {
+            shieldTaps();
+            fx.tossing([item]);
+            save({ type: 'discarded' }, () => {
+              fx.discarded();
+              goneToast(db, [id], who, `Thrown out: ${shortName(item.name)}. Next time!`, 'sad');
+            });
+          }}
+        />
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {small.map(({ quiet, ...x }) => (
+          <Job key={x.label} {...x} sfx={quiet ? 'none' : 'tap'} basis={`${Math.floor(100 / per) - 3}%`} />
         ))}
-      </Screen>
+      </View>
+      {homeless ? null : places}
+    </>
+  ) : (
+    <View style={{ flexDirection: 'row', gap: 8 }}>
+      <Button
+        label="We still have it"
+        variant="ghost"
+        style={{ flex: 1, paddingHorizontal: 10 }}
+        sfx="none"
+        onPress={() =>
+          undoFinish(db, [id], listedFor(id), who).then(() => {
+            notGone(id);
+            fx.undone();
+            toast('Back in the stash!');
+          }, notSaved)
+        }
+      />
+      <Button label="Add it again" icon="cart" style={{ flex: 1, paddingHorizontal: 10 }} onPress={buyAgain} />
+    </View>
+  );
+
+  const history = (
+    <>
+      <SectionTitle icon="history">History</SectionTitle>
+      {events.map((e, k) => (
+        <Appear key={e.id} index={k}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            {e.member_coat && nameOf(e.member_name) === e.member_name ? <CatFace coat={e.member_coat} size={30} /> : <Icon name="paw" size={24} muted />}
+            <T size={14} style={{ flex: 1 }}>
+              <T size={14} weight="medium">
+                {cap(nameOf(e.member_name))}
+              </T>{' '}
+              {e.action === 'put_back'
+                ? `put it back in ${pathOf(e.detail) ?? 'its spot'}`
+                : e.action === 'moved'
+                  ? `moved it to ${pathOf(e.detail) ?? 'a new spot'}`
+                  : ACTION_TEXT[e.action] ?? e.action}
+              {e.action === 'used' && e.detail && item.count == null ? ` (now ${usedDetail(e.detail)})` : ''} · {describeAgo(today(new Date(e.at)), t)}
+            </T>
+          </View>
+        </Appear>
+      ))}
+    </>
+  );
+
+  // what it is and how much, then what to do with it, then the small print; side by side on a wide screen
+  return (
+    <WithTabBar>
+      <Stack.Screen options={header} />
+      <Page tint={tint} pair>
+        {stage}
+        <View style={two ? { flexDirection: 'row', alignItems: 'flex-start', gap: 20 } : { gap: 12 }}>
+          <Enter index={1} style={two ? { flex: 1, gap: 12 } : { gap: 12 }}>
+            {amountCard}
+            {jobs}
+          </Enter>
+          <Enter index={2} style={two ? { flex: 1, gap: 12 } : { gap: 12, marginTop: 6 }}>
+            {facts}
+            {history}
+          </Enter>
+        </View>
+      </Page>
     </WithTabBar>
   );
 }
-
-/** One object for good: a new one at every render redraws the header each time. */
-const UNTITLED = { title: '' };
 
 const HELLO = { id: 1, kind: 'perk' as const };
 
@@ -324,16 +388,34 @@ function PopIn({ on, children }: { on: boolean; children: React.ReactNode }) {
   return <Animated.View style={{ transform: [{ scale: s }] }}>{children}</Animated.View>;
 }
 
-function Row({ k, v, bold, icon }: { k: string; v: string; bold?: boolean; icon: IconName }) {
+/** One thing to know about it: a picture in its own colour, what it is, and the answer under it. Two to a row, or alone if `wide`. */
+function Fact({ k, v, bold, icon, tint, wide, face }: { k: string; v: string; bold?: boolean; icon: IconName; tint: Tint; wide?: boolean; /** a cat instead of the icon */ face?: string }) {
+  useTheme();
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Icon name={icon} size={24} />
-        <T color={C.inkSoft}>{k}</T>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexBasis: wide ? '100%' : '46%', flexGrow: 1 }}>
+      <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: tintOf(tint)[0], alignItems: 'center', justifyContent: 'center' }}>{face ? <CatFace coat={face} size={32} /> : <Icon name={icon} size={26} />}</View>
+      <View style={{ flex: 1 }}>
+        <T size={13} color={C.inkSoft}>
+          {k}
+        </T>
+        <T size={15} weight={bold ? 'bold' : 'medium'}>
+          {v}
+        </T>
       </View>
-      <T weight={bold ? 'bold' : 'medium'} style={{ flexShrink: 1, minWidth: 0, textAlign: 'right' }}>
-        {v}
-      </T>
     </View>
+  );
+}
+
+/** A small job: a picture on its colour, and its name under it. */
+function Job({ icon, label, tint, sfx, basis, onPress }: { icon: IconName; label: string; tint: Tint; sfx: 'tap' | 'none'; basis: `${number}%`; onPress: () => void }) {
+  useTheme();
+  const [bg, edge] = tintOf(tint);
+  return (
+    <Squish onPress={onPress} sfx={sfx} edge={edge} style={{ flexBasis: basis, flexGrow: 1, minHeight: 72, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 2, paddingVertical: 7, borderRadius: R.md, borderWidth: 2, borderColor: edge, backgroundColor: bg }}>
+      <Icon name={icon} size={28} />
+      <T size={12} weight="medium" style={{ textAlign: 'center', lineHeight: 15 }}>
+        {label}
+      </T>
+    </Squish>
   );
 }

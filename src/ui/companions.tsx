@@ -12,6 +12,7 @@ import { fx } from './feedback';
 import { useSettings, useTheme } from './settings';
 import { useMe } from './useMe';
 import { SPRING, useReducedMotion } from './motion';
+import { useColumn } from './wide';
 import { useCompanionStage, useOnStage } from './companionState';
 import { catClock } from './catClock';
 import { SINK, SPARE, TALL, TOP, WIDE, WIN } from './peek';
@@ -237,7 +238,8 @@ const FLAT = -9;
  * pats (the card gives a little each time), then slides away again.
  */
 export function BatPaw({ coat, children, every = BAT_EVERY }: { coat?: string; children: ReactNode; every?: [number, number] }) {
-  const on = useCompanions() && !!coat;
+  const { side } = useColumn();
+  const on = useCompanions() && !!coat && !side; // in the middle of a wide window there is no edge to reach in from
   const [reach] = useState(() => new Animated.Value(0));
   const [bend] = useState(() => new Animated.Value(0));
   const [press] = useState(() => new Animated.Value(0)); // the toes, flattened against the card

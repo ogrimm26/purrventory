@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { deleteLocation, listActive, listInLocation, listLocations, renameLocation, type Location, type StockView } from '@/db/repo';
 import { useDbQuery } from '@/db/bus';
-import { Button, Card, Empty, Field, PlaceDisc, placeNickname, Screen, shieldTaps, StockRowCard, T } from '@/ui/components';
+import { Button, Card, Empty, Field, PlaceDisc, placeNickname, shieldTaps, StockRowCard, T } from '@/ui/components';
+import { useHouseholdCoats } from '@/ui/companions';
+import { Enter } from '@/ui/Enter';
+import { Page, Top } from '@/ui/PageTop';
+import { Mascot } from '@/ui/SpriteCat';
+import { placeTint, tintOf, type Tint } from '@/ui/tints';
 import { fx } from '@/ui/feedback';
 import { notSaved, openItemSheet, toast } from '@/ui/overlay';
 import { WithTabBar } from '@/ui/QuickBar';
@@ -71,20 +76,36 @@ export default function Place() {
     });
   };
 
+  const coats = useHouseholdCoats();
+  const tint: Tint = loc ? placeTint(loc) : 'lavender';
+  const face = tintOf(tint)[0];
+  const title = none ? 'No place yet' : loc ? (loose ? `${loc.path} · loose` : loc.path) : '';
+  const header = useMemo(() => ({ title, headerStyle: { backgroundColor: face } }), [title, face]); // one object: a new one redraws the header each time
+  const empty = !loading && !finding && !left && !items.length;
+
   return (
     <WithTabBar>
-      <Screen>
-        <Stack.Screen options={{ title: none ? 'No place yet' : loc ? (loose ? `${loc.path} · loose` : loc.path) : '' }} />
-        {loc ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <PlaceDisc name={loc.name} storage={loc.storage} size={40} />
-            <T size={15} color={C.inkSoft} style={{ flex: 1 }}>
-              {nickname ?? loc.name}
+      <Stack.Screen options={header} />
+      <Page tint={tint}>
+        <Top tint={tint} beams={0.14} style={{ minHeight: 118 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            {loc ? (
+              <View style={{ borderRadius: 40, backgroundColor: C.card, padding: 5 }}>
+                <PlaceDisc name={loc.name} storage={loc.storage} size={62} />
+              </View>
+            ) : null}
+            <T weight={loc ? 'bold' : 'regular'} size={loc ? 22 : 16} style={{ flex: 1 }}>
+              {loc ? nickname ?? loc.name : none && items.length ? 'Open one and tap “Move it somewhere”.' : ''}
             </T>
+            {/* somebody keeps an eye on what is here */}
+            {items.length ? (
+              <View style={{ alignSelf: 'flex-end', marginBottom: -30, marginRight: 8 }}>
+                <Mascot coat={coats[1]} mood="neutral" height={84} />
+              </View>
+            ) : null}
           </View>
-        ) : null}
-        {none && items.length ? <T color={C.inkSoft}>Open one and tap “Move it somewhere”.</T> : null}
-        {loading || finding || left || items.length ? null : none ? (
+        </Top>
+        {!empty ? null : none ? (
           <Empty title="Everything has a place" subtitle="Nothing is lost. The cats checked." coat="midnight" />
         ) : loc ? (
           <Empty title="Empty spot" subtitle="A cat could nap here." coat="midnight">
@@ -101,15 +122,15 @@ export default function Place() {
         ) : (
           <Empty title="This place is gone" subtitle="It was removed. Anything left in it is under No place yet on the Places tab." coat="midnight" />
         )}
-        <View>
-          {items.map((i, k) => (
+        <Enter index={1}>
+          {items.map((i) => (
             <Cell key={i.id}>
-              <StockRowCard item={i} index={k} onLongPress={openItemSheet} />
+              <StockRowCard item={i} enter={false} onLongPress={openItemSheet} />
             </Cell>
           ))}
-        </View>
+        </Enter>
 
-        <View style={{ height: 16 }} />
+        <View style={{ height: 8 }} />
         {!loc || loose ? null /* the "loose" view isn't a spot of its own: no renaming or removing the whole area from here */ : editing ? (
           <Card>
             <Field label="Rename" maxLength={80} accessibilityLabel="New name" value={name} onChangeText={setName} autoFocus />
@@ -125,15 +146,16 @@ export default function Place() {
               label="Rename"
               icon="edit"
               variant="ghost"
+              style={{ flexGrow: 1 }}
               onPress={() => {
                 setName(loc.name);
                 setEditing(true);
               }}
             />
-            <Button small label={sure ? 'Tap again to remove' : 'Remove this place'} icon="trash" variant="ghost" color={sure ? C.rose : undefined} sfx="none" onPress={remove} />
+            <Button small label={sure ? 'Tap again to remove' : 'Remove this place'} icon="trash" variant="ghost" style={{ flexGrow: 1 }} color={sure ? C.rose : undefined} sfx="none" onPress={remove} />
           </View>
         )}
-      </Screen>
+      </Page>
     </WithTabBar>
   );
 }
