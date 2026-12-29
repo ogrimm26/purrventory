@@ -50,6 +50,8 @@ const ACTION_TEXT: Record<string, string> = {
   restored: 'put it back on the list',
 };
 
+const back = () => <BackButton pair />;
+
 export default function ItemScreen() {
   useTheme();
   const { id, use } = useLocalSearchParams<{ id: string; use?: string }>();
@@ -70,7 +72,7 @@ export default function ItemScreen() {
   const tint: Tint = item ? (item.status === 'active' ? freshTint(item.freshness) : item.status === 'finished' ? 'mint' : 'rose') : 'lavender';
   const face = tintOf(tint)[0];
   // one object per colour: a new one at every render redraws the header each time
-  const header = useMemo(() => ({ title: '', headerStyle: { backgroundColor: face }, headerLeft: () => <BackButton pair /> }), [face]);
+  const header = useMemo(() => ({ title: '', headerStyle: { backgroundColor: face }, headerLeft: back }), [face]);
   if (!item)
     return (
       <WithTabBar>

@@ -10,6 +10,9 @@ import type { IconName } from './icons';
 import { burst, spotOf, touched } from './spark';
 import { TINT } from './sparkArt';
 
+/** ms, read when a finger moves, never while drawing. */
+const clock = () => Date.now();
+
 const NATIVE = Platform.OS !== 'web';
 
 /** Follow `to` with a spring, or just go there with reduced motion. */
@@ -150,7 +153,7 @@ export function PawSlider<V extends string | number>({ name, stops, value, onCha
   const drops = useRef(0);
   const splash = (i: number) => {
     const big = i === 0 || i === n || marks?.includes(stops[i]);
-    const t = Date.now();
+    const t = clock();
     if (!big && t - drops.current < 70) return; // dragged fast, the stops fly by
     drops.current = t;
     const f = i / Math.max(1, n);

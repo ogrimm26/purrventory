@@ -77,12 +77,13 @@ export function useCatNews(here: boolean, hear: (what: CatNews) => void) {
   useEffect(() => {
     latest.current = hear;
   });
-  const [heard] = useState(() => ({ at: Date.now() }));
+  const heard = useRef<number | null>(null); // the time of the last piece it knows
   useEffect(() => {
+    heard.current ??= Date.now(); // what happened before it was there is no news
     if (!here) return;
     const listen = () => {
-      if (!news || news.at <= heard.at || Date.now() - news.at > FRESH) return;
-      heard.at = news.at;
+      if (!news || news.at <= (heard.current ?? 0) || Date.now() - news.at > FRESH) return;
+      heard.current = news.at;
       latest.current(news.what);
     };
     listen();
@@ -90,7 +91,7 @@ export function useCatNews(here: boolean, hear: (what: CatNews) => void) {
     return () => {
       hearers.delete(listen);
     };
-  }, [here, heard]);
+  }, [here]);
 }
 
 /** A finger (or mouse button) on the screen, in screen points. */

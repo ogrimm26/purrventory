@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useState, type ComponentRef, type ReactNode } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -30,6 +30,21 @@ function makeGuard(setShield: (on: boolean) => void) {
       setTimeout(() => setShield(false), 60);
     },
     check: () => active || Date.now() - last < 350,
+  };
+}
+
+/** Where the bin stands, for the puff of dust when its lid claps: asked then, not while drawing. */
+function makeBin() {
+  let view: ComponentRef<typeof View> | null = null;
+  return {
+    set: (v: ComponentRef<typeof View> | null) => {
+      view = v;
+    },
+    puff: () =>
+      spotOf(view, (at) => {
+        burst({ x: at.x - 20, y: at.y + 8 }, 'dust', { n: 2, arc: [-215, -165] });
+        burst({ x: at.x + 14, y: at.y + 8 }, 'dust', { n: 1, arc: [-40, -10] });
+      }),
   };
 }
 
@@ -70,7 +85,7 @@ export function SwipeAway({ children, onSwipe, onGone, food, label = 'Throw out'
   const shieldOn = g.on;
   const shieldOff = g.off;
   const guard = g.check;
-  const bin = useRef<ComponentRef<typeof View>>(null);
+  const [bin] = useState(makeBin);
 
   const [thrown, setThrown] = useState(false);
   const throwOut = () => {
@@ -80,14 +95,7 @@ export function SwipeAway({ children, onSwipe, onGone, food, label = 'Throw out'
     // timers, not the animation's own end: the list has to close up even if this row has left by then
     setTimeout(onGone, reducedMotion ? 0 : CLOSE);
     if (reducedMotion) return;
-    setTimeout(
-      () =>
-        spotOf(bin.current, (at) => {
-          burst({ x: at.x - 20, y: at.y + 8 }, 'dust', { n: 2, arc: [-215, -165] });
-          burst({ x: at.x + 14, y: at.y + 8 }, 'dust', { n: 1, arc: [-40, -10] });
-        }),
-      CLAP + 30,
-    );
+    setTimeout(bin.puff, CLAP + 30);
   };
   const tick = () => fx.touch(); // letting go is what is heard
 
@@ -192,7 +200,7 @@ export function SwipeAway({ children, onSwipe, onGone, food, label = 'Throw out'
             </T>
           </Animated.View>
           <Animated.View style={tub}>
-            <View ref={bin}>
+            <View ref={bin.set}>
               <BinCat x={x} ready={ready} fall={fall} reach={width * 0.33} />
             </View>
           </Animated.View>
