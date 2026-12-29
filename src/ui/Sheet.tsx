@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Animated, Modal, Platform, Pressable, ScrollView, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sheetOpen } from './companionState';
+import { Appear } from './components';
 import { D, EASE, SPRING, useReducedMotion } from './motion';
 import { useTheme } from './settings';
 import { closeOnBack } from './sheetBack';
@@ -16,8 +17,8 @@ const LAYER = (Platform.OS === 'web' ? { willChange: 'transform' } : {}) as View
 const NO_PAGE_DRAG = (Platform.OS === 'web' ? { touchAction: 'none' } : {}) as ViewStyle;
 
 /**
- * A panel that comes up from the bottom over a dimmed screen. The dim only fades;
- * the panel springs up by its own height. It closes by the dim, Back, Esc, or a
+ * A panel that comes up from the bottom over a dimmed screen. The dim fades, and lightens as the panel is pulled down;
+ * the panel springs up by its own height, and what is on it follows, one thing after another. It closes by the dim, Back, Esc, or a
  * pull down on the handle, and leaves the screen before it unmounts, so the parent
  * just flips `open` (and keeps its contents until the next opening).
  */
@@ -30,6 +31,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   if (open && !mounted) setMounted(true);
   const [dim] = useState(() => new Animated.Value(0));
   const [y] = useState(() => new Animated.Value(screen)); // out of sight until its height is known
+  const [grip] = useState(() => new Animated.Value(0)); // 1: the handle is held
   const height = useRef(0); // 0 until measured
   const opened = useRef(open);
   const drag = useRef<{ from: number; at: number; dy: number; v: number; base: number } | null>(null);
@@ -73,9 +75,14 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
 
   if (!mounted) return null;
 
+  const hold = (on: boolean) => {
+    if (reduced) grip.setValue(on ? 1 : 0);
+    else Animated.spring(grip, { toValue: on ? 1 : 0, ...SPRING.pop, useNativeDriver: NATIVE }).start();
+  };
   const letGo = () => {
     const d = drag.current;
     drag.current = null;
+    hold(false);
     if (!d) return;
     const flick = Date.now() - d.at < 80 && d.v > 0.7; // held still before letting go: not a flick
     if (d.dy > 90 || flick) onClose();
@@ -84,17 +91,21 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   const moved = (e: GestureResponderEvent) => {
     const d = drag.current;
     if (!d) return;
-    const dy = Math.max(0, d.base + e.nativeEvent.pageY - d.from);
+    const pull = d.base + e.nativeEvent.pageY - d.from;
+    const dy = pull > 0 ? pull : -2 * Math.sqrt(-pull); // up, it gives a little and no more
     const now = Date.now();
     d.v = (dy - d.dy) / Math.max(1, now - d.at);
     d.dy = dy;
     d.at = now;
-    y.setValue(dy);
+    y.setValue(Math.max(-BELOW + 8, dy));
   };
 
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', opacity: dim.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }) }} />
+      {/* two views: one fades it in and out, the other lightens it as the panel goes down */}
+      <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: y.interpolate({ inputRange: [0, screen], outputRange: [0.4, 0.04], extrapolate: 'clamp' }) }}>
+        <Animated.View style={{ flex: 1, backgroundColor: '#000', opacity: dim }} />
+      </Animated.View>
       <Pressable accessibilityRole="button" accessibilityLabel="Close" style={{ flex: 1 }} onPress={onClose} />
       <Animated.View
         onLayout={(e) => {
@@ -137,37 +148,42 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           onResponderGrant={(e) => {
             const d = { from: e.nativeEvent.pageY, at: Date.now(), dy: 0, v: 0, base: 0 };
             drag.current = d;
+            hold(true);
             y.stopAnimation((at) => (d.base = at)); // caught while still springing: carry on from there
           }}
           onResponderMove={moved}
           onResponderRelease={letGo}
           onResponderTerminate={letGo}
         >
-          <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: C.line }} />
+          <Animated.View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: C.line, transform: [{ scaleX: grip.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }, { scaleY: grip.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] }) }] }}>
+            <Animated.View style={{ height: 5, borderRadius: 3, backgroundColor: C.peachDeep, opacity: grip.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }) }} />
+          </Animated.View>
         </View>
-        <ScrollView bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 + insets.bottom + BELOW, gap: 12 }}>
-          {children}
+        <ScrollView bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 + insets.bottom + BELOW }}>
+          {isValidElement(children) && (children.type === Swap || children.type === Rise) ? children : <Rise>{children}</Rise>}
         </ScrollView>
       </Animated.View>
     </Modal>
   );
 }
 
-/** Contents that change in place (a second step): the new ones fade in while the panel stays where it is. */
-export function Swap({ id, children }: { id: string | number; children: ReactNode }) {
-  const [first, setFirst] = useState<string | number | null>(id); // null once it has changed
-  if (first !== null && id !== first) setFirst(null);
+/** The things on a sheet, fragments opened up. */
+const partsOf = (children: ReactNode): ReactNode[] =>
+  Children.toArray(children).flatMap((c) => (isValidElement(c) && c.type === Fragment ? partsOf((c as ReactElement<{ children?: ReactNode }>).props.children) : [c]));
+/** Things that come up one after another, close together. They can be tapped from the start. */
+export function Rise({ children, gap = 12 }: { children: ReactNode; gap?: number }) {
   return (
-    <Fade key={id} on={first === null}>
-      {children}
-    </Fade>
+    <View style={{ gap }}>
+      {partsOf(children).map((c, i) => (
+        <Appear key={isValidElement(c) ? c.key : i} index={i}>
+          {c}
+        </Appear>
+      ))}
+    </View>
   );
 }
-function Fade({ on, children }: { on: boolean; children: ReactNode }) {
-  const reduced = useReducedMotion();
-  const [v] = useState(() => new Animated.Value(on ? 0.3 : 1));
-  useEffect(() => {
-    Animated.timing(v, { toValue: 1, duration: reduced ? 120 : D.micro, useNativeDriver: NATIVE }).start();
-  }, [v, reduced]);
-  return <Animated.View style={{ gap: 12, opacity: v }}>{children}</Animated.View>;
+
+/** Contents that change in place (a second step): the new ones come up while the panel stays where it is. */
+export function Swap({ id, children }: { id: string | number; children: ReactNode }) {
+  return <Rise key={id}>{children}</Rise>;
 }

@@ -3,8 +3,12 @@ import { isApple, isStandalone, useIconInvite } from '@/sync/invite';
 import type { Pairing } from '@/sync/pair';
 import { useDbQuery } from '@/db/bus';
 import { Redirect } from 'expo-router';
-import { Appear, Card, Screen, T } from '@/ui/components';
-import { Mascot } from '@/ui/SpriteCat';
+import { CatsTop } from '@/ui/CatsTop';
+import { Card, T } from '@/ui/components';
+import { Enter } from '@/ui/Enter';
+import { Page } from '@/ui/PageTop';
+import { Step } from '@/ui/Step';
+import { PAGE } from '@/ui/tints';
 import { useTheme } from '@/ui/settings';
 import { useMe } from '@/ui/useMe';
 import { C } from '@/ui/theme';
@@ -17,23 +21,24 @@ export default function MakeIcon() {
   useIconInvite('/icon', me ? pairing : null, me?.id);
   if (!isApple() || isStandalone() || (!loading && !pairing)) return <Redirect href="/cats" />;
   return (
-    <Screen>
-      <Appear style={{ alignItems: 'center', gap: 6 }}>
-        <Mascot coat={me?.coat} mood="happy" height={92} noPet />
-        <T weight="bold" size={22} style={{ textAlign: 'center' }}>
-          Put me on your home screen
+    <Page tint={PAGE.icon}>
+      <CatsTop tint={PAGE.icon} title="Put me on your home screen" />
+      <Enter index={1} style={{ gap: 12 }}>
+        <Card style={{ gap: 14 }}>
+          <Step n={1} tint="lavender">
+            <T weight="medium">Tap Share, then Add to Home Screen. Leave “Open as Web App” on.</T>
+          </Step>
+          <Step n={2} tint="mint">
+            <T weight="medium">Open me from the new icon. Your list is there.</T>
+          </Step>
+          <T size={14} color={C.inkSoft}>
+            No Share button? Look behind the three dots. An older icon that opens empty can go.
+          </T>
+        </Card>
+        <T size={13} color={C.inkSoft} style={{ textAlign: 'center' }}>
+          This page’s address holds your invite, so don’t send it to anyone else.
         </T>
-      </Appear>
-      <Card style={{ gap: 10 }}>
-        <T weight="medium">1. Tap Share, then Add to Home Screen. Leave “Open as Web App” on.</T>
-        <T weight="medium">2. Open me from the new icon. Your list is there.</T>
-        <T size={14} color={C.inkSoft}>
-          No Share button? Look behind the three dots. An older icon that opens empty can go.
-        </T>
-      </Card>
-      <T size={13} color={C.inkSoft} style={{ textAlign: 'center' }}>
-        This page’s address holds your invite, so don’t send it to anyone else.
-      </T>
-    </Screen>
+      </Enter>
+    </Page>
   );
 }

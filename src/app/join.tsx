@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useDbQuery } from '@/db/bus';
@@ -9,11 +9,14 @@ import { joinSharing, stopSharing, SyncError, useSync } from '@/sync/engine';
 import { dropInvite, heldCat, inviteLink, isApple, isStandalone, useHeldInvite, useIconInvite } from '@/sync/invite';
 import { decodePairing, type Pairing } from '@/sync/pair';
 import { BringBack } from '@/ui/BackupCard';
-import { Appear, Button, Card, Field, Screen, T } from '@/ui/components';
+import { CatsTop } from '@/ui/CatsTop';
+import { Button, Card, Field, T } from '@/ui/components';
+import { Enter } from '@/ui/Enter';
+import { Page } from '@/ui/PageTop';
+import { PAGE } from '@/ui/tints';
 import { fx } from '@/ui/feedback';
 import { notSaved, shortName, toast } from '@/ui/overlay';
 import { copyText } from '@/ui/passOn';
-import { Mascot } from '@/ui/SpriteCat';
 import { useTheme } from '@/ui/settings';
 import { C } from '@/ui/theme';
 import { useMe } from '@/ui/useMe';
@@ -30,27 +33,32 @@ export default function Join() {
   useEffect(() => dropInvite, []); // left without joining: the invite isn't kept
   if (copy)
     return (
-      <Screen>
-        <Heading title="Bring back your list" text="Use the copy you saved from the Cats tab, on this phone or another one." />
+      <Asks title="Bring back your list" text="Use the copy you saved from the Cats tab, on this phone or another one.">
         <Card>
           <BringBack alone />
         </Card>
-      </Screen>
+      </Asks>
     );
   if (joined || (on && !joining && !loading && !me)) return <WhichCat />; // also when this page was closed before they said
   return on && !joining ? <AlreadyShares /> : <Accept onJoining={setJoining} onJoined={() => setJoined(true)} />;
 }
 
-function Heading({ title, text }: { title: string; text?: string }) {
+/** What the page asks, over the two cats it is about, and what to do about it. */
+function Asks({ title, text, note, children }: { title: string; text?: string; note?: string; children: ReactNode }) {
   useTheme();
   return (
-    <Appear style={{ alignItems: 'center', gap: 6 }}>
-      <Mascot mood="happy" height={92} noPet />
-      <T weight="bold" size={22} style={{ textAlign: 'center' }}>
-        {title}
-      </T>
-      {text ? <T style={{ textAlign: 'center' }}>{text}</T> : null}
-    </Appear>
+    <Page tint={PAGE.join}>
+      <CatsTop tint={PAGE.join} title={title} text={text}>
+        {note ? (
+          <T weight="medium" style={{ textAlign: 'center' }}>
+            {note}
+          </T>
+        ) : null}
+      </CatsTop>
+      <Enter index={1} style={{ gap: 12 }}>
+        {children}
+      </Enter>
+    </Page>
   );
 }
 
@@ -60,8 +68,7 @@ function AlreadyShares() {
   const router = useRouter();
   const busy = useRef(false);
   return (
-    <Screen>
-      <Heading title="This phone already shares a list" text="To join another one, stop sharing here first. Both phones keep their lists." />
+    <Asks title="This phone already shares a list" text="To join another one, stop sharing here first. Both phones keep their lists.">
       <Button label="Keep things as they are" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <Button
         label="Stop sharing, then join"
@@ -73,7 +80,7 @@ function AlreadyShares() {
           busy.current = false;
         }}
       />
-    </Screen>
+    </Asks>
   );
 }
 
@@ -125,13 +132,7 @@ function Accept({ onJoining, onJoined }: { onJoining: (yes: boolean) => void; on
   }, [mine, held]);
 
   return (
-    <Screen>
-      <Heading title="Join your household’s list?" text="One list on both phones, from now on." />
-      {DEMO ? (
-        <T weight="medium" style={{ textAlign: 'center' }}>
-          Sharing works on the real site, not in this demo.
-        </T>
-      ) : null}
+    <Asks title="Join your household’s list?" text="One list on both phones, from now on." note={DEMO ? 'Sharing works on the real site, not in this demo.' : undefined}>
       {elsewhere ? (
         <Card style={{ gap: 10, backgroundColor: C.butter }}>
           <T weight="medium">{invite ? 'Tap Share, then Add to Home Screen. The icon opens with this invite in it.' : 'Add Purrventory to your Home Screen, open it there, then paste the invite.'}</T>
@@ -181,16 +182,15 @@ function Accept({ onJoining, onJoined }: { onJoining: (yes: boolean) => void; on
           The list is scrambled on the phone before it is sent. Only your phones can read it.
         </T>
       </Card>
-    </Screen>
+    </Asks>
   );
 }
 
 /** Joined, but not with a cat of its own: the other phone's must not become this one's by a stray tap. */
 function WhichCat() {
   return (
-    <Screen>
-      <Heading title="Whose phone is this?" text="You’re in. The shared list is on this phone now." />
+    <Asks title="Whose phone is this?" text="You’re in. The shared list is on this phone now.">
       <WhoIsThis />
-    </Screen>
+    </Asks>
   );
 }

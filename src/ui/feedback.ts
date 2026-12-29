@@ -2,6 +2,10 @@ import { still, vibrate } from './buzz';
 import { buzzer, type Buzz } from './buzzRules';
 import { allow, play, setUp } from './player';
 import { chooser, type Ask, type Sfx } from './soundRules';
+import { tellCats } from './companionState';
+import { burst, eaten, homeAndDry, praise, refuse, spotOf, touched, trashed, type Placed } from './spark';
+import type { Food } from './sparkArt';
+import { climber } from './sparkPlan';
 
 /**
  * One place for "juice": sounds (original, synthesised by scripts/make_sfx.py, their loudness baked in) and vibration
@@ -9,6 +13,8 @@ import { chooser, type Ask, type Sfx } from './soundRules';
  *
  * A sound only ever answers the person's own touch, one per action: where a tap also saves, throws out or undoes
  * something, that is what is heard and the button itself keeps quiet (sfx="none").
+ *
+ * The same moments are seen (spark.ts): a burst where the finger was, a glint or a shake of what it pressed.
  */
 const SOURCES: Record<Sfx, unknown> = {
   tap: require('../../assets/sfx/tap.wav'),
@@ -54,6 +60,8 @@ function haptic(buzz: Buzz) {
   if (p) vibrate(buzz, p);
 }
 
+const climb = climber();
+
 /** Named moments, so screens say what happened rather than which buzz to use. */
 export const fx = {
   tap: () => (haptic('tap'), sound('tap')),
@@ -64,23 +72,36 @@ export const fx = {
   /** The cat's paws are back on the ground. */
   land: () => haptic('land'),
   open: () => (haptic('open'), sound('open')),
-  added: () => (haptic('add'), sound('add')),
-  saved: () => (haptic('save'), sound('save')),
-  /** Ticked on the shopping list, and unticked again. */
-  basket: () => (haptic('basket'), sound('basket')),
-  unbasket: () => (haptic('unbasket'), sound('undo')),
+  added: () => (haptic('add'), sound('add'), praise(), burst(touched(), 'added')),
+  saved: () => (haptic('save'), sound('save'), praise(), burst(touched(), 'saved')),
+  /** Ticked on the shopping list, and unticked again. `from`: the box that was ticked. */
+  basket: (from?: Placed) => {
+    haptic('basket');
+    sound('basket');
+    const step = climb.next(performance.now());
+    if (from) spotOf(from, (at) => burst(at, 'basket', { step }));
+    else burst(touched(), 'basket', { step });
+  },
+  unbasket: () => (haptic('unbasket'), sound('undo'), climb.stop()),
   /** The whole shop is put away. */
-  away: () => (haptic('away'), sound('away')),
-  finished: () => (haptic('finish'), sound('finish')),
-  discarded: () => (haptic('toss'), sound('toss')),
-  undone: () => (haptic('undo'), sound('undo')),
+  away: () => (haptic('away'), sound('away'), praise()),
+  finished: () => (haptic('finish'), sound('finish'), tellCats('finished')),
+  discarded: () => (haptic('toss'), sound('toss'), tellCats('discarded')),
+  /** Seen at the tap itself, while it is still being saved; heard and felt once it is (above). */
+  eating: (food: Food) => eaten(food),
+  tossing: (foods: Food[]) => trashed(foods),
+  adding: () => burst(touched(), 'added'),
+  unpacking: (foods: Food[]) => homeAndDry(foods),
+  using: () => burst(touched(), 'saved'),
+  undoing: () => burst(touched(), 'undone'),
+  undone: () => (haptic('undo'), sound('undo'), climb.stop(), burst(touched(), 'undone')),
   /** Welcome: this phone has its cat, or the other phone has joined. */
-  hello: () => (haptic('hello'), sound('hello')),
+  hello: () => (haptic('hello'), sound('hello'), burst(touched(), 'hello')),
   /** Stroked: it purrs, and purrs on for as long as it is stroked. */
   pet: (coat?: string | null) => (haptic('purr'), sound('purr', coat)),
   /** A cat in the UI notices you. */
   mrrp: (coat?: string | null) => (haptic('mrrp'), sound('mrrp', coat)),
-  error: () => (haptic('error'), sound('error')),
+  error: () => (haptic('error'), sound('error'), refuse()),
   /** Vibration was just switched on: this is what a purr feels like. */
   hapticsOn: () => {
     prefs.haptics = true;

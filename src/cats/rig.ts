@@ -128,3 +128,50 @@ export function boneIndex(rig: RigData, name: string): number {
   for (let i = 0; i < rig.bones.length; i++) if (rig.bones[i].name === name) return i;
   return -1;
 }
+
+/** Mesh points that carry the face, and how far each goes along when it slides over the head (0 to 1). */
+export interface FaceMesh {
+  at: number[];
+  w: number[];
+}
+const fade = (x: number) => {
+  const c = Math.max(0, Math.min(1, x));
+  return 1 - c * c * (3 - 2 * c);
+};
+/**
+ * Eyes, nose and mouth move as one (so nothing in them bends), and the fur between them and the head's outline gives
+ * way, which reads as the head turning. Empty for a cat without open eyes.
+ */
+export function faceMesh(rig: RigData): FaceMesh {
+  const mesh: FaceMesh = { at: [], w: [] };
+  if (rig.eyes.length < 2) return mesh;
+  const left = Math.min(...rig.eyes.map((e) => e.x));
+  const right = Math.max(...rig.eyes.map((e) => e.x + e.w));
+  const top = Math.min(...rig.eyes.map((e) => e.y));
+  const foot = Math.max(...rig.eyes.map((e) => e.y + e.h)) + 14; // the mouth is just under the eyes
+  const cx = (left + right) / 2;
+  const cy = (top + foot) / 2;
+  const head = boneIndex(rig, 'head');
+  for (let v = 0; v < rig.pos.length / 2; v++) {
+    let held = 0;
+    for (let j = 0; j < 3; j++) if (rig.bi[v * 3 + j] === head) held += rig.bw[v * 3 + j];
+    const w = Math.min(1, held * 1.15) * fade((Math.abs(rig.pos[v * 2] - cx) - (right - left) / 2) / 28) * fade((Math.abs(rig.pos[v * 2 + 1] - cy) - (foot - top) / 2) / 26);
+    if (w < 0.01) continue;
+    mesh.at.push(v);
+    mesh.w.push(w);
+  }
+  return mesh;
+}
+
+/** Slide the face by x, y (texture px, along the head as `m` has turned it) on the posed points `out`. */
+export function turnFace(face: FaceMesh, m: number[], head: number, x: number, y: number, k: number, out: number[]): void {
+  'worklet';
+  const q = head * 6;
+  const dx = (m[q] * x + m[q + 2] * y) * k;
+  const dy = (m[q + 1] * x + m[q + 3] * y) * k;
+  for (let i = 0; i < face.at.length; i++) {
+    const v = face.at[i] * 2;
+    out[v] += dx * face.w[i];
+    out[v + 1] += dy * face.w[i];
+  }
+}

@@ -2,12 +2,17 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDbQuery } from '@/db/bus';
 import { listLocations, type Location } from '@/db/repo';
 import { addToBasket, daysIn, listUnpack, putAway, setShopping, splitNames, undoPutAway, type Unpack } from '@/db/shopping';
 import { STORAGE_INFO, type Storage } from '@/domain/categories';
-import { Button, Chip, ChipRow, Empty, Icon, ItemIcon, Screen, shieldTaps, Squish, T } from '@/ui/components';
+import { Button, CatFace, ChipRow, Icon, ItemIcon, shieldTaps, Squish, T } from '@/ui/components';
+import { BottomBar } from '@/ui/BottomBar';
+import { Enter } from '@/ui/Enter';
+import { Page, Top } from '@/ui/PageTop';
+import { Mascot } from '@/ui/SpriteCat';
+import { TintChip } from '@/ui/TintChip';
+import { categoryTint, daysTint, PAGE, placeTint, tintOf, type Tint } from '@/ui/tints';
 import { fx } from '@/ui/feedback';
 import type { IconName } from '@/ui/icons';
 import { keepData } from '@/ui/keepData';
@@ -16,7 +21,7 @@ import { Cell, LayoutAnimationConfig } from '@/ui/Reflow';
 import { Sheet } from '@/ui/Sheet';
 import { AddField, Tick } from '@/ui/ShoppingList';
 import { useTheme } from '@/ui/settings';
-import { C, R } from '@/ui/theme';
+import { C, R, sticker } from '@/ui/theme';
 import { useMe } from '@/ui/useMe';
 
 /** What was changed by hand on a row; the rest stays as we guessed it. */
@@ -38,7 +43,6 @@ export default function PutAwayScreen() {
   useTheme();
   const db = useSQLiteContext();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { data: me } = useMe();
   const who = me?.id ?? null;
   const { data: basket, loading } = useDbQuery(listUnpack, [], [] as Unpack[]);
@@ -101,6 +105,7 @@ export default function PutAwayScreen() {
     if (saving.current) return; // a double tap must not do it twice
     saving.current = true;
     shieldTaps();
+    fx.unpacking(things);
     try {
       let all = things;
       const typed = splitNames(extra); // typed but not added yet: it was bought all the same
@@ -131,24 +136,33 @@ export default function PutAwayScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Screen style={{ paddingBottom: 24 }}>
+      <Page tint={PAGE.putaway} style={{ paddingBottom: 48 }}>
+        <Top tint={PAGE.putaway} beams={0.84} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 118 }}>
+          {things.length || loading ? (
+            <T style={{ flex: 1 }}>{loading ? '' : 'Tap a place or the days to change it. The days are our guess, so check the pack.'}</T>
+          ) : (
+            <View style={{ flex: 1, gap: 2 }}>
+              <T weight="bold" size={20}>
+                The basket is empty
+              </T>
+              <T>Tick things on the shopping list, or type what you bought.</T>
+            </View>
+          )}
+          {/* it wakes up when there is something to put away */}
+          {loading ? null : (
+            <View style={{ alignSelf: 'flex-end', marginBottom: -30, marginRight: 8 }}>
+              <Mascot mood={things.length ? 'happy' : 'sleepy'} height={88} />
+            </View>
+          )}
+        </Top>
         {loading ? null : (
           <LayoutAnimationConfig skipEntering>
-            <View>
-              {things.length ? (
-                <Cell key="hint">
-                  <T color={C.inkSoft}>Tap a place or the days to change it. The days are our guess, so check the pack.</T>
-                </Cell>
-              ) : (
-                <Cell key="empty">
-                  <Empty title="The basket is empty" subtitle="Tick things on the shopping list, or type what you bought." />
-                </Cell>
-              )}
+            <Enter index={1}>
               {things.map((x) => (
                 <Cell key={x.id}>
                   <Row
                     thing={x}
-                    place={placeOf(x.location_id)?.path ?? 'choose a place'}
+                    place={placeOf(x.location_id)}
                     old={!!changes[x.id]?.old}
                     onPlace={() => ask(x.id, 'place')}
                     onDays={() => ask(x.id, 'days')}
@@ -160,14 +174,18 @@ export default function PutAwayScreen() {
               <Cell key="extra" gap={0}>
                 <AddField label="Something else" onAdd={add} text={extra} onText={setExtra} />
               </Cell>
-            </View>
+            </Enter>
           </LayoutAnimationConfig>
         )}
-      </Screen>
-      {/* always in reach, however long the list */}
-      <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12 + insets.bottom, borderTopWidth: 2, borderColor: C.line, backgroundColor: C.bg }}>
-        <Button label="Put it all away" icon="done" sfx="none" disabled={!things.length && !extra.trim()} onPress={save} />
-      </View>
+      </Page>
+      <BottomBar>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <CatFace coat={me?.coat ?? 'ginger'} mood={things.length ? 'happy' : 'neutral'} size={56} />
+          <View style={{ flex: 1 }}>
+            <Button label="Put it all away" icon="done" sfx="none" disabled={!things.length && !extra.trim()} onPress={save} />
+          </View>
+        </View>
+      </BottomBar>
 
       <Sheet open={open && !!picked} onClose={() => setOpen(false)}>
         {picked && sheet?.what === 'days' ? (
@@ -176,11 +194,11 @@ export default function PutAwayScreen() {
               How long will it keep? ({shortName(picked.name)})
             </T>
             <ChipRow>
-              <Chip label="No date" color={C.lavender} selected={picked.days == null} onPress={() => choose({ days: null })} />
+              <TintChip label="No date" tint="lavender" selected={picked.days == null} onPress={() => choose({ days: null })} />
               {[...new Set([...DAYS, ...(picked.days == null ? [] : [picked.days])])]
                 .sort((a, b) => a - b)
                 .map((n) => (
-                  <Chip key={n} label={span(n)} selected={picked.days === n} onPress={() => choose({ days: n })} />
+                  <TintChip key={n} label={span(n)} tint={daysTint(n)} selected={picked.days === n} onPress={() => choose({ days: n })} />
                 ))}
             </ChipRow>
           </>
@@ -202,7 +220,7 @@ export default function PutAwayScreen() {
                   </View>
                   <ChipRow>
                     {spots.map((l) => (
-                      <Chip key={l.id} label={l.parent_id ? l.path.split(' › ').slice(1).join(' › ') || l.name : l.name} color={C.lavender} selected={l.id === picked.location_id} onPress={() => choose({ place: l.id })} />
+                      <TintChip key={l.id} label={l.parent_id ? l.path.split(' › ').slice(1).join(' › ') || l.name : l.name} tint={placeTint(l)} selected={l.id === picked.location_id} onPress={() => choose({ place: l.id })} />
                     ))}
                   </ChipRow>
                 </View>
@@ -217,17 +235,22 @@ export default function PutAwayScreen() {
 
 function Row({ thing, place, old, onPlace, onDays, onOld, onNotBought }: {
   thing: Unpack;
-  place: string;
+  place?: Location;
   old: boolean;
   onPlace: () => void;
   onDays: () => void;
   onOld: () => void;
   onNotBought: () => void;
 }) {
+  useTheme();
+  const [face, edge] = tintOf(categoryTint(thing.category));
+  const where = place?.path ?? 'choose a place';
   return (
-    <View style={{ borderRadius: R.md, borderWidth: 2, borderColor: C.line, backgroundColor: C.card, paddingLeft: 12, paddingVertical: 2 }}>
+    <View style={{ borderRadius: R.md, borderWidth: 2, borderColor: edge, backgroundColor: C.card, boxShadow: sticker(edge), marginBottom: 3, paddingLeft: 10, paddingVertical: 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <ItemIcon name={thing.name} category={thing.category} size={32} />
+        <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: face, alignItems: 'center', justifyContent: 'center' }}>
+          <ItemIcon name={thing.name} category={thing.category} size={42} />
+        </View>
         <T size={17} weight="bold" numberOfLines={2} style={{ flex: 1 }}>
           {thing.name}
         </T>
@@ -237,9 +260,9 @@ function Row({ thing, place, old, onPlace, onDays, onOld, onNotBought }: {
           </T>
         </Squish>
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, paddingRight: 12 }}>
-        <Pill icon="pin" text={place} label={`${thing.name} goes in ${place}. Change`} onPress={onPlace} />
-        <Pill icon="hourglass" text={about(thing.days)} label={`${thing.name}: ${about(thing.days)}. Change`} onPress={onDays} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, paddingRight: 12, marginTop: 2 }}>
+        <Pill icon="pin" tint={place ? placeTint(place) : 'rose'} text={where} label={`${thing.name} goes in ${where}. Change`} onPress={onPlace} />
+        <Pill icon="hourglass" tint={thing.days == null ? 'lavender' : daysTint(thing.days)} text={about(thing.days)} label={`${thing.name}: ${about(thing.days)}. Change`} onPress={onDays} />
       </View>
       {thing.old.length ? (
         <Squish onPress={onOld} sfx="tick" scaleTo={0.98} accessibilityRole="checkbox" accessibilityState={{ checked: old }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingRight: 12 }}>
@@ -254,12 +277,14 @@ function Row({ thing, place, old, onPlace, onDays, onOld, onNotBought }: {
 }
 
 /** Small to look at, a full-size target to hit. */
-function Pill({ icon, text, label, onPress }: { icon: IconName; text: string; label: string; onPress: () => void }) {
+function Pill({ icon, tint, text, label, onPress }: { icon: IconName; tint: Tint; text: string; label: string; onPress: () => void }) {
+  useTheme();
+  const [face, edge] = tintOf(tint);
   return (
     <Squish onPress={onPress} sfx="open" accessibilityLabel={label} style={{ minHeight: 44, flexShrink: 1, justifyContent: 'center' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: R.pill, borderWidth: 2, borderColor: C.line, backgroundColor: C.bg, paddingHorizontal: 10, paddingVertical: 5 }}>
-        <Icon name={icon} size={16} />
-        <T size={14} style={{ flexShrink: 1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: R.pill, borderWidth: 2, borderColor: edge, backgroundColor: face, paddingHorizontal: 11, paddingVertical: 6 }}>
+        <Icon name={icon} size={18} />
+        <T size={14} weight="medium" style={{ flexShrink: 1 }}>
           {text}
         </T>
       </View>

@@ -78,8 +78,8 @@ export default function ShoppingScreen() {
   };
 
   return (
-    <Screen>
-      <View style={{ height: 14 }} />
+    <Screen room="shopping" style={{ flexGrow: 1 }}>
+      <View style={{ height: 10 }} />
       {/* the label stands outside: it grows with the phone's text size, and the cat peeks over the box itself */}
       <View>
         <T weight="medium" size={14} color={C.inkSoft} style={{ marginBottom: 6, paddingRight: 92 }}>

@@ -4,7 +4,8 @@ import { Stack, type StackCardStyleInterpolator, type StackNavigationOptions } f
 import { C, F } from './theme';
 import { useTheme } from './settings';
 import { BackButton } from './QuickBar';
-import { D, EASE, useReducedMotion } from './motion';
+import { EASE, useReducedMotion } from './motion';
+import { PAGE, tintOf } from './tints';
 
 const timing = (duration: number, easing: (t: number) => number) => ({ animation: 'timing' as const, config: { duration, easing } });
 
@@ -32,18 +33,20 @@ const fade: StackCardStyleInterpolator = ({ current }) => ({ cardStyle: { opacit
 const STILL: StackNavigationOptions = { cardStyleInterpolator: fade, cardOverlayEnabled: false, transitionSpec: { open: timing(120, EASE.in), close: timing(120, EASE.in) } };
 /** Quick off the mark but not a jump: the first frame has only just begun to move. */
 const GLIDE = Easing.bezier(0.32, 0.72, 0, 1);
+/** Down and away: it starts at once, so the tap is answered, and is still going when it leaves. */
+const SINK = Easing.bezier(0.3, 0.3, 0.6, 1);
 const PUSH: StackNavigationOptions = {
   gestureDirection: 'horizontal',
   cardStyleInterpolator: push,
   cardOverlayEnabled: true,
   cardShadowEnabled: true,
-  transitionSpec: { open: timing(300, GLIDE), close: timing(260, GLIDE) },
+  transitionSpec: { open: timing(290, GLIDE), close: timing(230, GLIDE) }, // going back is quicker: you know the page you return to
 };
 const RISE: StackNavigationOptions = {
   gestureDirection: 'vertical',
   cardStyleInterpolator: rise,
   cardOverlayEnabled: true,
-  transitionSpec: { open: timing(320, GLIDE), close: timing(D.back, EASE.out) },
+  transitionSpec: { open: timing(300, GLIDE), close: timing(220, SINK) },
 };
 
 /**
@@ -57,14 +60,16 @@ export function AppStack() {
   useEffect(() => {
     const t = setTimeout(
       () =>
-        Promise.all([import('@/app/add'), import('@/app/item/[id]'), import('@/app/place/[id]'), import('@/app/putaway'), import('@/app/(tabs)/search'), import('@/app/(tabs)/places'), import('@/app/(tabs)/cats')]).catch(
-          () => {}, // offline for a moment: they load when opened, as before
-        ),
+        Promise.all([import('@/app/add'), import('@/app/item/[id]'), import('@/app/place/[id]'), import('@/app/putaway'), import('@/app/(tabs)/search'), import('@/app/(tabs)/places'), import('@/app/(tabs)/cats')])
+          .then(() => Promise.all([import('@/app/share'), import('@/app/join'), import('@/app/who')])) // seldom opened: after the rest
+          .catch(() => {}), // offline for a moment: they load when opened, as before
       1200,
     );
     return () => clearTimeout(t);
   }, []);
   const card = { backgroundColor: C.bg, flex: 1, minHeight: 0, overflow: 'hidden' } as const;
+  /** The header is the top of the page's coloured band (PageTop.tsx), so it has its colour. */
+  const top = (page: keyof typeof PAGE) => ({ headerStyle: { backgroundColor: tintOf(PAGE[page])[0] } });
   const withBar = { ...card, overflow: 'visible' } as const; // its tab bar stands still while the page slides (usePageSlide)
   return (
     <Stack
@@ -84,15 +89,15 @@ export function AppStack() {
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="add" options={{ title: 'Add to the stash', presentation: 'modal', cardStyle: { ...card, borderTopLeftRadius: 24, borderTopRightRadius: 24 }, ...(reduced ? {} : RISE) }} />
+      <Stack.Screen name="add" options={{ ...top('add'), headerLeft: () => <BackButton pair />, title: 'Add to the stash', presentation: 'modal', cardStyle: { ...card, borderTopLeftRadius: 24, borderTopRightRadius: 24 }, ...(reduced ? {} : RISE) }} />
       <Stack.Screen name="item/[id]" options={{ title: '', cardStyle: withBar }} />
       <Stack.Screen name="place/[id]" options={{ title: '', cardStyle: withBar }} />
-      <Stack.Screen name="putaway" options={{ title: 'Put away' }} />
-      <Stack.Screen name="share" options={{ title: 'Share the list' }} />
-      <Stack.Screen name="join" options={{ title: '' }} />
-      <Stack.Screen name="icon" options={{ title: '' }} />
+      <Stack.Screen name="putaway" options={{ ...top('putaway'), title: 'Put away' }} />
+      <Stack.Screen name="share" options={{ ...top('share'), title: 'Share the list' }} />
+      <Stack.Screen name="join" options={{ ...top('join'), title: '' }} />
+      <Stack.Screen name="icon" options={{ ...top('icon'), title: '' }} />
       <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-      <Stack.Screen name="who" options={{ title: '', headerShown: false }} />
+      <Stack.Screen name="who" options={{ ...top('who'), title: '', headerShown: false }} />
     </Stack>
   );
 }

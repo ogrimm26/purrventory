@@ -19,7 +19,9 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cat_coats import COATS, PALE_BELOW, SEE_THROUGH, WINDOWS, define, drop_shadow, fill_petals, match_sheet, over, recolour, whisker_mask  # noqa: E402
+from cat_marks import M as MARKS  # noqa: E402
+from cat_paint import COATS, ball, find_flower, grow, paint, whiskers  # noqa: E402
+from cat_coats import SEE_THROUGH, define, drop_shadow, fill_petals, match_sheet, over, whisker_mask  # noqa: E402
 
 try:
     import imagequant
@@ -90,13 +92,15 @@ SHADOWED = {23, 24}
 FLAT = 100
 
 # picture frames whose non-cat parts (the cardboard box) must keep their colours in every coat (131: see draw)
-KEEP_OUTSIDE_CAT = {70, 71}
+KEEP_OUTSIDE_CAT = {69, 70, 71}
 # the face in the box's opening (sprite 70), by hand: the box around it has the fur's own colours
 PEEKING_FACE = [(63, 112), (66, 98), (74, 86), (86, 79), (88, 74), (100, 75), (110, 73), (222, 73), (221, 95), (225, 108), (223, 118), (219, 127), (68, 126)]
 
 
 def cat_only(src, i):
     """Mask of the cat in the first sheet's pictures with a box: its saturated fur (head, paws), closed and filled."""
+    if i == 69:  # the board it looks round
+        return np.arange(src.shape[1])[None, :].repeat(src.shape[0], 0) < 122
     if i == 70:
         m = np.zeros(src.shape[:2], np.uint8)
         cv2.fillPoly(m, [np.array(PEEKING_FACE, np.int32)], 1)
@@ -175,7 +179,7 @@ def layout(frames, anchor, ground=None):
     return offs, (x1 - x0), (y1 - y0)
 
 
-def quantised_png(bgra, path, colors=128):
+def quantised_png(bgra, path, colors=160):
     img = Image.fromarray(bgra[..., [2, 1, 0, 3]], 'RGBA')
     if imagequant:
         img = imagequant.quantize_pil_image(img, dithering_level=0.6, max_colors=colors)
@@ -205,6 +209,15 @@ def palette_image(rgba, colors):
     return img
 
 
+def blink(src):
+    """The left profile (sprite 106) with its eye closed, on sprite 107's canvas."""
+    out = np.zeros((364, 357, 4), np.uint8)
+    out[:, 1:] = src[:364, :356]
+    cv2.ellipse(out, (107, 137), (30, 34), 0, 0, 360, (38, 145, 254, 255), -1, cv2.LINE_AA)
+    cv2.ellipse(out, (103, 130), (22, 16), 0, 20, 160, (14, 20, 30, 255), 6, cv2.LINE_AA)
+    return out
+
+
 def source(i):
     """Sprite i's drawing (art/up), mended and brought to the first sheet's colours."""
     src = cv2.imread(os.path.join(UP, f'{i:02d}.png'), cv2.IMREAD_UNCHANGED)
@@ -212,6 +225,8 @@ def source(i):
         src = drop_shadow(src)
     if i in SEE_THROUGH:
         src = fill_petals(src)
+    if i == 107:  # its blink was drawn with the face turned half to the front: the same face as before and after it, eyes shut
+        src = blink(source(106))
     if i == 102:  # the front view's right whiskers hang clear of the cheek: move them in to it
         hang = src[125:176, 253:300].copy()
         src[125:176, 253:300] = 0
@@ -219,18 +234,24 @@ def source(i):
     return src if i == 131 else match_sheet(src, i)
 
 
-def draw(i, coat, src=None):
-    """Sprite i in a coat, with its ink line and rim (BGRA, art/up size)."""
+def draw(i, coat, src=None, shut=False):
+    """Sprite i in a coat, with its ink line and rim (BGRA, art/up size). `shut`: its open eyes painted over in fur."""
     src = source(i) if src is None else src
+    if i == 150:
+        return define(ball(src, coat), coat, K)
     if i == 131:  # the box as drawn, in every coat, and over it the cat with its own ink line, down to the box's rim
-        cat = match_sheet(box_cat(src), i)
-        cat = define(recolour(cat, coat, scale=K, margin=UPPAD, flat=True), coat, K, rim_w=0)
+        cat_src = match_sheet(box_cat(src), i)
+        cat = define(paint(i, coat, src=cat_src), coat, K, rim_w=0)
         cat[BOX_RIM:] = 0
-        return over(cat, np.ones(cat.shape[:2], np.float32), define(src, 'ginger', K))
-    rc = recolour(src, coat, WINDOWS.get(i), K, PALE_BELOW.get(i), UPPAD, flat=i >= FLAT)
+        box = src.copy()  # the drawn flower's place shows beside another cat's star or bow: the box's back panel there
+        box[grow(find_flower(cat_src, i)['mask'], 14)] = (*np.median(src[40:60, 300:600, :3], axis=(0, 1)), 255)
+        return over(cat, np.ones(cat.shape[:2], np.float32), define(box, 'ginger', K))
+    rc = paint(i, coat, shut)
     d = define(rc, coat, K)
     if i >= FLAT:  # the second sheets' long whiskers cross the cheek's outline: keep them whole, over the line
         d = over(rc, whisker_mask(src, K), d)
+    elif MARKS[i]['whisk']:  # the first sheet's were cut off: new ones
+        d = over(whiskers(i, d.shape[:2]), np.ones(d.shape[:2], np.float32), d)
     if i in KEEP_OUTSIDE_CAT:  # the box keeps its own colours and ginger-brown outline in every coat
         d = np.where(cat_only(src, i)[..., None], d, define(src, 'ginger', K))
     return d
@@ -264,9 +285,14 @@ def main():
         return up[i, coat]
 
     meta = {}
-    for coat in COATS:
+    cv2.setNumThreads(1)
+    # given names of coats or strips: just those pictures (two runs side by side are twice as fast)
+    only = [a for a in sys.argv[1:] if a in COATS] or list(COATS)
+    strips = [a for a in sys.argv[1:] if a in A] or list(A)
+    for coat in only:
         os.makedirs(os.path.join(OUT, coat), exist_ok=True)
-        for name, a in A.items():
+        for name in strips:
+            a = A[name]
             if name in FACE_GROUP:
                 continue  # drawn into 'faces'
             offs, fw, fh = canvas(name)
@@ -294,6 +320,8 @@ def main():
         print(coat, flush=True)
         up.clear()
 
+    if len(only) < len(COATS) or len(strips) < len(A):
+        return
     names = [n for n in A if n != 'faces']
     for k, n in enumerate(FACE_GROUP):
         f = meta['faces']

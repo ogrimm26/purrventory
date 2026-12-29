@@ -24,8 +24,8 @@ import numpy as np
 from scipy.spatial import Delaunay
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_cats import BOX_RIM, A as STRIPS, box_cat, canvas, draw, quantised_png, source  # noqa: E402
-from cat_coats import BASE_1, COATS, LASH  # noqa: E402
+from build_cats import BOX_RIM, A as STRIPS, box_cat, canvas, draw, match_sheet, quantised_png, source  # noqa: E402
+from cat_paint import COATS, bgr, wear_mask  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UP = os.path.join(ROOT, 'art/up')
@@ -221,52 +221,6 @@ BONE_BLUR = {'ear': 1.2, 'flower': 1.2, 'head': 2.0, 'neck': 3.0, 'scarf': 2.5, 
 BLUR_BODY = 22.0  # chest/body blend (breathing)
 
 
-def lid_skin(t, eyes):
-    """The same drawing with the eyes painted over in the surrounding fur (closed-eye skin). Eyelids are this
-    texture shown through the lid shape, so their colour and shading match the face exactly."""
-    H, W = t.shape[:2]
-    hsv = cv2.cvtColor(t[..., :3], cv2.COLOR_BGR2HSV).astype(int)
-    Y, X = np.mgrid[:H, :W]
-    sat_fur = (hsv[..., 1] > 40) & (hsv[..., 2] > 60) & ~((hsv[..., 0] >= 18) & (hsv[..., 0] <= 34) & (hsv[..., 2] > 200) & (hsv[..., 1] > 90))
-    dark_fur = (hsv[..., 2] < 90) & (hsv[..., 2] > 25) & (hsv[..., 1] < 60)
-    fur = (sat_fur | dark_fur) & (t[..., 3] > 200)
-    feat = np.zeros((H, W), bool)
-    for e in eyes:
-        cx, cy, rx, ry = e['x'] + e['w'] / 2, e['y'] + e['h'] / 2, e['w'] / 2, e['h'] / 2
-        d = ((X - cx) / rx) ** 2 + ((Y - cy) / ry) ** 2
-        # the eye itself: non-fur pixels in its oval that connect to its centre (pupil, iris, outline, shine);
-        # petals or other features that merely overlap the oval are left alone
-        cand = (d <= 1.3) & ~fur & (t[..., 3] > 0)
-        n, lab = cv2.connectedComponents(cand.astype(np.uint8), connectivity=8)
-        core = (d <= 0.35) & cand
-        for j in np.unique(lab[core]):
-            if j:
-                feat |= lab == j
-    feat = cv2.dilate(feat.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))) > 0
-    # inpaint from fur only: every non-fur pixel is hidden from the fill
-    hide = (feat | ~fur).astype(np.uint8)
-    filled = cv2.inpaint(t[..., :3], hide * 255, 9, cv2.INPAINT_TELEA)
-    filled = cv2.GaussianBlur(filled, (0, 0), 2.0)
-    out = t.copy()
-    out[..., :3] = np.where(feat[..., None], filled, t[..., :3])
-    return out
-
-
-def lid_skin_flat(t, src, eyes):
-    """The same for the flat drawings: the face is one tone, so the eyes are painted over in it."""
-    hsv = cv2.cvtColor(src[..., :3], cv2.COLOR_BGR2HSV).astype(int)
-    L = cv2.cvtColor(src[..., :3].astype(np.float32) / 255, cv2.COLOR_BGR2Lab)[..., 0]
-    fur = (src[..., 3] > 250) & (abs(L - BASE_1[0]) < 1.5) & (hsv[..., 0] < 20)
-    keep = cv2.dilate(flower_mask(hsv, src[..., 3] > 20).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
-    out = t.copy().astype(np.float32)
-    for e in eyes:
-        m = cv2.dilate(e['mask'].astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
-        ring = (cv2.dilate(m, np.ones((15, 15), np.uint8)) > 0) & (m == 0) & fur
-        w = cv2.GaussianBlur((m > 0).astype(np.float32), (0, 0), 1.0)[..., None] * ~keep[..., None]
-        out[..., :3] = out[..., :3] * (1 - w) + np.median(t[ring][:, :3], 0) * w
-    return out.clip(0, 255).astype(np.uint8)
-
-
 def tail_regions(cfg, al, X, Y, B, lab, bones, H, W):
     tr = al & cfg['tail_region'](X, Y)
     # tail: nearest segment of the centre line
@@ -388,11 +342,17 @@ def build(name, cfg):
     B = {b: k for k, b in enumerate(bones)}
 
     cfg['regions'](al, hsv, X, Y, B, lab)
+    # what each coat wears there (a bow, a star…) is bigger than the drawn flower here and there: all of it is one piece
+    worn = np.zeros((H, W), bool)
+    for coat in COATS:
+        worn |= wear_mask(cfg['sprite'], coat, match_sheet(box_cat(a), 131) if cfg['sprite'] == 131 else a) > 0.5
+    lab[worn] = B['flower']
     tr = tail_regions(cfg, al, X, Y, B, lab, bones, H, W) if 'tail' in cfg else np.zeros_like(al)
 
     # weights: blurred one-hot maps (body/chest blurred more), normalised over the drawing
     # the mesh covers the drawing plus its ink line and rim (define()), with a little room to spare
-    a_def = draw(cfg['sprite'], 'ginger')
+    drawn = {coat: draw(cfg['sprite'], coat, a) for coat in COATS}
+    a_def = np.max(list(drawn.values()), axis=0)  # (of its opacity: where any coat has something)
     dil = cv2.dilate((a_def[..., 3] > 6).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))) > 0
     # fill labels into the dilated margin from the nearest labelled pixel
     known = lab >= 0
@@ -517,18 +477,18 @@ def build(name, cfg):
     # textures for every coat, and each coat's fur colour above each eye (for the eyelids)
     lids = {}
     for coat in COATS:
-        t = draw(cfg['sprite'], coat, a)
+        t = drawn[coat]
         os.makedirs(os.path.join(TEX, coat), exist_ok=True)
 
         def save(img, suffix):
             full_t = np.zeros((th, tw, 4), np.uint8)
             full_t[dy:dy + H, dx:dx + W] = img
-            quantised_png(full_t, os.path.join(TEX, coat, f'rig_{name}{suffix}.png'), 160)
+            quantised_png(full_t, os.path.join(TEX, coat, f'rig_{name}{suffix}.png'), 200)
 
         save(t, '')
         lid_path = os.path.join(TEX, coat, f'rig_{name}_lid.png')
         if eyes:  # closed-eye skin only where there are open eyes to close
-            save(lid_skin(t, eyes) if cfg.get('painted') else lid_skin_flat(t, a, eyes), '_lid')
+            save(draw(cfg['sprite'], coat, a, shut=True), '_lid')
         elif os.path.exists(lid_path):
             os.remove(lid_path)
         lids[coat] = ['#%02x%02x%02x' % tuple(int(v) for v in np.median(t[e['ring'][0], e['ring'][1], :3], 0)[::-1]) for e in eyes]
@@ -582,7 +542,7 @@ def main():
         f.write('/* Generated by scripts/build_rigs.py. Do not edit by hand. */\n')
         f.write('import type { RigData } from \'./rig\';\n')
         f.write('/** The lash line of a closing eye: dark, but light on the black coats (as in the drawings). */\n')
-        f.write('export const RIG_LASH: Record<string, string> = ' + json.dumps({c: LASH.get(c, '#2b1a12') for c in COATS}) + ';\n')
+        f.write('export const RIG_LASH: Record<string, string> = ' + json.dumps({c: v['lash'] if bgr(v['lash']).mean() > 120 else '#2b1a12' for c, v in COATS.items()}) + ';\n')
         names = list(out)
         f.write(f"export type RigName = {' | '.join(repr(n) for n in names)};\n")
         f.write('export const RIGS: Record<RigName, RigData> = ' + json.dumps(out, separators=(',', ':')) + ';\n')

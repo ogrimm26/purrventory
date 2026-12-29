@@ -1,9 +1,8 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform } from 'react-native';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { write } from '@/db/write';
-import { Button, Icon, T } from './components';
-import { C } from './theme';
+import { Trouble } from './Trouble';
 
 /**
  * The browser lets one window at a time open the database, and on Android the app on the home screen and a tab left open
@@ -106,13 +105,11 @@ export function OneWindow({ loading, children }: { loading: ReactNode; children:
   if (s === 'mine') return children;
   if (s === 'asking') return loading;
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: C.bg }}>
-      <Icon name="paw" size={72} />
-      <T weight="bold" size={20} style={{ textAlign: 'center' }}>
-        Purrventory is open in your other window
-      </T>
-      <T style={{ textAlign: 'center' }}>{s === 'stuck' ? 'It isn’t answering. Close it, then try here again.' : 'I can only be in one place at a time. Your food list is safe.'}</T>
-      <Button label="Use it here" onPress={ask} />
-    </View>
+    <Trouble
+      title="Purrventory is open in your other window"
+      words={s === 'stuck' ? 'It isn’t answering. Close it, then try here again.' : 'I can only be in one place at a time. Your food list is safe.'}
+      action="Use it here"
+      onPress={ask}
+    />
   );
 }

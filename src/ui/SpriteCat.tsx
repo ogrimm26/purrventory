@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, Platform, Pressable, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Animated, Easing, Image, Platform, Pressable, View, type GestureResponderEvent } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import type { Mood } from '@/cats/catSvg';
 import { SPRITES, SPRITE_SRC, type CoatId, type SpriteName } from '@/cats/sprites';
 import { FRAME_LIFT, FRAME_SCALE } from '@/cats/spriteScale';
 import { fx } from './feedback';
 import { useMe } from './useMe';
 import { RigCat } from './RigCat';
-import { useReducedMotion } from './motion';
-import { useOnStage } from './companionState';
+import { SPRING, useReducedMotion } from './motion';
+import { feltPress, onTouch, useCatNews, useOnStage } from './companionState';
+import { CatFx, catMotes, Zzz } from './catFx';
 import { catClock } from './catClock';
 import { HOP, LEAP_AWAY, LIE_DOWN, LOOK_AWAY, NUDGE, REST_BODY, STRETCH, strips, WAKE, YARN_CHASE, YARN_OFF, YARN_ROLL, type Body, type Ease, type Move, STIR, type Aside } from './catMoves';
-import { EVENT_S, HOLD_S, type CatEvent, type CatEventKind, type Temper } from '@/cats/behaviour';
+import { EVENT_S, HOLD_S, type Attention, type CatEvent, type CatEventKind, type Temper } from '@/cats/behaviour';
 
 /**
  * The cats, drawn from the sprite sheet (scripts/build_cats.py): every coat has
@@ -134,13 +136,64 @@ const FACE: Record<Mood, SpriteName> = {
   sleepy: 'face_blush',
   love: 'face_love',
 };
+/**
+ * A blink: the drawing with its eyes shut that fits best over this one, laid where it fits (texture px; found by trying
+ * every shift). Both are in the same picture, so nothing has to load.
+ */
+const SHUT: Partial<Record<SpriteName, { face: SpriteName; x: number; y: number }>> = {
+  face_neutral: { face: 'face_love', x: -5, y: 11 },
+  face_surprised: { face: 'face_love', x: -1, y: 10 },
+  face_sad: { face: 'face_love', x: -3, y: 8 },
+  face_blush: { face: 'face_love', x: -4, y: 5 },
+  face_thinking: { face: 'face_happy', x: 8, y: 1 },
+};
+const BLINK_MS = 130;
+const APART = 450; // no two faces blink together
+let lastBlink = 0;
+/** On the screen in front? A face can be on a page that is hidden, or scrolled away: then it needn't blink. */
+const inView = (box: ComponentRef<typeof View> | null) => {
+  if (Platform.OS !== 'web') return true;
+  const r = (box as unknown as HTMLElement | null)?.getBoundingClientRect();
+  return !!r && r.width > 0 && r.bottom > 0 && r.top < window.innerHeight && document.visibilityState === 'visible';
+};
 export function CatHead({ coat, mood = 'neutral', size, face }: { coat: string; mood?: Mood; size: number; face?: SpriteName }) {
   const name = face ?? FACE[mood];
+  const reduce = useReducedMotion();
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const [shut, setShut] = useState(false);
+  const blinks = !!SHUT[name] && !reduce;
+  useEffect(() => {
+    if (!blinks) return;
+    let t: ReturnType<typeof setTimeout>;
+    const wait = (ms: number, then: () => void) => (t = setTimeout(then, ms));
+    const open = () => {
+      setShut(false);
+      wait(Math.random() < 0.15 ? APART + 20 : 3500 + Math.random() * 7500, shutNow); // sometimes twice
+    };
+    const shutNow = () => {
+      const now = Date.now();
+      if (now - lastBlink < APART) return wait(200 + Math.random() * 600, shutNow);
+      if (!inView(box.current)) return wait(4000 + Math.random() * 4000, shutNow);
+      lastBlink = now;
+      setShut(true);
+      wait(BLINK_MS, open);
+    };
+    wait(900 + Math.random() * 7000, shutNow);
+    return () => {
+      clearTimeout(t);
+      setShut(false);
+    };
+  }, [blinks, name]);
+  const lids = shut ? SHUT[name] : undefined;
+  const shown = lids?.face ?? name;
   // fit inside a size × size square, centred
-  const h = boxW(name) > boxH(name) ? (size * boxH(name)) / boxW(name) : size;
+  const h = boxW(shown) > boxH(shown) ? (size * boxH(shown)) / boxW(shown) : size;
+  const k = h / boxH(shown);
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Sprite name={name} coat={coat} height={h} />
+    <View ref={box} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={lids ? { transform: [{ translateX: lids.x * k }, { translateY: lids.y * k }] } : undefined}>
+        <Sprite name={shown} coat={coat} height={h} />
+      </View>
     </View>
   );
 }
@@ -151,7 +204,13 @@ export function BoxCat({ coat, width }: { coat: string; width: number }) {
   const onStage = useOnStage();
   const c = coatId(coat);
   const height = (width * boxH('box')) / boxW('box');
-  return <RigCat key={c} rig="box" coat={c} height={height} temper="sleepy" paused={reduce || !onStage} seed={c.length * 5 + 1} fallback={<Sprite name="box" coat={c} height={height} playing={false} />} />;
+  const still = reduce || !onStage;
+  return (
+    <View>
+      <RigCat key={c} rig="box" coat={c} height={height} temper="sleepy" paused={still} seed={c.length * 5 + 1} fallback={<Sprite name="box" coat={c} height={height} playing={false} />} />
+      <Zzz on={!still} left={width * 0.7} bottom={height * 0.68} size={width * 0.065} />
+    </View>
+  );
 }
 
 /** Which bendable cat, and the drawing whose box gives its size: awake it is the front drawing, asleep the curl's last. */
@@ -176,8 +235,27 @@ const rolls = (heights: number, height: number) => `${((heights * height) / (Mat
 let yarnPlayed = false; // the ball comes once per app opening
 
 const VEIL = 120;
+/** In a browser a sideways stroke is ours; up and down still scrolls the page. */
+const STROKABLE = Platform.OS === 'web' ? ({ touchAction: 'pan-y' } as object) : undefined;
+
+/** Looking at a finger: this far off (pt) it has turned its head all the way. */
+const FAR_X = 150;
+const FAR_Y = 240;
+/** A finger that has moved this far on the cat (pt), or stayed this long (ms), strokes it; otherwise it was a tap. */
+const STROKE_PT = 14;
+const STROKE_MS = 320;
+const PERK_APART = 8000;
+const NOWHERE: Attention = { x: 0, y: 0, on: false, stroke: false };
+const within = (v: number) => Math.max(-1, Math.min(1, v));
+/** Late in the evening it yawns and nods. */
+const late = () => {
+  const h = new Date().getHours();
+  return h >= 21 || h < 5;
+};
 
 export type CueKind = 'perk' | 'blink' | 'pet' | 'wake';
+/** What it does by itself: about the food (licks its lips, turns up its nose, hops when nothing is due any more). */
+type Own = CueKind | 'lick' | 'yuck' | 'hop';
 export interface Cue {
   id: number;
   kind: CueKind;
@@ -188,8 +266,9 @@ export interface Cue {
  * (catMoves.ts) for moments: a hop, a leap away, a stretch, a look over its
  * shoulder, waking up, curling up to sleep. Before a move the bendable cat eases
  * into the front drawing it is made from, and every move ends on that drawing,
- * so the change of hands can't be seen. Tapping gets a reaction. `coat` defaults
- * to mine.
+ * so the change of hands can't be seen. It looks where you touch, purrs under a
+ * finger that strokes it, answers every tap (even in the middle of a move) and
+ * minds what becomes of the food. `coat` defaults to mine.
  */
 export function Mascot({
   mood = 'neutral',
@@ -227,7 +306,10 @@ export function Mascot({
   // a screen that is still loading looks like an empty one, so a cat that starts asleep appears a moment late: by then
   // it is known whether it really sleeps
   const [veil] = useState(() => new Animated.Value(mood === 'sleepy' ? 0 : 1));
-  const pressed = useRef(false);
+  const [give] = useState(() => new Animated.Value(0)); // 1: pressed down under the finger, −1: pushing up into it
+  const motes = useMemo(() => catMotes(height), [height]);
+  const place = useRef<ComponentRef<typeof View>>(null);
+  const mind = useSharedValue(NOWHERE);
   const now = useRef({
     busy: false,
     soft: false, // busy, but a tap may take over at once
@@ -236,11 +318,16 @@ export function Mascot({
     again: false, // tapped during a move: it gets a quick answer afterwards
     asleep: mood === 'sleepy',
     mood,
-    cue: null as CueKind | null,
+    cue: null as Own | null,
+    stroked: false, // the finger on it has stroked it, so letting go is not a tap
+    finger: 0, // where it is, cat heights from the middle
     cueSeen: 0,
     seenAt: mood === 'sleepy' ? Infinity : 0, // when the cat appears
     cut: 0, // sum of the cuts so far (the moving part of x has the rest)
+    x: 0, // where the move has it, cat heights from its place (far off: out of sight)
     taps: 0,
+    perked: 0, // when it was last delighted
+    born: 0, // when it was first on the page
     events: 0,
   });
 
@@ -252,7 +339,10 @@ export function Mascot({
 
   const beside = (what?: Aside) => {
     if (what === 'mrrp') fx.mrrp(c);
-    if (what === 'land') fx.land();
+    if (what === 'land') {
+      fx.land();
+      motes.puff();
+    }
     if (what === 'ballIn') {
       ball.setValue(0);
       tw(ball, 1, YARN_ROLL, 'out');
@@ -283,6 +373,7 @@ export function Mascot({
       // a cut moves with its drawing, in the same frame; only real motion is animated
       if (s.cut !== undefined) n.cut += s.cut - x;
       x = s.to?.x ?? s.cut ?? x;
+      n.x = x;
       setScene({ move, at: i, x: n.cut });
       if (i === 0) {
         setRig(then);
@@ -306,6 +397,10 @@ export function Mascot({
     const n = now.current;
     n.soft = true;
     setEvent({ id: ++n.events, kind });
+    if (kind === 'perk') {
+      n.perked = Date.now();
+      motes.sparkle();
+    }
     await clock.sleep(EVENT_S[kind] * 1000);
     if (!live()) return;
     n.soft = false;
@@ -320,19 +415,24 @@ export function Mascot({
 
   const onTap = async (live: () => boolean) => {
     const n = now.current;
-    if (leaps && !n.asleep && !yarnPlayed) {
+    const tap = n.taps++ % 4;
+    if (n.asleep) {
+      if (tap === 3) return fx.mrrp(c), play(WAKE, live); // enough: it gets up, stretches, and lies down again
+      return fx.pet(c), play(STIR, live, 'rig_sleep');
+    }
+    // purrs; then something to do; then a happy hop; then it has a question
+    if (tap === 1 && leaps) {
+      if (yarnPlayed) return play(LEAP_AWAY, live);
       yarnPlayed = true;
       fx.mrrp(c);
       return play(YARN_CHASE, live);
     }
-    const tap = n.taps++ % 3;
-    if (tap === 2 && n.asleep) return fx.mrrp(c), play(WAKE, live); // enough: it gets up, stretches, and lies down again
-    if (tap === 1 && leaps && !n.asleep) return play(LEAP_AWAY, live);
+    if (tap === 3 || tap === 1) return fx.mrrp(c), react('chirp', live);
     fx.pet(c);
-    if (n.asleep) return play(STIR, live, 'rig_sleep');
     return tap === 2 ? play(HOP, live) : react('pet', live);
   };
-  const onCue = async (kind: CueKind, live: () => boolean) => {
+  const onCue = async (kind: Own, live: () => boolean) => {
+    if (kind === 'hop') return play(HOP, live).then(() => (live() ? react('blink', live) : undefined));
     if (kind !== 'wake') return react(kind, live);
     if (!now.current.asleep && unseen()) swap('rig_sleep');
     if (!now.current.asleep) return play(STRETCH, live);
@@ -387,10 +487,15 @@ export function Mascot({
   // a new mood or a cue: at once, or when whatever is running ends, or when the screen is back
   useEffect(() => {
     const n = now.current;
+    n.born ||= Date.now();
+    // nothing is about to go off any more: worth a hop (not when the page has only just learnt whose cat it is)
+    if (mood === 'happy' && n.mood !== 'happy' && n.mood !== 'sleepy' && !n.asleep && !reduce && Date.now() - n.born > 1500) n.cue ??= 'hop';
     n.mood = mood;
     if (cue && cue.id !== n.cueSeen) {
       n.cueSeen = cue.id;
-      if (cue.id > 0 && !reduce) n.cue = cue.kind;
+      // a whole shop put away, or the other phone's list coming in: delighted once, not at every jar
+      const again = cue.kind === 'perk' && Date.now() - n.perked < PERK_APART;
+      if (cue.id > 0 && !reduce && !again) n.cue = cue.kind;
     }
     if (!onStage || !known) return;
     if (n.busy) {
@@ -398,6 +503,15 @@ export function Mascot({
     } else if (n.cue || n.asleep !== (mood === 'sleepy')) perform(unseen() ? undefined : () => clock.sleep(250)); // the screen slides in first
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mood, cue?.id, onStage, known]);
+
+  /** Licks its lips, turns up its nose: once whatever it is doing is done. */
+  useCatNews(onStage && known && !reduce && !noPet, (what) => {
+    const n = now.current;
+    if (n.asleep) return;
+    n.cue = what === 'finished' ? 'lick' : 'yuck';
+    if (n.busy) lookBack();
+    else perform();
+  });
 
   // out of sight (or reduced motion switched on): everything stops, and the cat is simply sitting there when you're back
   const still = !onStage || reduce;
@@ -413,12 +527,15 @@ export function Mascot({
     const n = now.current;
     clock.stop();
     n.busy = n.soft = n.hurry = n.tapped = n.again = false;
-    n.cut = 0;
+    n.cut = n.x = 0;
+    mind.set(NOWHERE);
+    give.stopAnimation();
+    give.setValue(0);
     for (const k of Object.keys(body) as (keyof Body)[]) {
       body[k].stopAnimation();
       body[k].setValue(REST_BODY[k]);
     }
-  }, [still, clock, body]);
+  }, [still, clock, body, mind, give]);
   useEffect(
     () => () => {
       clock.stop();
@@ -427,36 +544,141 @@ export function Mascot({
     [clock],
   );
 
-  // now and then, awake and undisturbed: mostly a look over the shoulder, sometimes a stretch
+  // now and then, awake and undisturbed: a look over the shoulder, a wash of its lips, a stretch; late at night it yawns and nods
   useEffect(() => {
     if (still || !known) return;
     let t: ReturnType<typeof setTimeout>;
     const next = () => {
       t = setTimeout(() => {
-        if (!now.current.busy && !now.current.asleep) perform((live) => play(Math.random() < 0.7 ? LOOK_AWAY : STRETCH, live));
+        const n = now.current;
+        if (!n.busy && !n.asleep && !mind.value.stroke) {
+          const r = Math.random();
+          if (late()) perform((live) => (r < 0.45 ? react('nod', live) : r < 0.85 ? react('yawn', live) : play(STRETCH, live)));
+          else perform((live) => (r < 0.4 ? play(LOOK_AWAY, live) : r < 0.65 ? react('lick', live) : r < 0.8 ? react('yawn', live) : play(STRETCH, live)));
+        }
         next();
-      }, 22000 + Math.random() * 20000);
+      }, 16000 + Math.random() * 20000);
     };
     next();
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [still, known]);
 
+  const petted = useRef(onPet);
+  useEffect(() => {
+    petted.current = onPet;
+  });
+  // fingers: on the cat they stroke it, elsewhere it looks (less and less eagerly: it has seen fingers before)
+  useEffect(() => {
+    if (still || !known) return;
+    let at: { x: number; y: number; w: number; h: number } | null = null; // the cat's place, while a finger is down
+    let start = { x: 0, y: 0 };
+    let turn = 0; // the finger may be gone again before the answer to where the cat is
+    let hand = false; // on the cat
+    let last = 0; // where it was last
+    let keen = 1;
+    let seen = 0; // when it last looked
+    let hearted = 0;
+    let purred = 0;
+    let away: ReturnType<typeof setTimeout> | undefined;
+    let held: ReturnType<typeof setTimeout> | undefined;
+    const face = (t: { x: number; y: number }, stroke: boolean) => {
+      if (!at) return;
+      const dx = t.x - (at.x + at.w / 2);
+      const dy = t.y - (at.y + at.h * 0.35);
+      mind.set(stroke ? { x: within(dx / (at.w * 0.4)), y: -0.4, on: true, stroke } : { x: within(dx / FAR_X), y: within(dy / FAR_Y), on: true, stroke });
+    };
+    const stroke = (x: number) => {
+      const n = now.current;
+      const t = Date.now();
+      if (!n.stroked) petted.current?.();
+      n.stroked = true;
+      if (at) n.finger = (x - at.x - at.w / 2) / height;
+      if (t - purred > 700) {
+        purred = t;
+        fx.pet(c);
+      }
+      if (t - hearted > 330) {
+        hearted = t;
+        motes.hearts(1, n.finger);
+      }
+    };
+    const stop = onTouch((t) => {
+      if (t.kind === 'down') {
+        clearTimeout(away);
+        clearTimeout(held);
+        at = null;
+        hand = false;
+        const mine = ++turn;
+        place.current?.measure((_x: number, _y: number, w: number, h: number, x: number, y: number) => {
+          if (mine !== turn) return;
+          at = { x, y, w, h };
+          start = { x: t.x, y: t.y };
+          hand = !noPet && t.x > x && t.x < x + w && t.y > y && t.y < y + h;
+          if (hand) now.current.finger = (t.x - x - w / 2) / height;
+          if (now.current.asleep) return;
+          if (hand) {
+            face(t, true);
+            // a hand that rests on it is as good as one that moves
+            const rest = () => {
+              stroke(last);
+              held = setTimeout(rest, 650);
+            };
+            last = t.x;
+            held = setTimeout(rest, STROKE_MS);
+            return;
+          }
+          keen = Math.min(1, keen + (Date.now() - seen) / 30000);
+          if (Math.random() > keen) return;
+          keen = Math.max(0.3, keen * 0.8);
+          seen = Date.now();
+          face(t, false);
+        });
+      } else if (t.kind === 'move') {
+        if (!at || !mind.value.on) return;
+        last = t.x;
+        face(t, hand);
+        if (hand && (now.current.stroked || Math.hypot(t.x - start.x, t.y - start.y) > STROKE_PT)) stroke(t.x);
+      } else {
+        turn++;
+        clearTimeout(held);
+        if (hand) mind.set(NOWHERE);
+        else away = setTimeout(() => mind.set(NOWHERE), 700 + Math.random() * 700); // still wondering about it
+        at = null;
+        hand = false;
+      }
+    });
+    return () => {
+      turn++;
+      stop();
+      clearTimeout(away);
+      clearTimeout(held);
+      mind.set(NOWHERE);
+    };
+  }, [still, known, noPet, c, height, mind, motes]);
+
   const pet = () => {
     const n = now.current;
+    if (n.stroked) return void (n.stroked = false); // that was a stroke, and it has been answered all along
     onPet?.();
-    if (reduce) return fx.pet(c);
-    if (!n.busy || n.soft) return void perform(onTap);
+    if (reduce) return fx.pet(c), motes.glow();
+    const free = !n.busy || n.soft;
+    if (Math.abs(n.x) < 0.5) motes.hearts(free && !n.asleep && n.taps % 4 === 0 ? 3 : 1, n.finger); // a few where it stays to be petted
+    if (free) return void perform(onTap);
     if (lookBack()) n.tapped = true;
     else n.again = true;
   };
-  /** It gives a little under the finger at once, so a touch is always answered. */
-  const press = (down: boolean) => {
-    if (reduce || (down && now.current.busy && !now.current.soft)) return;
-    if (!down && !pressed.current) return;
-    pressed.current = down;
-    tw(body.sy, down ? 0.95 : 1, down ? 70 : 120, 'out');
-    tw(body.sx, down ? 1.03 : 1, down ? 70 : 120, 'out');
+  /** It gives a little under the finger at once (also in the middle of a move), then pushes up into it, and stays up while it is stroked. */
+  const press = (down: boolean, e: GestureResponderEvent) => {
+    const n = now.current;
+    feltPress(down ? 'down' : 'up', e);
+    if (down) n.stroked = false;
+    if (reduce) return;
+    const pushes = !n.asleep && (!n.busy || n.soft);
+    const spring = (toValue: number) => Animated.spring(give, { toValue, ...SPRING.pop, useNativeDriver: NATIVE });
+    if (down) Animated.sequence([Animated.timing(give, { toValue: 1, duration: 70, easing: EASES.out, useNativeDriver: NATIVE }), spring(pushes ? -1 : 0.6)]).start();
+    else if (pushes) Animated.sequence([spring(-1), Animated.delay(350), spring(0)]).start();
+    else spring(0).start();
   };
 
   const temper = rig === 'rig_sleep' ? 'sleepy' : TEMPER[mood];
@@ -473,17 +695,26 @@ export function Mascot({
         paused={still}
         event={event}
         hold={hold}
+        mind={mind}
         seed={c.length * 7 + 3}
         fallback={rig === 'rig' ? <Sprite name="turn" frame={2} coat={c} height={rigH} /> : <Sprite name="curl" coat={c} height={rigH} playing={false} />}
       />
     ),
-    [rig, c, rigH, temper, still, event, hold],
+    [rig, c, rigH, temper, still, event, hold, mind],
   );
   if (!known) return <View style={{ height, minWidth: height }} />;
   const step = scene.move?.[scene.at];
   return (
-    <Pressable onPress={pet} onPressIn={() => press(true)} onPressOut={() => press(false)} disabled={noPet} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? 'The cat' : 'Pet the cat'}>
-      <Animated.View style={{ height, minWidth: height, opacity: veil, transform: [{ translateX: scene.x * height }] }}>
+    <Pressable onPress={pet} onPressIn={(e) => press(true, e)} onPressOut={(e) => press(false, e)} disabled={noPet} style={STROKABLE} accessibilityRole={noPet ? undefined : 'button'} accessibilityLabel={noPet ? 'The cat' : 'Pet the cat'}>
+      <Animated.View
+        style={{
+          height,
+          minWidth: height,
+          opacity: veil,
+          transformOrigin: '50% 100%',
+          transform: [{ translateX: scene.x * height }, { scaleX: give.interpolate({ inputRange: [-1, 1], outputRange: [0.965, 1.035] }) }, { scaleY: give.interpolate({ inputRange: [-1, 1], outputRange: [1.055, 0.945] }) }],
+        }}
+      >
         <Animated.View
           style={{
             flex: 1,
@@ -526,6 +757,9 @@ export function Mascot({
           <Sprite name="yarn" coat={c} height={BALL} />
         </Animated.View>
       ) : null}
+      <View ref={place} collapsable={false} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
+      {onStage ? <CatFx of={motes} /> : null}
+      <Zzz on={rig === 'rig_sleep' && !scene.move && !still} left={height * 0.72} bottom={height * 0.5} size={height * 0.15} />
     </Pressable>
   );
 }

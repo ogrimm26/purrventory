@@ -10,9 +10,10 @@ import { useDbQuery } from '@/db/bus';
 import { manyOf, moodFor, today, worst } from '@/domain/expiry';
 import { isLow, STORAGE_INFO, type Storage } from '@/domain/categories';
 import type { Mood } from '@/cats/catSvg';
-import { Button, Card, Chip, ChipRow, Empty, Screen, SectionTitle, shieldTaps, StockRowCard, T } from '@/ui/components';
+import { Button, Card, Chip, ChipRow, Empty, Icon, Screen, SectionTitle, shieldTaps, StockRowCard, T } from '@/ui/components';
 import { fx } from '@/ui/feedback';
 import { goneToast, notSaved, openItemSheet, shortName, toast } from '@/ui/overlay';
+import { Landed } from '@/ui/Landed';
 import { Cell, LayoutAnimationConfig } from '@/ui/Reflow';
 import { D, EASE, SPRING, useReducedMotion } from '@/ui/motion';
 import type { IconName } from '@/ui/icons';
@@ -21,7 +22,7 @@ import { BatPaw, useHouseholdCoats } from '@/ui/companions';
 import { useMe } from '@/ui/useMe';
 import { useTheme } from '@/ui/settings';
 import { SameCatCard } from '@/ui/WhoIsThis';
-import { C, freshStyle, sticker } from '@/ui/theme';
+import { C, freshStyle, placeTint, sticker } from '@/ui/theme';
 
 const NATIVE = Platform.OS !== 'web';
 
@@ -101,7 +102,7 @@ export default function Home() {
       const fresh = before ? all.filter((i) => !before.has(i.id)).map((i) => i.id) : [];
       if (!fresh.length) return;
       setCue((c) => ({ id: c.id + 1, kind: 'perk' }));
-      if (fresh.length <= 3) setArrived((a) => ({ id: a.id + 1, ids: fresh }));
+      if (fresh.length <= 12) setArrived((a) => ({ id: a.id + 1, ids: fresh }));
     }, [all, loading]),
   );
   // the flash is for now, not for whenever a filter brings the row back
@@ -219,11 +220,11 @@ export default function Home() {
   // section glides there instead of being rebuilt.
   const cells: ReactNode[] = [];
   let n = 0; // stagger index across sections
-  const section = (id: string, title: string, list: StockView[], icon: IconName | null, catMood?: Mood) => {
+  const section = (id: string, title: string, list: StockView[], icon: IconName | null, mark: string, catMood?: Mood) => {
     if (!list.length) return;
     cells.push(
       <Cell key={`section:${id}`} fades>
-        <SectionTitle icon={icon ?? undefined} coat={icon ? undefined : coat} mood={catMood}>
+        <SectionTitle icon={icon ?? undefined} coat={icon ? undefined : coat} mood={catMood} mark={mark}>
           {title}
         </SectionTitle>
       </Cell>,
@@ -236,6 +237,7 @@ export default function Home() {
         i.freshness === 'expired' ? (
           <SwipeAway
             key={lap}
+            food={i}
             label={`Throw out ${i.name.length > 14 ? i.name.slice(0, 13) + '…' : i.name}`}
             onSwipe={() => {
               setSlides((list) => [...list, { item: i, lap, gone: false }]);
@@ -256,19 +258,19 @@ export default function Home() {
       );
     }
   };
-  section('gone-off', 'Gone off', spoiltRows, null, 'sad');
+  section('gone-off', 'Gone off', spoiltRows, null, C.rose, 'sad');
   if (goneOff.length > 1)
     cells.push(
       <Cell key="throw-all" fades>
         <View style={{ alignItems: 'center' }}>
-          <Button label={`Throw out all ${goneOff.length}`} icon="trash" sfx="none" onPress={() => (shieldTaps(), fx.discarded(), throwOut(goneOff))} small />
+          <Button label={`Throw out all ${goneOff.length}`} icon="trash" sfx="none" onPress={() => (shieldTaps(), fx.tossing(goneOff), fx.discarded(), throwOut(goneOff))} small />
         </View>
       </Cell>,
     );
-  section('urgent', 'Eat me first', urgent, null, 'shocked');
-  section('opened', urgent.some((i) => i.opened_on) ? 'Also opened' : 'Opened', opened, 'open');
-  section('low', 'Running low', low, 'cart');
-  section('rest', spoiltRows.length + urgent.length + opened.length + low.length ? 'Everything else' : 'In the stash', rest, 'shelf');
+  section('urgent', 'Eat me first', urgent, null, freshStyle('today').bg, 'shocked');
+  section('opened', urgent.some((i) => i.opened_on) ? 'Also opened' : 'Opened', opened, 'open', C.mint);
+  section('low', 'Running low', low, 'cart', C.sky);
+  section('rest', spoiltRows.length + urgent.length + opened.length + low.length ? 'Everything else' : 'In the stash', rest, 'shelf', C.lavender);
   if (rows.length)
     cells.push(
       // not a Cell: gliding, it would cross the rows
@@ -277,12 +279,15 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Screen style={{ paddingTop: 4 }}>
+      <Screen room="home">
         <Card
           style={{
             flexDirection: 'row',
-            alignItems: 'center',
+            alignItems: 'flex-end', // the cat sits on the sill, however many lines the words take
             gap: 12,
+            paddingTop: 12,
+            paddingBottom: 13,
+            minHeight: 138,
             backgroundColor: C.peach,
             borderColor: C.heroLine,
           }}
@@ -291,7 +296,7 @@ export default function Home() {
           <Mascot
             leaps
             mood={mood}
-            height={88}
+            height={94}
             cue={cue}
             onPet={() => {
               setPetLine(PET_LINES[Math.floor(Math.random() * PET_LINES.length)]);
@@ -299,7 +304,7 @@ export default function Home() {
               petTimer.current = setTimeout(() => setPetLine(null), 2400);
             }}
           />
-          <View style={{ flex: 1, gap: 4 }}>
+          <View style={{ flex: 1, gap: 2, alignSelf: 'stretch' }}>
             <T weight="bold" size={26}>
               {me ? `Hi ${me.name}!` : 'Hello!'}
             </T>
@@ -322,16 +327,19 @@ export default function Home() {
 
         {/* no napping cat on the tiles: it didn't fit, and its drop behind the tile read as falling off (owner, 22 Dec) */}
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Stat n={loading ? null : all.length} label="at home" color={C.lavender} edge={C.edgeLavender} />
+          <Landed id={arrived.id} color={C.lavender} radius={16}>
+            <Stat n={loading ? null : all.length} label="at home" icon="everywhere" color={C.lavender} edge={C.edgeLavender} />
+          </Landed>
           <Stat
             key={spoilt ? 'spoilt' : 'soon'} // they count different things: no rolling from one to the other
             n={loading ? null : spoilt || soon}
+            icon={spoilt ? 'trash' : 'clock'}
             label={spoilt ? `gone off\n+${soon} eat soon` : twoLines ? 'eat soon\n ' : 'eat soon'}
             color={spoilt ? freshStyle('expired').bg : dueToday ? freshStyle('today').bg : C.butter}
             edge={spoilt ? C.edgeRose : dueToday ? C.edgeToday : C.edgeButter}
             ink={spoilt ? freshStyle('expired').fg : dueToday ? freshStyle('today').fg : undefined}
           />
-          <Stat n={loading ? null : all.filter((i) => i.opened_on).length} label="opened" color={C.mint} edge={C.edgeMint} />
+          <Stat n={loading ? null : all.filter((i) => i.opened_on).length} label="opened" icon="open" color={C.mint} edge={C.edgeMint} />
         </View>
 
         <SameCatCard />
@@ -340,7 +348,7 @@ export default function Home() {
           <ChipRow scroll bleed start={filter === 'all'}>
             <Chip label="Everywhere" icon="everywhere" selected={filter === 'all'} onPress={() => setFilter('all')} />
             {storages.map((s) => (
-              <Chip key={s} label={STORAGE_INFO[s].label} icon={s} selected={filter === s} onPress={() => setFilter(s)} color={C.lavender} />
+              <Chip key={s} label={STORAGE_INFO[s].label} icon={s} selected={filter === s} onPress={() => setFilter(s)} color={placeTint(s)[0]} />
             ))}
           </ChipRow>
         ) : null}
@@ -392,7 +400,7 @@ function Tip({ rows }: { rows: number }) {
 }
 
 /** `n` null while the stash is still being read: the first real number is simply there, only changes move. */
-function Stat({ n, label, color, edge, ink }: { n: number | null; label: string; color: string; edge: string; ink?: string }) {
+function Stat({ n, label, icon, color, edge, ink }: { n: number | null; label: string; icon: IconName; color: string; edge: string; ink?: string }) {
   const reducedMotion = useReducedMotion();
   const [num, setNum] = useState<{ now: number | null; was: number | null }>({ now: n, was: null });
   if (n !== num.now) setNum({ now: n, was: num.now });
@@ -427,16 +435,19 @@ function Stat({ n, label, color, edge, ink }: { n: number | null; label: string;
         transform: [{ scale: pop }],
       }}
     >
-      <View>
-        {num.was === null ? null : (
-          <Animated.View
-            aria-hidden
-            style={{ position: 'absolute', left: -20, right: -20, top: 0, alignItems: 'center', opacity: roll.interpolate({ inputRange: [0, 0.45, 1], outputRange: [1, 0, 0] }), transform: [{ translateY: roll.interpolate({ inputRange: [0, 1], outputRange: [0, -20] }) }] }}
-          >
-            {digits(num.was)}
-          </Animated.View>
-        )}
-        <Animated.View style={{ opacity: roll.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1] }), transform: [{ translateY: roll.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }] }}>{digits(num.now)}</Animated.View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <Icon name={icon} size={22} />
+        <View>
+          {num.was === null ? null : (
+            <Animated.View
+              aria-hidden
+              style={{ position: 'absolute', left: -20, right: -20, top: 0, alignItems: 'center', opacity: roll.interpolate({ inputRange: [0, 0.45, 1], outputRange: [1, 0, 0] }), transform: [{ translateY: roll.interpolate({ inputRange: [0, 1], outputRange: [0, -20] }) }] }}
+            >
+              {digits(num.was)}
+            </Animated.View>
+          )}
+          <Animated.View style={{ opacity: roll.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1] }), transform: [{ translateY: roll.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }] }}>{digits(num.now)}</Animated.View>
+        </View>
       </View>
       <T size={13} color={ink ?? C.inkSoft} style={{ textAlign: 'center', paddingHorizontal: 6 }}>
         {label}

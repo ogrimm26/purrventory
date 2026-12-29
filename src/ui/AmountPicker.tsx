@@ -15,6 +15,7 @@ const QUICK: [string, number][] = [
   ['¼', 25],
   ['Nearly out', 10],
 ];
+const MARKS = QUICK.map(([, p]) => p);
 
 /**
  * How much is left, roughly: a paw slider in 5 % steps with quick picks
@@ -54,7 +55,7 @@ export function AmountPicker({
         </T>
       ) : (
         <>
-          <PawSlider name="How much is left" stops={PCTS} value={value} onChange={set} label={(v) => (v >= 100 ? 'Full' : `about ${v}%`)} color={C.ok} ends={['Nearly out', 'Full']} />
+          <PawSlider name="How much is left" stops={PCTS} value={value} onChange={set} label={(v) => (v >= 100 ? 'Full' : `about ${v}%`)} juice marks={MARKS} ends={['Nearly out', 'Full']} />
           <ChipRow>
             {QUICK.map(([name, p]) => (
               <Chip

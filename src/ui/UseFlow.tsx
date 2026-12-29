@@ -57,6 +57,7 @@ export function UseFlow({ item, locs, who, quiet, moving }: {
     }
     if (busy.current) return;
     busy.current = true;
+    fx.using();
     shieldTaps(400); // the sheet closes: the second tap of a double tap must not land on the page behind
     setOpen(false); // while it saves, not after
     try {
