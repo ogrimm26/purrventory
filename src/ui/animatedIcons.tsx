@@ -31,7 +31,7 @@ function way(keys: Way) {
       outputRange.push(was + (v - was) * u * u * (3 - 2 * u));
     }
   });
-  return unit ? { inputRange, outputRange: outputRange.map((v) => `${v}deg`) } : { inputRange, outputRange };
+  return { inputRange, outputRange };
 }
 /** The same, for a turn. */
 function turns(keys: Way) {
