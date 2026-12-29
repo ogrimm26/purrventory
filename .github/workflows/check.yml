@@ -25,8 +25,16 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx tsc --noEmit --pretty false
-      - run: npx expo lint -- --no-color # plain words, so that GitHub can show each finding on its line
+      - name: Lint, each finding shown on its line
         if: always()
+        run: |
+          npx expo lint -- --format json --output-file "$RUNNER_TEMP/lint.json" || FAILED=1
+          node -e '
+            for (const f of JSON.parse(fs.readFileSync(process.argv[1])))
+              for (const m of f.messages)
+                console.log(`::${m.severity === 2 ? "error" : "warning"} file=${path.relative(".", f.filePath)},line=${m.line}::${m.ruleId}: ${m.message.split("\n")[0]}`)
+          ' "$RUNNER_TEMP/lint.json"
+          exit ${FAILED:-0}
       - name: Build the website, with the sample food button
         if: always()
         run: npm run build:web
