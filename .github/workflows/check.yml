@@ -25,7 +25,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx tsc --noEmit --pretty false
-      - run: npm run lint
+      - run: npx expo lint -- --no-color # plain words, so that GitHub can show each finding on its line
         if: always()
       - name: Build the website, with the sample food button
         if: always()

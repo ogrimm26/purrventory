@@ -20,7 +20,7 @@ const pct = ([x, y]: [number, number]) => `${x}% ${y}%`;
 type Way = [number, number][];
 const FINE = 4; // steps between two keys
 /** As interpolate() takes it. Every way ends where it began: the icon at rest is the plain icon. */
-function way(keys: Way, unit?: 'deg') {
+function way(keys: Way) {
   const inputRange: number[] = [];
   const outputRange: number[] = [];
   keys.forEach(([at, v], i) => {
@@ -33,6 +33,11 @@ function way(keys: Way, unit?: 'deg') {
   });
   return unit ? { inputRange, outputRange: outputRange.map((v) => `${v}deg`) } : { inputRange, outputRange };
 }
+/** The same, for a turn. */
+function turns(keys: Way) {
+  const { inputRange, outputRange } = way(keys);
+  return { inputRange, outputRange: outputRange.map((v) => `${v}deg`) };
+}
 
 /** How long each icon's move takes, ms. */
 const PLAY = { home: 400, search: 420, places: 400, cats: 380 };
@@ -40,12 +45,12 @@ const HOUSE = {
   sy: way([[0, 1], [0.2, 0.84], [0.48, 1.1], [0.74, 0.96], [1, 1]]),
   sx: way([[0, 1], [0.2, 1.1], [0.48, 0.95], [0.74, 1.03], [1, 1]]),
   y: way([[0, 0], [0.2, 0], [0.48, -3], [0.74, 0], [1, 0]]),
-  earL: way([[0, 0], [0.2, 12], [0.5, -24], [0.78, 7], [1, 0]], 'deg'),
-  earR: way([[0, 0], [0.24, -12], [0.58, 24], [0.84, -7], [1, 0]], 'deg'),
+  earL: turns([[0, 0], [0.2, 12], [0.5, -24], [0.78, 7], [1, 0]]),
+  earR: turns([[0, 0], [0.24, -12], [0.58, 24], [0.84, -7], [1, 0]]),
   eyes: way([[0, 1], [0.12, 0.1], [0.34, 0.1], [0.5, 1], [1, 1]]),
 };
 const BASKET = {
-  swing: way([[0, 0], [0.22, -15], [0.5, 11], [0.76, -6], [1, 0]], 'deg'),
+  swing: turns([[0, 0], [0.22, -15], [0.5, 11], [0.76, -6], [1, 0]]),
   face: way([[0, 0], [0.3, -2.6], [0.58, 2.2], [0.82, -1], [1, 0]]), // a beat behind the basket
 };
 const BOX = {
@@ -96,9 +101,10 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
   const fill: ViewStyle = { position: 'absolute', left: 0, top: 0, width: size, height: size };
   const layers = useMemo(() => Object.fromEntries(Object.entries(L.layers).map(([k, xml]) => [k, <SvgXml key={k} xml={xml} width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} />])), [L, size]);
   const u = size / 48;
-  const at = (w: { inputRange: number[]; outputRange: number[] | string[] }) => p.interpolate(w);
+  const at = (w: ReturnType<typeof way>) => p.interpolate(w);
+  const turn = (w: ReturnType<typeof turns>) => p.interpolate(w);
   /** a way in the icon's own units */
-  const by = (w: ReturnType<typeof way>, k = u) => p.interpolate({ inputRange: w.inputRange, outputRange: (w.outputRange as number[]).map((v) => v * k) });
+  const by = (w: ReturnType<typeof way>, k = u) => p.interpolate({ inputRange: w.inputRange, outputRange: w.outputRange.map((v) => v * k) });
 
   // faded as one picture: layer by layer, each part shows through the next
   const box: ViewStyle = { width: size, height: size, opacity: focused ? 1 : MUTED };
@@ -107,8 +113,8 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
     return (
       <View style={box}>
         <Animated.View style={[fill, { transformOrigin: '50% 86%', transform: [{ translateY: by(HOUSE.y) }, { scaleX: at(HOUSE.sx) }, { scaleY: at(HOUSE.sy) }] }]}>
-          <Animated.View style={[fill, { transformOrigin: pct(L.pivots.earL), transform: [{ rotate: at(HOUSE.earL) }] }]}>{layers.earL}</Animated.View>
-          <Animated.View style={[fill, { transformOrigin: pct(L.pivots.earR), transform: [{ rotate: at(HOUSE.earR) }] }]}>{layers.earR}</Animated.View>
+          <Animated.View style={[fill, { transformOrigin: pct(L.pivots.earL), transform: [{ rotate: turn(HOUSE.earL) }] }]}>{layers.earL}</Animated.View>
+          <Animated.View style={[fill, { transformOrigin: pct(L.pivots.earR), transform: [{ rotate: turn(HOUSE.earR) }] }]}>{layers.earR}</Animated.View>
           <View style={fill}>{layers.base}</View>
           <Animated.View style={[fill, { transformOrigin: '50% 54%', transform: [{ scaleY: at(HOUSE.eyes) }] }]}>{layers.eyes}</Animated.View>
         </Animated.View>
@@ -117,7 +123,7 @@ export function TabIcon({ name, focused, size = 30 }: { name: 'home' | 'search' 
   if (name === 'search')
     return (
       <View style={box}>
-        <Animated.View style={[fill, { transformOrigin: pct(L.pivots.base), transform: [{ rotate: at(BASKET.swing) }] }]}>
+        <Animated.View style={[fill, { transformOrigin: pct(L.pivots.base), transform: [{ rotate: turn(BASKET.swing) }] }]}>
           {layers.base}
           <Animated.View style={[fill, { transform: [{ translateX: by(BASKET.face) }] }]}>{layers.face}</Animated.View>
         </Animated.View>
